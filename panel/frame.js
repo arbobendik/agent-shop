@@ -25,9 +25,24 @@ const ready = () => {
     if (!listens) tellPage({ type: "frameReady", view: VIEW })
     listens = true
 }
+// The page keeps its simpler view until the conversation stands here: the view shows no more than "Loading" before.
+const EMPTY_AFTER_MS = 3000
+let asked = null
+let isThere = false
+function noteText() {
+    if (isThere || !document.querySelector("[data-transcript-message]")) return
+    isThere = true
+    tellPage({ type: "loaded", view: VIEW })
+}
+// A conversation may have nothing to show.
+const noteEmpty = () => {
+    if (!isThere) tellPage({ type: "loaded", view: VIEW })
+    isThere = true
+}
 const api = Object.freeze({
     postMessage: message => {
         ready()
+        if (message.request?.type === "get_session_request") asked = message.requestId
         tellPage({ type: "panel", view: VIEW, message })
     },
     getState: () => state,
@@ -60,6 +75,7 @@ window.addEventListener("message", event => {
     // What came back stands above what he has begun to write since.
     if (restore !== undefined) return watched && fill([restore, draft].filter(Boolean).join("\n\n"))
     window.dispatchEvent(new MessageEvent("message", { data: message }))
+    if (asked && message.message?.requestId === asked) setTimeout(noteEmpty, EMPTY_AFTER_MS)
 })
 
 const linkOf = event => event.composedPath().find(node => node.tagName?.toLowerCase() === "a" && node.href)
@@ -136,6 +152,7 @@ function fill(text) {
 const draftWatcher = new MutationObserver(noteDraft)
 // The view makes a new box now and then; the first one gets what he had typed before the page was loaded anew.
 new MutationObserver(() => {
+    noteText()
     const box = document.querySelector(MESSAGE_BOX)
     if (!box || box === watched) return
     if (!watched && draft) fill(draft)

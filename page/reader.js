@@ -65,8 +65,8 @@ function createMessageBox(id) {
 }
 
 // The conversation of one session: `earlier` puts older entries on top, `add` a new one at the end.
-// onPath gets a path he clicked, whole or from the session's folder on, and a line.
-export function createReader(id, onPath) {
+// onPath gets a path he clicked, whole or from the session's folder on, and a line. onText is called when the text is there.
+export function createReader(id, onPath, onText) {
   const keys = new Set();
   const note = element("p", { class: "note", role: "status" }, "Loading");
   const list = element("div", { class: "entries" });
@@ -77,6 +77,7 @@ export function createReader(id, onPath) {
   let folder = null;
   let before = null;
   let loading = false;
+  let isRead = false;
   let following = true;
 
   const isNew = ({ key }) => !keys.has(key) && keys.add(key);
@@ -90,12 +91,14 @@ export function createReader(id, onPath) {
     loading = false;
     if (answer.error) return void (note.textContent = answer.error);
     before = answer.before;
+    isRead = true;
     const older = element("div");
     answer.entries.filter(isNew).forEach((entry) => append(older, entry));
     const rest = fromEnd();
     list.prepend(...older.children);
     log.scrollTop = log.scrollHeight - log.clientHeight - rest;
     note.textContent = before === null ? (list.children.length ? "Beginning of the conversation" : "Nothing said yet") : "Loading earlier entries";
+    onText();
     if (before !== null && log.scrollTop < NEAR_START) await earlier();
   }
 
@@ -159,5 +162,5 @@ export function createReader(id, onPath) {
     message.stay();
     node.hidden = false;
   };
-  return { node, giveWay: message.giveWay, stay, earlier, add, missed, show, gone, settled: message.settled, say: message.say, focus: () => (message.node.hidden ? log : message.text).focus() };
+  return { node, hasText: () => isRead, giveWay: message.giveWay, stay, earlier, add, missed, show, gone, settled: message.settled, say: message.say, focus: () => (message.node.hidden ? log : message.text).focus() };
 }

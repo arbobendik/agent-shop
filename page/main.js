@@ -4,7 +4,7 @@ import { closeAnswered } from "/dialog.js";
 import { element, icon, look, STATES, TROUBLE } from "/box.js";
 import { fit, focusBox, markFound, onMenu, onOpen, settleAction, showBox, showSession, showSessions, switchActions, zoomStep } from "/graph.js";
 import { chooseManager, openMenu } from "/menu.js";
-import { addEntry, openNew, openSession, PANEL_EVENTS, reconnect, settleMessage, showOpen } from "/open.js";
+import { addEntry, compareHeard, noteHeard, openNew, openSession, PANEL_EVENTS, reconnect, settleMessage, showOpen } from "/open.js";
 import { listen } from "/stream.js";
 
 const CLOCK_MS = 15_000;
@@ -105,6 +105,7 @@ function settle(event) {
 const EVENTS = {
   ...PANEL_EVENTS,
   entry: addEntry,
+  said: compareHeard,
   delivered: settle,
   undelivered: settle,
   sessions(event) {
@@ -184,7 +185,10 @@ setInterval(() => {
   showOpen(sessions, chat);
 }, CLOCK_MS);
 
-listen((event) => EVENTS[event.type]?.(event), (state) => {
+listen((event) => {
+  noteHeard(event);
+  EVENTS[event.type]?.(event);
+}, (state) => {
   connection = state;
   document.body.classList.toggle("lost", state !== "open");
   showHeader();
