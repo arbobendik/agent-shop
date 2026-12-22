@@ -10,7 +10,7 @@ const LONGEST_SPAN = 64 << 20
 const LONGEST_TEXT = 100_000
 const LONGEST_OUTPUT = 4000
 const SYSTEM_SHOWN = ["compact_boundary", "informational", "local_command"]
-const PEER = /^[^]*?<cross-session-message[^>]*? from-name="([^"]*)"[^>]*>\n?([^]*?)<\/cross-session-message>[^]*$/
+const [PEER, PEER_NAME, PEER_END] = ["<cross-session-message", ' from-name="', "</cross-session-message>"]
 
 const plain = content => typeof content === "string" ? content
     : (content ?? []).map(part => part.type === "text" ? part.text : `[${part.type}]`).join("\n")
@@ -22,8 +22,17 @@ function said(role, text, more = {}) {
     return { role, text: text.slice(0, limit), ...text.length > limit && { length: text.length }, ...more }
 }
 
+// {from, message} of a message that another session sent, or null. Looked for from front to back: a pattern for the whole could be
+// made to hold the service up.
+function ofPeer(text) {
+    const tag = text.indexOf(PEER), name = text.indexOf(PEER_NAME, tag) + PEER_NAME.length, nameEnd = text.indexOf('"', name)
+    if (tag < 0 || name < PEER_NAME.length || nameEnd < 0 || text.slice(tag, name).includes(">")) return null
+    const start = text.indexOf(">", nameEnd), end = text.indexOf(PEER_END, start)
+    return start < 0 || end < 0 ? null : { from: text.slice(name, nameEnd), message: text.slice(start + 1, end) }
+}
+
 function fromOutside(text) {
-    const [, from, message] = text.match(PEER) ?? []
+    const { from, message } = ofPeer(text) ?? {}
     return said("user", message?.trim() ?? text, from && { from })
 }
 
@@ -34,7 +43,7 @@ function parts(entry) {
     const { content } = entry.message
     if (entry.isApiErrorMessage) return [said("system", plain(content), { error: true })]
     // What the program itself puts in, except messages of other sessions, isn't part of the conversation.
-    if (entry.isMeta) return PEER.test(plain(content)) ? [fromOutside(plain(content))] : []
+    if (entry.isMeta) return ofPeer(plain(content)) ? [fromOutside(plain(content))] : []
     if (typeof content === "string") return [fromOutside(content)]
     return content.map(part => {
         if (part.type === "text") return entry.type === "user" ? fromOutside(part.text) : said("assistant", part.text)
