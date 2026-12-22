@@ -33,6 +33,9 @@ export class Window {
     selectionChanged = new EventEmitter()
     editors = new Map()
     mayAct = false
+    // Sessions that a process other than ours runs: {pid, kind, state}.
+    holders = new Map()
+    messages = new Map()
     // The session a panel is being opened for.
     opening = undefined
     constructor({ send, log, webUri, documents, noteSaid, drafts }) {
@@ -108,6 +111,18 @@ export class Window {
         this.questions.get(id)(value ?? undefined)
         this.questions.delete(id)
         this.changeTile(id, { kind: "close" })
+    }
+    // Sends his text to a session that another process runs; the service answers with `said`.
+    say(session, text) {
+        const request = randomUUID()
+        return new Promise(resolve => {
+            this.messages.set(request, resolve)
+            this.send({ type: "say", request, session, text })
+        })
+    }
+    said({ request, outcome }) {
+        this.messages.get(request)(outcome)
+        this.messages.delete(request)
     }
     message(severity, text, rest) {
         const options = rest[0] && typeof rest[0] === "object" && !("title" in rest[0]) ? rest.shift() : {}

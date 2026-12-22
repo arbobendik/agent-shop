@@ -21,6 +21,8 @@ export class WebviewPanel {
         this.onDidDispose = this.disposed.event
         this.conversation = new Conversation({
             mayAct: () => window.mayAct,
+            holderOf: session => window.holders.get(session) ?? null,
+            say: (session, text) => window.say(session, text),
             toExtension: message => this.received.fire(message),
             toView: message => (this.waiting ? this.waiting.push(message) : this.show(message)),
         })
