@@ -178,6 +178,8 @@ export class Window {
         const { uri } = document
         this.editors.has(uri.toString()) && this.tabs.find(tab => tab.input.uri?.toString() === uri.toString()).close()
         const label = uri.path.split("/").at(-1)
+        // A text that is no file yet, such as an exported conversation: he saves it with the browser.
+        if (document.isUntitled) return this.tile({ id: randomUUID(), kind: "save", name: label, text: document.getText() })
         const tile = { kind: "text", path: uri.fsPath, scheme: uri.scheme, text: document.getText() }
         return this.showEditor(uri.toString(), document, label, new TabInputText(uri), tile)
     }
