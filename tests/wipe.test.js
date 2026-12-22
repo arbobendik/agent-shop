@@ -13,6 +13,7 @@ for (const number of [1, 2, 3, 4, 5, 6, 7]) {
     put(`W${number}/.agent/deep/file`)
     put(`claude/file-history/${ID(number)}/x`)
     for (const kind of ["html", "json"]) put(`home/backgrounds/${ID(number)}.${kind}`)
+    put(`home/panel/chosen/${ID(number)}.json`)
     await readOn(record(ID(number)).transcript = newTranscript(at(`claude/projects/p/${ID(number)}.jsonl`)), () => {})
 }
 applySettings({ buttons: true })
@@ -39,7 +40,7 @@ test("git that fails doesn't mean that nothing is tracked", async () => {
     }
     await wipe((await agree(1)).what)
     assert.ok(whole(1) && !there(`claude/projects/p/${ID(1)}.jsonl`))
-    assert.ok(!["html", "json"].some(kind => there(`home/backgrounds/${ID(1)}.${kind}`)))
+    assert.ok(!["html", "json"].some(kind => there(`home/backgrounds/${ID(1)}.${kind}`)) && !there(`home/panel/chosen/${ID(1)}.json`))
 })
 
 test("a damaged repository below a sound one doesn't mean that nothing is tracked", async () => {
