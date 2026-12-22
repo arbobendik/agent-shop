@@ -14,7 +14,7 @@ const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], Arrow
 
 const GRAPH = document.querySelector("#graph");
 const WORLD = document.querySelector("#world");
-const LINES = document.querySelector("#lines path");
+const LINES = document.querySelectorAll("#lines path");
 const ALONE = document.querySelector("#alone");
 
 const boxes = new Map();
@@ -57,7 +57,7 @@ function showAll() {
 function arrange(sessions) {
   placed = layout(sessions, shape);
   for (const [id, spot] of placed.boxes) put(boxes.get(id).node, spot);
-  LINES.setAttribute("d", placed.lines.join(""));
+  for (const path of LINES) path.setAttribute("d", placed.lines.join(""));
   ALONE.hidden = !placed.alone;
   if (!placed.alone) return;
   put(ALONE, placed.alone);

@@ -79,14 +79,14 @@ export function createBox() {
   return { node, field, front, backgroundAt: null };
 }
 
-// The old background stays until the new one is there.
+// The old background stays, on top, until the new one is there.
 function showBackground(box, { id, background }) {
   box.backgroundAt = background?.at ?? null;
   const old = [...box.field.children];
   if (!background) return box.field.replaceChildren();
   const frame = element("iframe", { sandbox: "", title: "", src: `${BACKGROUND_ORIGIN}/background/${id}?at=${background.at}` });
   frame.onload = () => old.forEach((previous) => previous.remove());
-  box.field.append(frame);
+  box.field.prepend(frame);
 }
 
 export function updateBox(box, session, managerName) {
