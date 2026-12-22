@@ -14,10 +14,7 @@ export function createPanel({ panel, url }, { place, onReady, onLeave }) {
   function heard(data) {
     // One after the other, so that they arrive in the order in which the frame sent them.
     if (FOR_THE_SERVICE.includes(data.type)) sending = sending.then(() => call("POST", `/api/panels/${panel}/message`, data));
-    if (data.type === "frameReady") {
-      frame.classList.remove("waiting");
-      onReady();
-    }
+    if (data.type === "frameReady") onReady();
     if (data.type === "link" && /^https?:\/\//.test(data.url)) window.open(data.url, "_blank", "noopener");
     if (data.type === "leave") onLeave();
   }
@@ -28,6 +25,7 @@ export function createPanel({ panel, url }, { place, onReady, onLeave }) {
   }
   const self = {
     panel, frame, heard, remove,
+    show: () => frame.classList.remove("waiting"),
     receive: (event) => frame.contentWindow.postMessage(event, FRAMES),
     tile: (tile) => showAside(asides, tile, (answer) => call("POST", `/api/panels/${panel}/tile`, answer)),
     clipboard: (text) => navigator.clipboard.writeText(text).then(() => {}, () => showAside(asides, { kind: "copy", text })),
