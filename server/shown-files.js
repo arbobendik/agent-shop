@@ -7,8 +7,9 @@ import { isAbsolute, join } from "node:path"
 import { pipeline } from "node:stream/promises"
 import { PORT } from "./config.js"
 import { partOf, READ_ONLY, typeOf } from "./file-kind.js"
-import { allowsProgram, openFile } from "../panel/programs.js"
+import { openWith } from "../panel/programs.js"
 import { COMMON_HEADERS, Refusal, sendJson } from "./requests.js"
+import { viewerOf } from "./viewers.js"
 
 const LARGEST_FILE = 100 << 20
 // A whole file of these kinds has this mark near its end; browsers show the rest of a torn one, or nothing, without a word.
@@ -39,11 +40,11 @@ async function describe(path) {
     const real = await realpath(path), file = await stat(real)
     await access(real, constants.R_OK)
     const error = objection(path, file), isTorn = !error && await lacksItsEnd(real, file.size, END_MARKS[typeOf(path)])
-    return { real, size: file.size, version: `${file.ino}-${file.ctimeMs}-${file.size}`, error, isTorn, opens: file.isFile() && file.size > 0 && allowsProgram(real, file) }
+    return { real, size: file.size, version: `${file.ino}-${file.ctimeMs}-${file.size}`, error, isTorn, viewer: file.isFile() ? await viewerOf(real, file.size) : null }
 }
 
 // One file that a page shows. `tell` gets {type: "file", path, id, kind: its type if the page can show it, real,
-// size, version, isTorn: its end is missing, opens: a program may open it}, or an `error`, a plain sentence.
+// size, version, isTorn: its end is missing, program: the name of the one that may show it}, or an `error`, a plain sentence.
 export class ShownFile {
     id = randomUUID()
     watchers = []
@@ -57,7 +58,7 @@ export class ShownFile {
         const found = await describe(this.path).then(found => found, ({ code, message }) => ({ error: WHY[code] ?? message }))
         if (!shown.has(this.id)) return
         Object.assign(this, { real: found.real, error: found.error })
-        this.tell({ type: "file", path: this.path, id: this.id, kind: typeOf(this.path), ...found })
+        this.tell({ type: "file", path: this.path, id: this.id, kind: typeOf(this.path), ...found, viewer: undefined, program: found.viewer?.name })
     }
     // Every step on the way to the file may be replaced: a folder, a link, what a link leads to. So each folder is watched for the
     // name that leads on, as far as the way goes now, and before that name is looked at.
@@ -114,13 +115,14 @@ export async function sendShownFile(request, response, [, id]) {
     await pipeline(content, response, { end: false }).then(() => content.bytesRead === now.size ? response.end() : response.destroy(), () => response.destroy())
 }
 
-// Only on his click. What it is now decides, not what it was when he opened the tile.
-export async function openShownFile(request, response, [, id]) {
+// Only on his click, and only the version he sees: what lies there by now could be something else.
+export async function openShownFile(request, response, [, id], { version }) {
     const file = shown.get(id)
     if (!file) throw new Refusal(404, "This file isn't open any more.")
-    const { real, opens } = await describe(file.path).then(now => now, () => ({}))
-    if (!opens) throw new Refusal(409, "This file can't be opened in a program.")
-    const trouble = await openFile(real)
+    const now = await describe(file.path).then(now => now, () => ({}))
+    if (now.version !== version) throw new Refusal(409, "This file has changed a moment ago. Look at it again.")
+    if (!now.viewer) throw new Refusal(409, "No program is opened for a file of this kind.")
+    const trouble = await openWith(now.viewer.entry, now.real)
     if (trouble) throw new Refusal(502, trouble)
     sendJson(response, 200, {})
 }
