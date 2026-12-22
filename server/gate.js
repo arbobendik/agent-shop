@@ -4,11 +4,15 @@ import { mkdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { promisify } from "node:util"
 import { CLAUDE_PROGRAM, SHOP_HOME } from "./config.js"
+import { readEditorSettings } from "./editor.js"
 import { alone, readLock, writeLock } from "./locks.js"
 import { startedOn, startOf } from "./processes.js"
 import { readHolders } from "./registry.js"
 
 const STARTS = join(SHOP_HOME, "starts")
+const STREAMING = ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
+// A headless session doesn't compact by itself before its context is full, and then it ends.
+const COMPACT_AT = "700000"
 const run = promisify(execFile)
 
 // The living process on a session other than ours: {pid, kind, name}, or null.
@@ -38,21 +42,28 @@ const unitArguments = (unit, folder, environment, files) => [
 ]
 
 // Starts a headless process on a session, in a unit of its own that outlives the service: {ok, pid} or {ok: false, held}.
-// With resume it goes on with the session, otherwise the session is new. skipsPermissions must be what the session had.
-export const startSession = ({ id, folder, model, effort, skipsPermissions, prompt, resume, environment = {}, more = [] }) => alone(async () => {
+// With resume it goes on with the session, otherwise the session is new. skipsPermissions and wrapped must be what the
+// session had; wrapped: started by VSCodium through the wrapper program in his settings.
+export const startSession = ({ id, folder, model, effort, skipsPermissions, wrapped, prompt, resume, environment = {}, settings = {}, more = [] }) => alone(async () => {
     const held = await heldBy(id, null)
     if (held) return answer(held)
     const files = join(STARTS, id), unit = `agent-shop-session-${id}-${Date.now()}`
     await mkdir(STARTS, { recursive: true, mode: 0o700 })
-    await writeFile(`${files}.prompt`, prompt, { mode: 0o600 })
+    const editor = wrapped ? await readEditorSettings() : null
+    if (wrapped && !editor.wrapper) throw new Error("VSCodium's settings name no wrapper program any more, but this session was started through one.")
+    // The wrapper expects lines of JSON, as the extension sends them.
+    const line = JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "text", text: prompt }] }, parent_tool_use_id: null, session_id: "" })
+    await writeFile(`${files}.prompt`, wrapped ? `${line}\n` : prompt, { mode: 0o600 })
+    const variables = { CLAUDE_CODE_AUTO_COMPACT_WINDOW: COMPACT_AT, CLAUDE_CODE_EFFORT_LEVEL: effort }
     await run("systemd-run", [
-        ...unitArguments(unit, folder, environment, files), "--", CLAUDE_PROGRAM, "-p", "--model", model, "--effort", effort,
-        // The effort in his settings would outrank the option.
-        "--settings", JSON.stringify({ env: { CLAUDE_CODE_EFFORT_LEVEL: effort } }),
+        ...unitArguments(unit, folder, wrapped ? { ...variables, ...environment, ...editor.environment } : environment, files),
+        "--", ...wrapped ? [editor.wrapper] : [], CLAUDE_PROGRAM, "-p", "--model", model, "--effort", effort,
+        // His settings would outrank variables given otherwise. The wrapper has settings of its own and ignores his.
+        ...wrapped ? STREAMING : ["--settings", JSON.stringify({ ...settings, env: { ...variables, ...settings.env } })],
         ...skipsPermissions ? ["--dangerously-skip-permissions"] : [], ...more, resume ? "--resume" : "--session-id", id,
     ])
     const pid = Number((await run("systemctl", ["--user", "show", "--property=MainPID", "--value", unit])).stdout)
     if (!pid || !await startOf(pid)) throw new Error(`The session's process ended at once; ${files}.log says why.`)
     await writeLock(id, pid, "headless")
-    return { ok: true, pid }
+    return { ok: true, pid, log: `${files}.log`, prompt: `${files}.prompt` }
 })
