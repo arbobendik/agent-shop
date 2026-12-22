@@ -5,10 +5,16 @@ import { pictureView } from "/picture.js";
 import { call } from "/stream.js";
 
 // Neither a text nor a picture nor a PDF: what it is, and nothing of its content.
-function plainView(name) {
+function plainView(name, button) {
   const facts = element("p", {});
-  const show = ({ error, size }) => (facts.textContent = error ?? `${sizeOf(size)}. A file of this kind or size isn't shown here.`);
-  return { node: element("div", { class: "plain", tabindex: "0" }, element("h3", {}, name), facts), below: [], show };
+  const place = element("p", { class: "place" });
+  const said = element("p", { role: "status" });
+  const copy = button("Copy its path", () => navigator.clipboard.writeText(place.textContent).then(() => (said.textContent = "Copied"), () => (said.textContent = "The browser doesn't allow copying")));
+  function show({ error, size, real, path }) {
+    facts.textContent = error ?? `${sizeOf(size)}. A file of this kind or size isn't shown here.`;
+    place.textContent = real ?? path;
+  }
+  return { node: element("div", { class: "plain", tabindex: "0" }, element("h3", {}, name), facts, place, copy, said), below: [], show };
 }
 const viewFor = (kind) => (kind === "application/pdf" ? pdfView : kind ? pictureView : plainView);
 
@@ -19,12 +25,15 @@ export function openedView({ title }, edit, button) {
   const trouble = element("p", { class: "note", role: "status" });
   let view = null;
   let id = null;
+  let version = null;
   // On his desktop, only by this button; the service looks anew whether the file is one to be opened.
-  const program = button("Open in its program", async () => (trouble.textContent = (await call("POST", `/api/files/${id}/open`)).error ?? ""));
+  const program = button("", async () => (trouble.textContent = (await call("POST", `/api/files/${id}/open`, { version })).error ?? ""));
   program.hidden = true;
   function show(told) {
     id = told.id;
-    program.hidden = !told.opens;
+    version = told.version;
+    program.hidden = !told.program;
+    program.textContent = `Open in ${told.program}`;
     if (!view) {
       view = viewFor(told.kind)(title, button);
       node.replaceChildren(view.node);
