@@ -1,0 +1,31 @@
+const FIRST_PAUSE_MS = 1000;
+const LONGEST_PAUSE_MS = 15_000;
+const REFUSED = 403;
+const SECRET = document.querySelector("meta[name=agent-shop-secret]").content;
+
+export const request = (path, options) => fetch(path, { ...options, headers: { "X-Agent-Shop-Secret": SECRET } });
+
+async function readLines(body, onEvent) {
+  const reader = body.pipeThrough(new TextDecoderStream()).getReader();
+  const next = () => reader.read().then((part) => part, () => ({ done: true }));
+  let rest = "";
+  for (let part = await next(); !part.done; part = await next()) {
+    const lines = (rest + part.value).split("\n");
+    rest = lines.pop();
+    lines.filter(Boolean).forEach((line) => onEvent(JSON.parse(line)));
+  }
+}
+
+// Reads the one stream for ever. onConnection gets "open", "lost", or "refused" when the service has a new secret.
+export async function listen(onEvent, onConnection) {
+  for (let pause = FIRST_PAUSE_MS; ; pause = Math.min(2 * pause, LONGEST_PAUSE_MS)) {
+    const response = await request("/api/events").then((answer) => answer, () => null);
+    if (response?.ok) {
+      onConnection("open");
+      await readLines(response.body, onEvent);
+      pause = FIRST_PAUSE_MS;
+    }
+    onConnection(response?.status === REFUSED ? "refused" : "lost");
+    await new Promise((resolve) => setTimeout(resolve, pause));
+  }
+}
