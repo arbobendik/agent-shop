@@ -28,9 +28,12 @@ export function session(number, ...folders) {
     put(`claude/projects/p/${ID(number)}.jsonl`, folders.map(folder => `${line(folder)}\n`).join(""))
 }
 const startOf = pid => readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").at(-1).split(" ")[19]
-// A process that looks like Claude Code, working in this folder. Without a number it isn't in the registry.
-export async function living(number, folder) {
-    const child = spawn("sleep", ["300"], { argv0: "claude", cwd: folder, stdio: "ignore" })
+// A process that looks like Claude Code, working in this folder. Without a number it isn't in the registry. starter: it is one
+// without a window, started by the session of that number, or by none (0).
+export async function living(number, folder, starter = null) {
+    const env = { ...process.env, CLAUDE_CODE_SESSION_ID: starter ? ID(starter) : "" }
+    const child = starter === null ? spawn("sleep", ["300"], { argv0: "claude", cwd: folder, stdio: "ignore" })
+        : spawn(process.execPath, ["-e", "setInterval(() => {}, 1e6)", "--", "-p"], { env, cwd: folder, stdio: "ignore" })
     processes.push(child)
     await new Promise(resolve => child.once("spawn", resolve))
     // The system says that it has started a moment before its start line can be read.
