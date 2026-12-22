@@ -6,7 +6,7 @@ import { promisify } from "node:util"
 import { CLAUDE_PROGRAM, SHOP_HOME } from "./config.js"
 import { readEditorSettings } from "./editor.js"
 import { alone, readLock, writeLock } from "./locks.js"
-import { startedOn, startOf } from "./processes.js"
+import { startedOn, startOf, waitForEnd } from "./processes.js"
 import { readHolders } from "./registry.js"
 
 const STARTS = join(SHOP_HOME, "starts")
@@ -66,4 +66,22 @@ export const startSession = ({ id, folder, model, effort, skipsPermissions, wrap
     if (!pid || !await startOf(pid)) throw new Error(`The session's process ended at once; ${files}.log says why.`)
     await writeLock(id, pid, "headless")
     return { ok: true, pid, log: `${files}.log`, prompt: `${files}.prompt` }
+})
+
+const GOES_WITHIN = 5000
+
+// Ends exactly this process of a session and takes the session for the service, so that nobody starts on it any more.
+// Refuses when another process, or the same number with another start time, holds it now.
+export const endSession = (id, expected) => alone(async () => {
+    const holders = (await readHolders()).filter(holder => holder.id === id)
+    const others = [...holders, ...await startedOn(id)].filter(({ pid }) => pid !== expected?.pid)
+    if (others.length) throw new Error(`Process ${others[0].pid} holds the session now.`)
+    if (expected && await startOf(expected.pid) === expected.start) {
+        const { over } = waitForEnd(expected.pid)
+        process.kill(expected.pid, "SIGTERM")
+        const late = setTimeout(async () => await startOf(expected.pid) === expected.start && process.kill(expected.pid, "SIGKILL"), GOES_WITHIN)
+        await over
+        clearTimeout(late)
+    }
+    await writeLock(id, process.pid, "wipe")
 })
