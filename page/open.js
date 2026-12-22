@@ -1,5 +1,5 @@
 import { factItems, nameParts, symbols } from "/box.js";
-import { fileTold, forgetFiles, pathsShown, showFile } from "/files.js";
+import { fileTold, forgetFiles, openPath, pathsShown, showFile } from "/files.js";
 import { focusGraph, markOpen } from "/graph.js";
 import { createLater } from "/later.js";
 import { createPanel, panelOf } from "/panel.js";
@@ -29,6 +29,7 @@ function changed() {
 function close(id) {
   const { tile, panel } = views.get(id);
   if (panel) forgetFiles(panel.panel);
+  forgetFiles(tile);
   panel?.close();
   panel?.remove();
   removeTile(tile);
@@ -38,13 +39,18 @@ function close(id) {
 }
 
 function add(id, name) {
-  const reader = createReader(id);
+  const reader = createReader(id, (path, line) => showPath(view, path, line));
   const view = { reader, panel: null, askAt: 0 };
   view.tile = openTile({ name, focus: () => focusView(view), close: () => close(idOf(view)) });
   view.later = createLater(id);
   view.tile.body.append(reader.node);
   view.tile.node.append(view.later.node);
   views.set(id, view);
+}
+
+function showPath({ tile }, path, line) {
+  openPath(tile, path, line, tile, follow);
+  follow();
 }
 
 const idOf = (view) => [...views].find(([, other]) => other === view)[0];
@@ -131,7 +137,7 @@ export const PANEL_EVENTS = {
   moved({ panel, session }) {
     const [id, view] = viewOf(panel);
     if (!view || views.has(session)) return;
-    const reader = createReader(session);
+    const reader = createReader(session, (path, line) => showPath(view, path, line));
     const later = createLater(session);
     reader.node.hidden = true;
     view.reader?.node.remove();

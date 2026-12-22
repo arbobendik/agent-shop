@@ -65,7 +65,8 @@ function createMessageBox(id) {
 }
 
 // The conversation of one session: `earlier` puts older entries on top, `add` a new one at the end.
-export function createReader(id) {
+// onPath gets a path he clicked, whole or from the session's folder on, and a line.
+export function createReader(id, onPath) {
   const keys = new Set();
   const note = element("p", { class: "note", role: "status" }, "Loading");
   const list = element("div", { class: "entries" });
@@ -73,6 +74,7 @@ export function createReader(id) {
   const down = element("button", { class: "down squircle", hidden: "" }, "New below");
   const message = createMessageBox(id);
   const node = element("div", { class: "reader" }, element("div", { class: "view" }, log, down), message.node);
+  let folder = null;
   let before = null;
   let loading = false;
   let following = true;
@@ -124,7 +126,17 @@ export function createReader(id) {
     log.prepend(note);
   }
 
-  function show({ state }, chat) {
+  function openPath(event) {
+    const { path, line } = event.target.closest(".path")?.dataset ?? {};
+    if (!path || (event.key && event.key !== "Enter")) return;
+    event.preventDefault();
+    onPath(/^[~/]/.test(path) ? path : `${folder}/${path}`, Number(line) || null);
+  }
+  list.addEventListener("click", openPath);
+  list.addEventListener("keydown", openPath);
+
+  function show({ state, folder: its }, chat) {
+    folder = its;
     message.node.hidden = !chat;
     message.text.placeholder = state === "ended" ? "Message to this ended session, wakes it up" : "Message to this session";
   }

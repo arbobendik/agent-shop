@@ -1,4 +1,5 @@
 import { element, timeOfDay } from "/box.js";
+import { pathLink, wholePath, withPaths } from "/paths.js";
 import { formatted, withoutMarks } from "/text.js";
 
 const FIRST_LINE = 160;
@@ -13,10 +14,13 @@ function spoken({ at, role, from, text, error, length }) {
   return element("article", { class: `entry ${role}${role === "user" ? " squircle" : ""}${error ? " bad" : ""}` }, element("h3", {}, who, clock(at)), ...formatted(role === "assistant" ? text : withoutMarks(text)), ...shortened(length));
 }
 
+const FILE_TOOLS = ["Read", "Edit", "MultiEdit", "Write", "NotebookEdit"];
+const places = (text, tool) => (FILE_TOOLS.includes(tool) ? [pathLink(text, text)] : [wholePath(text) ?? withPaths(text)].flat());
+
 function step({ at, role, text, tool, call, length }) {
   const what = tool ?? (role === "thinking" ? "Thinking" : "Result");
   const first = element("span", { class: "first" }, element("b", {}, what), ` ${text.trim().split("\n", 1)[0].slice(0, FIRST_LINE)}`);
-  return element("details", { "data-call": call ?? "", "data-what": what }, element("summary", {}, first, clock(at)), element("pre", { class: "squircle" }, text), ...shortened(length));
+  return element("details", { "data-call": call ?? "", "data-what": what }, element("summary", {}, first, clock(at)), element("pre", { class: "squircle" }, ...places(text, tool)), ...shortened(length));
 }
 
 // What was done between two messages stands folded behind one line, failures counted on it.
@@ -34,7 +38,7 @@ export function append(place, entry) {
   const steps = asked ? asked.parentNode : place.lastElementChild?.matches(".steps") ? place.lastElementChild : element("details", { class: "steps" }, element("summary"));
   if (!steps.parentNode) place.append(steps);
   const one = asked || steps.appendChild(step(entry));
-  if (asked) one.append(element("pre", { class: "result squircle" }, entry.text), ...shortened(entry.length));
+  if (asked) one.append(element("pre", { class: "result squircle" }, ...places(entry.text)), ...shortened(entry.length));
   one.classList.toggle("bad", Boolean(entry.error));
   describe(steps);
 }
