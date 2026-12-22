@@ -93,4 +93,11 @@ export class Documents {
         this.opened.fire(document)
         return document
     }
+    close(uri) {
+        const document = this.open.get(uri.toString())
+        if (!document) return
+        this.open.delete(uri.toString())
+        document.isClosed = true
+        this.closed.fire(document)
+    }
 }
