@@ -65,10 +65,10 @@ const idOf = (view) => [...views].find(([, other]) => other === view)[0];
 const focusView = ({ reader, panel }) => (reader && !reader.node.hidden ? reader.focus() : panel.frame.focus());
 
 // Whatever the reason, a chat never stands there without a word: after a while it says that its text is missing.
-const isWhole = ({ reader, panel }) => (hasFull || !reader ? Boolean(panel?.isThere) : reader.hasText());
+const isWhole = ({ reader, panel, isTorn }) => !isTorn && (hasFull || !reader ? Boolean(panel?.isThere) : reader.hasText());
 function complain(view) {
   if (isWhole(view)) return;
-  const text = view.reader?.hasText() ? "The full view of this chat isn't there after 10 seconds. This is the simpler one." : "This chat has no text after 10 seconds.";
+  const text = view.isTorn ? "A part of this chat didn't arrive." : view.reader?.hasText() ? "The full view of this chat isn't there after 10 seconds. This is the simpler one." : "This chat has no text after 10 seconds.";
   view.notice.say([text, view.reason].filter(Boolean).join(" "), Boolean(view.reader && view.panel?.isReady));
 }
 function expect(view) {
@@ -90,6 +90,7 @@ function loadAnew(view) {
   const { panel, reader } = view;
   panel?.remove();
   view.panel = null;
+  view.isTorn = false;
   expect(view);
   if (!reader) return showPanel(view, panel);
   reader.stay();
@@ -140,7 +141,9 @@ function showPanel(view, answer) {
     onLost() {
       const isAgain = Date.now() - (view.lostAt ?? 0) < LOST_AGAIN_MS;
       view.lostAt = Date.now();
-      if (!isAgain) loadAnew(view);
+      if (!isAgain) return loadAnew(view);
+      view.isTorn = true;
+      complain(view);
     },
     onLeave: () => goOn(false, focusGraph, view.tile),
   });

@@ -32,6 +32,7 @@ let isThere = false
 function noteText() {
     if (isThere || !document.querySelector("[data-transcript-message]")) return
     isThere = true
+    if (place) holdPlace()
     tellPage({ type: "loaded", view: VIEW })
 }
 // A conversation may have nothing to show.
@@ -65,12 +66,46 @@ function showSuperseded() {
     notice.showModal()
 }
 
+// Where he reads: the first message in sight and how far its top is from the upper edge. Null at the end.
+const PLACE_AFTER_MS = 200
+const HOLD_MS = 2500
+let place = null
+let placeTimer = null
+function findPlace() {
+    const log = findLog()
+    if (!log || atEnd) return null
+    const top = log.getBoundingClientRect().top
+    const row = [...log.querySelectorAll("[data-bookmark-uuid]")].find(node => node.getBoundingClientRect().bottom > top + 1)
+    return row ? { uuid: row.dataset.bookmarkUuid, from: row.getBoundingClientRect().top - top } : null
+}
+function notePlace() {
+    clearTimeout(placeTimer)
+    placeTimer = setTimeout(() => isThere && tellPage({ type: "place", view: VIEW, place: findPlace() }), PLACE_AFTER_MS)
+}
+// Back to where he read before the window was loaded anew. The view paints its messages bit by bit and changes their heights, so
+// the place is held for a while, or until he moves himself.
+function holdPlace() {
+    const until = performance.now() + HOLD_MS
+    let isHeld = true
+    for (const kind of ["wheel", "keydown", "pointerdown"])
+        window.addEventListener(kind, () => (isHeld = false), { capture: true, once: true, passive: true })
+    const hold = () => {
+        const log = findLog()
+        const row = log?.querySelector(`[data-bookmark-uuid="${CSS.escape(place.uuid)}"]`)
+        if (row) log.scrollTop += row.getBoundingClientRect().top - log.getBoundingClientRect().top - place.from
+        if (isHeld && performance.now() < until) requestAnimationFrame(hold)
+    }
+    hold()
+}
+
 // The view gets messages of the page only, and only their content.
 window.addEventListener("message", event => {
     if (!event.isTrusted || event.source !== parent) return
     event.stopImmediatePropagation()
     const { type, view, message, superseded, restore } = event.data
-    if (event.origin !== PAGE || type !== "panel" || view !== VIEW) return
+    if (event.origin !== PAGE || view !== VIEW) return
+    if (type === "place") place = event.data.place
+    if (type !== "panel") return
     if (superseded) return document.querySelector("dialog[open]") || showSuperseded()
     // What came back stands above what he has begun to write since.
     if (restore !== undefined) return watched && fill([restore, draft].filter(Boolean).join("\n\n"))
@@ -121,6 +156,7 @@ window.addEventListener(
         // The view glides down to a new message; only a movement upwards leaves the end.
         if (isNear || target.scrollTop < lastTop) atEnd = isNear
         lastTop = target.scrollTop
+        notePlace()
     },
     { capture: true, passive: true },
 )
