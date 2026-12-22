@@ -15,12 +15,12 @@ const paragraph = (text) => element("p", {}, ...text.split(INLINE).map((part) =>
 function block(text) {
   const heading = text.match(/^#{1,6} (.*)$/);
   if (heading) return element("h4", {}, heading[1]);
-  return text.startsWith("|") ? element("pre", {}, text) : paragraph(text);
+  return text.startsWith("|") ? element("pre", { class: "squircle" }, text) : paragraph(text);
 }
 
 // The part of Markdown that matters for reading, made of elements only: what a session writes is never taken as HTML.
 export const formatted = (text) => text.split(/^```.*\n([\s\S]*?)(?:^```\s*$|$(?![\s\S]))/m).flatMap((part, index) =>
-  index % 2 ? [element("pre", {}, part.replace(/\n$/, ""))] : part.split(/\n{2,}|\n(?=#{1,6} )|(?<=^#{1,6} .*)\n|\n(?=\|)(?<!\|\n)|(?<=\|)\n(?!\|)/m).filter((text) => text.trim()).map(block));
+  index % 2 ? [element("pre", { class: "squircle" }, part.replace(/\n$/, ""))] : part.split(/\n{2,}|\n(?=#{1,6} )|(?<=^#{1,6} .*)\n|\n(?=\|)(?<!\|\n)|(?<=\|)\n(?!\|)/m).filter((text) => text.trim()).map(block));
 
 const COMMAND = /^\s*<command-(?:name|message|args)>/;
 const OUTPUT = /^\s*<(?:local-command-(?:stdout|stderr|caveat)|bash-(?:input|stdout|stderr))>/;
