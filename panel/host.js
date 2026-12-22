@@ -3,11 +3,14 @@
 import fs, { mkdirSync, readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import Module from "node:module"
+import { createServer } from "node:net"
 import { dirname, join } from "node:path"
 import { Uri } from "./basics.js"
+import { talk } from "./lines.js"
 import { Memory } from "./memory.js"
 import { missingCalls } from "./missing.js"
 import { remember } from "./probe.js"
+import { parentOf } from "./process.js"
 import { Settings } from "./settings.js"
 import { createVscode } from "./vscode.js"
 
@@ -16,7 +19,8 @@ const START_PROGRAM = join(import.meta.dirname, "start")
 const EXTENSION_FILE = join(extension, "extension.js")
 const EDITOR_LOCK = /\/ide\/\d+\.lock$/
 
-const send = () => {}
+let service = null
+const send = message => service?.(message)
 const log = (level, text) => console.log(`${level}: ${text}`)
 const manifest = JSON.parse(readFileSync(join(extension, "package.json"), "utf8"))
 const storage = join(home, "panel")
@@ -78,3 +82,72 @@ const context = {
 }
 const { activate, deactivate } = createRequire(EXTENSION_FILE)(EXTENSION_FILE)
 await activate(context)
+
+const panel = id => window.panels.get(id)
+const describe = ({ id, title, viewType, conversation }) => ({
+    panel: id,
+    title,
+    viewType,
+    session: conversation.channels.values().next().value?.session,
+    tiles: [...window.tiles.values()].filter(event => event.panel === id).map(event => event.tile),
+})
+const hello = () => ({
+    type: "hello",
+    folder,
+    pid: process.pid,
+    version: manifest.version,
+    extension,
+    missing,
+    memory: process.memoryUsage.rss(),
+    panels: [...window.panels.values()].map(describe),
+})
+
+async function end() {
+    server.close()
+    send({ type: "ending" })
+    await deactivate()
+    for (const part of context.subscriptions.toReversed()) part.dispose()
+    process.exit(0)
+}
+
+// Closing the chat ends nothing: a panel with a running process stays here, unseen, and opens again as it was.
+function closePanel(closed) {
+    if (closed.conversation.runs) return
+    closed.dispose()
+    if (window.panels.size === 0) end()
+}
+
+const RECEIVE = {
+    open: ({ session, prompt }) =>
+        api.commands.executeCommand("claude-vscode.primaryEditor.open", session, prompt).then(
+            () => {},
+            error => send({ type: "unopened", reason: `The extension can't open this chat: ${error.message}` }),
+        ),
+    view: ({ request, panel: id }) => send({ type: "view", request, ...panel(id).startView() }),
+    frame: ({ panel: id, said }) => {
+        window.speaker = id
+        panel(id).receive(said)
+    },
+    visible: ({ panel: id, visible }) => panel(id).setVisible(visible),
+    answer: ({ id, value }) => window.answer(id, value),
+    // Another process took one of our sessions: ours ends at once.
+    taken: ({ session, held }) => {
+        if (parentOf(held.pid) === process.pid) return
+        for (const unseen of window.panels.values()) if (unseen.conversation.release(session)) unseen.dispose({ reason: "held", held })
+    },
+    actions: ({ allowed }) => {
+        window.mayAct = allowed
+    },
+    close: ({ panel: id }) => closePanel(panel(id)),
+}
+const server = createServer(socket => {
+    const toThisOne = talk(socket, message => RECEIVE[message.type](message))
+    service = toThisOne
+    socket.on("error", error => log("warn", `service: ${error.message}`))
+    // The next service may be connected before the last one's socket closes.
+    socket.on("close", () => {
+        if (service === toThisOne) service = null
+    })
+    send(hello())
+})
+server.listen(socketFile)
