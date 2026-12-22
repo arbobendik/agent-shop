@@ -31,7 +31,7 @@ function createMessageBox(id) {
     outcome.textContent = event.type === "delivered" ? "Delivered" : "Not delivered: the session ended before it read this";
     if (event.type === "undelivered" && !text.value) text.value = event.text;
   }
-  return { node, text, settled };
+  return { node, text, settled, say: (words) => (outcome.textContent = words) };
 }
 
 // The conversation of one session: `earlier` puts older entries on top, `add` a new one at the end.
@@ -79,8 +79,8 @@ export function createReader(id) {
     answer.entries?.forEach(add);
   }
 
-  function show({ state }, actions) {
-    message.node.hidden = !actions;
+  function show({ state }, chat) {
+    message.node.hidden = !chat;
     message.text.placeholder = state === "ended" ? "Message to this ended session, wakes it up" : "Message to this session";
   }
 
@@ -91,5 +91,5 @@ export function createReader(id) {
   });
   down.addEventListener("click", toEnd);
   new ResizeObserver(() => following && toEnd()).observe(log);
-  return { node, earlier, add, missed, show, settled: message.settled, focus: () => (message.node.hidden ? log : message.text).focus() };
+  return { node, earlier, add, missed, show, settled: message.settled, say: message.say, focus: () => (message.node.hidden ? log : message.text).focus() };
 }

@@ -6,6 +6,12 @@ import { listen } from "/stream.js";
 
 const CLOCK_MS = 15_000;
 const RELOADED = "reloaded";
+const OFF = {
+  "false false": "Read-only for now: messages and the buttons are not switched on yet",
+  "true false": "The five buttons are not switched on yet",
+  "false true": "Messages are not switched on yet",
+  "true true": "",
+};
 const CONNECTION = { lost: "Connection to the service lost, trying again", refused: "The service refuses this page, trying again" };
 
 const find = (id) => document.querySelector(`#${id}`);
@@ -14,7 +20,8 @@ const [COUNTS, NOTICE, FOUND, SEARCH, SHOW_ENDED] = ["counts", "notice", "found"
 const sessions = new Map();
 const shown = new Set();
 let connection = "open";
-let actions = false;
+let chat = false;
+let buttons = false;
 let showsEnded = false;
 
 const leads = (id) => [...sessions.values()].some((session) => session.manager === id);
@@ -32,7 +39,7 @@ function showHeader() {
   const looks = shownSessions().map(look);
   COUNTS.replaceChildren(...Object.entries(STATES).map(([state, word]) =>
     element("li", {}, element("span", { class: state }, icon(state)), `${looks.filter((other) => other === state).length} ${word.toLowerCase()}`)));
-  NOTICE.textContent = CONNECTION[connection] ?? (actions ? "" : "Read-only for now: watch and read, sending is not switched on yet");
+  NOTICE.textContent = CONNECTION[connection] ?? OFF[`${chat} ${buttons}`];
   const ended = [...sessions.values()].filter((session) => !belongs(session)).length;
   SHOW_ENDED.hidden = !ended;
   SHOW_ENDED.textContent = `${showsEnded ? "Hide" : "Show"} ${ended} ended`;
@@ -40,7 +47,7 @@ function showHeader() {
   const hidden = found.filter((session) => !shown.has(session.id)).length;
   FOUND.textContent = SEARCH.value ? `${found.length - hidden} found${hidden ? `, ${hidden} more among the ended` : ""}` : "";
   markFound((id) => matches(sessions.get(id)));
-  showOpen(sessions, actions);
+  showOpen(sessions, chat);
 }
 
 function showEverything() {
@@ -65,9 +72,10 @@ const EVENTS = {
       shown.delete(id);
     }
     for (const session of event.sessions.sort(byOrder)) sessions.set(session.id, session);
-    actions = event.actions;
+    chat = event.chat === true;
+    buttons = event.buttons === true;
     showEverything();
-    reconnect(event.stream, sessions).then(() => showOpen(sessions, actions));
+    reconnect(event.stream, sessions).then(() => showOpen(sessions, chat));
   },
   session({ session }) {
     const before = sessions.get(session.id);
@@ -102,11 +110,11 @@ find("zoom-in").addEventListener("click", () => zoomStep(1));
 find("zoom-out").addEventListener("click", () => zoomStep(-1));
 onOpen((id) => {
   openSession(sessions.get(id));
-  showOpen(sessions, actions);
+  showOpen(sessions, chat);
 });
 setInterval(() => {
   shownSessions().forEach((session) => showSession(session, managerName(session)));
-  showOpen(sessions, actions);
+  showOpen(sessions, chat);
 }, CLOCK_MS);
 
 listen((event) => EVENTS[event.type]?.(event), (state) => {

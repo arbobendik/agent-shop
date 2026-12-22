@@ -45,7 +45,7 @@ export async function openSession({ id, name }) {
 }
 
 // Called with every change and with the clock: the bar above each chat shows what the box shows.
-export function showOpen(sessions, actions) {
+export function showOpen(sessions, chat) {
   for (const [id, { tile, reader }] of views) {
     const session = sessions.get(id);
     if (!session) continue;
@@ -53,7 +53,7 @@ export function showOpen(sessions, actions) {
     tile.about.textContent = tile.about.title = session.title ?? "";
     tile.symbols.replaceChildren(...symbols(session));
     tile.facts.replaceChildren(...factItems(session));
-    reader.show(session, actions);
+    reader.show(session, chat);
   }
 }
 
