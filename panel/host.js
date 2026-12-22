@@ -20,7 +20,10 @@ const EXTENSION_FILE = join(extension, "extension.js")
 const EDITOR_LOCK = /\/ide\/\d+\.lock$/
 
 let service = null
-const send = message => service?.(message)
+const send = message => {
+    service?.(message)
+    if (message.type === "gone") queueMicrotask(endIfUnused)
+}
 const log = (level, text) => console.log(`${level}: ${text}`)
 const manifest = JSON.parse(readFileSync(join(extension, "package.json"), "utf8"))
 const storage = join(home, "panel")
@@ -102,7 +105,8 @@ const hello = () => ({
     panels: [...window.panels.values()].map(describe),
 })
 
-async function end() {
+async function endIfUnused() {
+    if (window.panels.size > 0 || !server.listening) return
     server.close()
     send({ type: "ending" })
     await deactivate()
@@ -112,9 +116,7 @@ async function end() {
 
 // Closing the chat ends nothing: a panel with a running process stays here, unseen, and opens again as it was.
 function closePanel(closed) {
-    if (closed.conversation.runs) return
-    closed.dispose()
-    if (window.panels.size === 0) end()
+    if (!closed.conversation.runs) closed.dispose()
 }
 
 let opened = Promise.resolve()
@@ -147,6 +149,14 @@ const RECEIVE = {
                 // The page's own message box has it from now on.
                 unseen.draft = ""
                 unseen.dispose({ reason: "held", held, draft })
+            }
+    },
+    deleted: ({ session }) => {
+        for (const its of window.panels.values())
+            if (its.session === session) {
+                its.conversation.release(session)
+                its.draft = ""
+                its.dispose({ reason: "This session was deleted." })
             }
     },
     actions: ({ allowed }) => {
