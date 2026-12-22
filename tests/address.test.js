@@ -3,7 +3,8 @@ import { chmodSync, existsSync, mkdirSync, watch, writeFileSync } from "node:fs"
 import { connect, createServer } from "node:net"
 import { join } from "node:path"
 import { test } from "node:test"
-import { answers, listenAs } from "../panel/address.js"
+import { answers, createCalls, listenAs } from "../panel/address.js"
+import { talk } from "../panel/lines.js"
 import { at, put } from "./world.js"
 
 put("sockets/none")
@@ -51,6 +52,27 @@ test("a file left behind by a killed process is replaced", async () => {
     const first = await Promise.all(servers.map((one, index) => listenAs(one, file("many"), at(`o${index}`))))
     assert.deepEqual([first.filter(Boolean).length, await answers(file("many"))], [1, true])
     servers.forEach(one => one.close())
+})
+
+test("one who only looks whether somebody answers takes the word from nobody", async () => {
+    const heard = []
+    const { server: one, tellAll } = createCalls({ hello: () => "hello", onMessage: message => tellAll(`${message}!`), onError() {} })
+    await listenAs(one, file("calls"), at("calls"))
+    const service = connect(file("calls"))
+    const say = talk(service, message => heard.push(message))
+    const until = async count => {
+        while (heard.length < count) await new Promise(setImmediate)
+    }
+    await until(1)
+    const looking = Array.from({ length: 20 }, () => answers(file("calls")))
+    say("during")
+    await until(2)
+    assert.deepEqual(new Set(await Promise.all(looking)), new Set([true]))
+    say("after")
+    await until(3)
+    assert.deepEqual(heard, ["hello", "during!", "after!"])
+    service.destroy()
+    one.close()
 })
 
 test("a folder whose process is there by now gets no second one", async () => {
