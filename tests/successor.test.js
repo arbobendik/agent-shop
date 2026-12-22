@@ -1,7 +1,7 @@
 // A swap within one folder: its .agent is the successor's own ground, so it stays unless he ticked it.
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { appendFileSync } from "node:fs"
+import { appendFileSync, readFileSync } from "node:fs"
 import { after, test } from "node:test"
 import { setTimeout as wait } from "node:timers/promises"
 import { at, ID, put, session, there } from "./world.js"
@@ -11,7 +11,7 @@ after(() => void setTimeout(process.exit, 500).unref())
 put("home/hierarchy.json", "{}")
 put("home/settings.json", '{"buttons":true}')
 await import("../server/copy.js")
-const { resumeJobs } = await import("../server/jobs.js")
+const { resumeJobs } = await import("../server/jobs.js"), { startSwap } = await import("../server/job-requests.js")
 const { applySettings, onChange, sessionOfId } = await import("../server/sessions.js"), { giveAnswer } = await import("../server/waiting.js"), { start } = await import("../server/watch.js")
 const { wipeList } = await import("../server/wipe-list.js"), { seenIn } = await import("../server/wipe.js")
 await start()
@@ -72,4 +72,42 @@ test("'I have looked myself' after a manager that didn't confirm follows the sam
     await giveAnswer(job.id, "missing", { choice: "write" })
     await until(() => isGone(job) && !there(`home/jobs/${job.id}.json`))
     assert.ok(has(40, "HANDOVER.md") && has(40, "new.md"))
+})
+
+test("ticked: what the old session left goes, what the successor made stays", async () => {
+    applySettings({ buttons: true })
+    const job = await onDisk(50, { takesAgent: true })
+    await resumeJobs()
+    await until(() => asked(job) === "confirm")
+    await giveAnswer(job.id, "confirm", true)
+    await until(() => isGone(job))
+    assert.ok(!has(50, "HANDOVER.md") && has(50, "new.md"))
+})
+
+test("another folder, not ticked: he is asked before the old .agent goes", async () => {
+    const job = await onDisk(60, { takesAgent: false, agreed: [file(60)], seen: [file(60)] }, "T61")
+    await resumeJobs()
+    await until(() => asked(job) === "confirm")
+    await giveAnswer(job.id, "confirm", true)
+    await until(() => asked(job) === "list")
+    assert.ok(has(60, "HANDOVER.md") && !isGone(job))
+    await giveAnswer(job.id, "list", { digest: sessionOfId(job.session).job.list.digest })
+    await until(() => isGone(job))
+    assert.ok(!there("T60/.agent"))
+})
+
+test("the click carries the choice, and without one .agent stays", async () => {
+    answers(70, at("T70"))
+    put("T70/.agent/HANDOVER.md")
+    await until(() => sessionOfId(ID(70))?.model)
+    // Switched off, so the job is written down and stops before its first step.
+    applySettings({ buttons: false })
+    const { digest } = await wipeList(ID(70))
+    for (const [body, takes] of [[{}, false], [{ sharedAgentFolder: false }, false], [{ sharedAgentFolder: "yes" }, false], [{ sharedAgentFolder: true }, true]]) {
+        let id
+        await startSwap(null, { writeHead() {}, end: text => ({ job: id } = JSON.parse(text)) }, [null, ID(70)], { digest, ...body })
+        const job = JSON.parse(readFileSync(at(`home/jobs/${id}.json`), "utf8"))
+        assert.deepEqual([job.takesAgent, ...["agreed", "seen"].map(key => job[key].includes(at("T70/.agent")))], [takes, takes, takes])
+        await until(() => sessionOfId(ID(70)).job.step === "failed")
+    }
 })

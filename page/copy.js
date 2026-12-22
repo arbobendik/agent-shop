@@ -27,6 +27,7 @@ export const swap = (session, show, manager) => confirmWithList(session, {
   doIt: "Swap, then delete the old one",
   path: `/api/sessions/${session.id}/swap`,
   heir: true,
+  isNeeded: true,
   intro: [
     stepsAhead(
       `${session.name} recites its instructions, and only those: nothing of its progress. ${manager ? `Its manager ${manager} holds it to that.` : ""}`,
