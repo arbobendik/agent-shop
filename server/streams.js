@@ -29,7 +29,7 @@ export function streamEvents(request, response) {
     })
 }
 
-const isPath = path => typeof path === "string" && isAbsolute(path) && !path.includes("\0")
+const isPath = path => typeof path === "string" && (isAbsolute(path) || path.startsWith("~/")) && !path.includes("\0")
 
 // Which conversations and which files a page shows now.
 export function setViews(request, response, [, number], { sessions, files = [] }) {

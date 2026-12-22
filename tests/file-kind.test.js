@@ -11,13 +11,13 @@ for (const name of ["systemd-run", "xdg-mime"]) chmodSync(at("bin", name), 0o755
 put("share/applications/look.desktop", "[Desktop Action new]\nName=New Window\n\n[Desktop Entry]\nName=Looker\nExec=true %f\n\n[Desktop Action old]\nName=Old\n")
 process.env.XDG_DATA_HOME = at("share")
 process.env.PATH = `${at("bin")}:${process.env.PATH}`
-const { isText } = await import("../server/file-kind.js"), { ShownFile, openShownFile } = await import("../server/shown-files.js")
+const { isText } = await import("../server/file-kind.js"), { ShownFile, openShownFile, sendShownText } = await import("../server/shown-files.js")
 const { Uri } = await import("../panel/basics.js"), { Documents } = await import("../panel/documents.js"), { Window } = await import("../panel/window.js")
 
 const open = []
 after(() => open.forEach(file => file.close()))
 const shown = name => new Promise(resolve => open.push(new ShownFile(at(name), resolve)))
-const opened = (id, version) => openShownFile(null, { writeHead() {}, end() {} }, [null, id], { version })
+const opened = (id, version, more) => openShownFile(null, { writeHead() {}, end() {} }, [null, id], { version, ...more })
 
 test("a text is one by its beginning; a pipe, a huge file, a picture and a program aren't", async () => {
     for (const [name, text, is] of [["a.txt", "ä text", true], ["empty", "", true], ["plot.svg", "<svg/>", false], ["program", "\x7fELF\0\0", false], ["late", `${"x".repeat(9000)}\0`, true]]) {
@@ -87,4 +87,20 @@ test("a torn png is told, a whole one isn't", async () => {
     writeFileSync(at("whole.png"), "\x89PNG...IEND....")
     writeFileSync(at("torn.png"), "\x89PNG...")
     assert.deepEqual([(await shown("whole.png")).isTorn, (await shown("torn.png")).isTorn], [false, true])
+})
+
+test("a text is given to the page alone, in VSCodium it opens at its line, also from the home folder on", async () => {
+    const text = async id => {
+        let said
+        await sendShownText(null, { writeHead() {}, end: body => said = body }, [null, id])
+        return JSON.parse(said).text
+    }
+    const { kind, id, version } = await shown("a.txt"), picture = await shown("whole.png")
+    assert.deepEqual([kind, await text(id)], ["text/plain", "ä text"])
+    await assert.rejects(text(picture.id), /isn't there any more/)
+    await opened(id, version, { editor: true, line: 3 })
+    await opened(id, version, { editor: true, line: "3; x" })
+    assert.deepEqual(readFileSync(at("started"), "utf8").split("\n").slice(-3, -1).map(line => line.split(" -- ")[1]), [`codium --goto ${at("a.txt")}:3`, `codium --goto ${at("a.txt")}:1`])
+    const home = await new Promise(resolve => open.push(new ShownFile("~/no such file.txt", resolve)))
+    assert.deepEqual([home.path, home.error], ["~/no such file.txt", "This file isn't there."])
 })
