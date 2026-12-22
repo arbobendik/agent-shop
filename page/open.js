@@ -1,6 +1,7 @@
 import { factItems, symbols } from "/box.js";
 import { forgetFiles, showFile } from "/files.js";
 import { focusGraph, markOpen } from "/graph.js";
+import { createLater } from "/later.js";
 import { createPanel, panelOf } from "/panel.js";
 import { createReader } from "/reader.js";
 import { call } from "/stream.js";
@@ -40,7 +41,9 @@ function add(id, name) {
   const reader = createReader(id);
   const view = { reader, panel: null, askAt: 0 };
   view.tile = openTile({ name, focus: () => focusView(view), close: () => close(id) });
+  view.later = createLater(id);
   view.tile.body.append(reader.node);
+  view.tile.node.append(view.later.node);
   views.set(id, view);
 }
 
@@ -140,6 +143,7 @@ export function showOpen(sessions, chat) {
     if (!session) {
       if (view.panel) endPanel(view);
       reader?.gone();
+      view.later?.show(null);
       continue;
     }
     tile.title.textContent = session.name;
@@ -147,6 +151,7 @@ export function showOpen(sessions, chat) {
     tile.symbols.replaceChildren(...symbols(session));
     tile.facts.replaceChildren(...factItems(session));
     reader.show(session, chat);
+    view.later.show(session, chat);
     offerPanel(id, view, chat);
   }
 }
