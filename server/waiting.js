@@ -21,17 +21,20 @@ export class CalledOff extends Error {}
 // that ends its own watching.
 export function held(job, more, start) {
     if (job.calledOff) return Promise.reject(new CalledOff("Called off."))
+    const own = { ...more }
+    // What settles late finds the job at its next wait already, and that one isn't its own.
+    const forget = () => waiting.get(job.id) === own && waiting.delete(job.id)
     let stop = () => {}
     return new Promise((resolve, reject) => {
         const settle = way => value => {
-            waiting.delete(job.id)
+            forget()
             way(value)
         }
-        waiting.set(job.id, { ...more, resolve: settle(resolve), reject: settle(reject) })
-        stop = start?.(settle(resolve), settle(reject)) ?? stop
+        waiting.set(job.id, Object.assign(own, { resolve: settle(resolve), reject: settle(reject) }))
+        stop = start?.(own.resolve, own.reject) ?? stop
     }).then(value => ({ value }), error => ({ error })).then(outcome => {
         stop()
-        waiting.delete(job.id)
+        forget()
         if (outcome.error) throw outcome.error
         return outcome.value
     })

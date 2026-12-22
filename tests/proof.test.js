@@ -11,7 +11,7 @@ after(() => void setTimeout(process.exit, 500).unref())
 put("home/hierarchy.json", "{}")
 put("home/settings.json", '{"buttons":true}')
 const { decided } = await import("../server/copy.js"), { newDecision } = await import("../server/approvals.js"), { goThrough } = await import("../server/job-steps.js")
-const { jobKind, newJob, resumeJobs } = await import("../server/jobs.js"), { giveAnswer } = await import("../server/waiting.js"), { start } = await import("../server/watch.js")
+const { jobKind, newJob, resumeJobs } = await import("../server/jobs.js"), { giveAnswer, held, stopWaiting, waitForAnswer } = await import("../server/waiting.js"), { start } = await import("../server/watch.js")
 const { sessionOfId } = await import("../server/sessions.js")
 
 const LATE = Number(process.env.LATE ?? 15) * 1000 // the lines after the file
@@ -114,6 +114,19 @@ test("the manager's own work, late or never", { concurrency: true }, async t => 
             assert.equal(got.his, undefined)
         }),
     ])
+})
+
+test("a look that ends late leaves the next question alone: it can be answered and called off", async () => {
+    for (const end of [id => giveAnswer(id, "confirm", "his"), stopWaiting]) {
+        const job = { id: randomUUID() }, late = []
+        const first = held(job, {}, (resolve, reject) => void late.push(resolve, reject))
+        late[0]("first")
+        assert.equal(await first, "first")
+        const question = waitForAnswer(job, "confirm").then(answer => answer, ({ message }) => message)
+        late.forEach(settle => settle("late"))
+        await end(job.id)
+        assert.equal(await question, end === stopWaiting ? "Called off." : "his")
+    }
 })
 
 // A swap as it lies on the disk while he is asked whether the new session works. number: the manager; the old session is number + 20.
