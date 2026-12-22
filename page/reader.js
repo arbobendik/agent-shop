@@ -1,4 +1,4 @@
-import { element } from "/box.js";
+import { edged, element } from "/box.js";
 import { append } from "/entries.js";
 import { call } from "/stream.js";
 
@@ -10,7 +10,7 @@ function createMessageBox(id) {
   const send = element("button", { class: "squircle" }, "Send");
   const outcome = element("p", { role: "status" });
   const full = element("button", { type: "button", class: "squircle full", hidden: "" }, "Full view");
-  const node = element("form", { hidden: "" }, text, send, outcome, full);
+  const node = element("form", { hidden: "" }, edged(text), send, outcome, full);
   // What puts the full view in place of this one, once it is ready. It waits while words of his stand here or are on their way.
   let leave = null;
   let underway = false;

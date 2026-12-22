@@ -1,4 +1,4 @@
-import { element } from "/box.js";
+import { edged, element } from "/box.js";
 
 const NOTICE_MS = 12_000;
 
@@ -21,7 +21,7 @@ const KINDS = {
     };
     if (!input) return [element("div", { class: pick ? "pick" : "choices" }, ...choices.map((choice) => button(choice, () => reply(choice))), button("Dismiss", () => reply(null)))];
     const field = element("input", { value, placeholder: placeHolder, "aria-label": placeHolder || "Answer" });
-    const form = element("form", {}, field, element("button", { class: "squircle" }, "Answer"), button("Dismiss", () => reply(null)));
+    const form = element("form", {}, edged(field), element("button", { class: "squircle" }, "Answer"), button("Dismiss", () => reply(null)));
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       reply(field.value);

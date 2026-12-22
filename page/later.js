@@ -1,4 +1,4 @@
-import { element } from "/box.js";
+import { edged, element } from "/box.js";
 import { call } from "/stream.js";
 
 const PLACES = { headless: "without a window", editor: "in VSCodium", terminal: "in a terminal" };
@@ -18,7 +18,7 @@ export function createLater(id) {
   const start = element("button", { type: "button", class: "squircle" }, "Send as mine when its turn ends");
   const text = element("textarea", { rows: "2", "aria-label": "Message for the end of its turn" });
   const keep = element("button", { class: "squircle" }, "Send when its turn ends");
-  const form = element("form", {}, text, keep);
+  const form = element("form", {}, edged(text), keep);
   const words = element("blockquote", {});
   const now = element("button", { type: "button", class: "squircle" }, "Send now");
   const back = element("button", { type: "button", class: "squircle" }, "Take it back");

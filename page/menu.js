@@ -1,4 +1,4 @@
-import { element } from "/box.js";
+import { edged, element } from "/box.js";
 import { openDialog } from "/dialog.js";
 import { call } from "/stream.js";
 
@@ -46,10 +46,10 @@ export function openMenu(label, choices, x, y) {
 }
 
 export function chooseManager(session, others) {
-  const list = element("select", { class: "squircle", size: ROWS, "aria-label": "Manager" }, element("option", { value: "" }, "No manager"),
+  const list = element("select", { size: ROWS, "aria-label": "Manager" }, element("option", { value: "" }, "No manager"),
     ...others.map(({ id, name, title }) => element("option", { value: id }, title ? `${name}: ${title}` : name)));
   list.value = session.manager ?? "";
   const dialog = openDialog(`Who manages ${session.name}?`, "Set", async () => (await call("POST", `/api/sessions/${session.id}/parent`, { manager: list.value || null })).error, { tone: "calm" });
-  dialog.fill(element("p", {}, "What you choose here holds, whatever the team files say."), list);
+  dialog.fill(element("p", {}, "What you choose here holds, whatever the team files say."), edged(list));
   list.focus();
 }
