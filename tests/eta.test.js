@@ -14,7 +14,7 @@ test("an ETA is said by the clock, with its day only when that is needed", () =>
     assert.deepEqual(words(20 * MINUTE), { large: "23:45", small: "in 20 min" })
     assert.deepEqual(words(75 * MINUTE), { large: "00:40", small: "in 75 min" })
     assert.deepEqual(words(34 * HOUR), { large: "Thu 09:25", small: "in 34 h" })
-    assert.deepEqual(words(10 * 24 * HOUR), { large: "Jan 1 23:25", small: "in 10 days" })
+    assert.deepEqual(words(10 * 24 * HOUR), { large: "Jan 1", small: "in 10 days" })
 })
 
 test("what is over says for how long; without an ETA, or after the end, that is said quietly", () => {

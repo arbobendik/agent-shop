@@ -86,7 +86,8 @@ export function factItems({ state, lastActivity, facts, background, show }) {
 }
 
 const card = (session, managerName) => [
-  element("h3", {}, ...symbols(session), element("span", { class: "name", title: session.name }, ...nameParts(session.name, managerName))),
+  element("h3", {}, ...symbols(session), element("span", { class: "name", title: session.name }, ...nameParts(session.name, managerName)),
+    ...(session.background && session.show.eta === null && session.state !== "ended" ? [" ", element("span", { class: "no-eta" }, "no ETA")] : [])),
   element("p", { class: "title" }, session.title ?? "No title"),
   element("ul", { class: "facts" }, ...factItems(session)),
 ];
@@ -119,7 +120,8 @@ export function updateBox(box, session, managerName) {
   const words = [`Open ${name}`, STATES[state], trouble && `${TROUBLE[trouble.kind]}: ${trouble.text}`, shown, title, `${facts.errors} errors`, `${facts.failedTests} failed tests`];
   box.node.dataset.look = look(session);
   box.open.setAttribute("aria-label", words.filter(Boolean).join(", "));
-  box.open.title = shown;
+  box.open.title = title && !shown.includes(title) ? `${shown}\n${title}` : shown;
+  box.node.classList.toggle("has-picture", Boolean(session.show.picture) && !session.background);
   box.front.replaceChildren(...card(session, managerName));
   if ((session.background?.at ?? null) !== box.backgroundAt) showBackground(box, session);
 }

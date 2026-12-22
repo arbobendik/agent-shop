@@ -4,6 +4,8 @@ import { smallPicture } from "/pictures.js";
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+// A clock's time; what is longer stands smaller, so that it stays one line with the time to go.
+const SHORT = 6;
 const IN_MINUTES = 90 * MINUTE;
 const OLD_PICTURE = 2 * HOUR;
 // Up to here a time says enough without its day, also after midnight.
@@ -18,8 +20,8 @@ function span(length) {
 }
 function moment(time, now) {
   if (dayOf(time) === dayOf(now) || time - now < NEAR) return clock(time);
-  const day = time - now < 6 * DAY ? { weekday: "short" } : { day: "numeric", month: "short" };
-  return `${new Date(time).toLocaleDateString("en", day)} ${clock(time)}`;
+  const day = (how) => new Date(time).toLocaleDateString("en", how);
+  return time - now < 6 * DAY ? `${day({ weekday: "short" })} ${clock(time)}` : day({ day: "numeric", month: "short" });
 }
 
 // When a session wants to be done: what stands large, what small beside it. What has ended is late no more.
@@ -59,15 +61,16 @@ export function createShow() {
     // The session's own drawing speaks for itself, unless it also says when it will be done or what it does.
     const speaks = !background || isOwn || Boolean(show.problem);
     large.textContent = eta.large ?? "";
-    small.textContent = eta.small;
+    // Over a drawing of its own stands no word that says nothing: the card has it.
+    small.textContent = background && !eta.large ? "" : eta.small;
+    large.classList.toggle("long", (eta.large ?? "").length > SHORT);
     words.classList.toggle("late", Boolean(eta.isLate));
     text.textContent = speaks ? line : "";
     text.className = `what${show.problem || show.bad ? " bad" : ""}${isOwn || show.problem || !show.text ? "" : " found"}`;
     const shown = background ? null : show.picture;
     picture.classList.toggle("old", Boolean(shown) && isOld(shown));
-    words.classList.toggle("over-picture", Boolean(shown) || (Boolean(background) && (speaks || Boolean(eta.large))));
-    // Then a drawing of its own stays free of our words, but for a small sign in the corner.
-    words.classList.toggle("small-sign", Boolean(background) && !speaks && !eta.large);
+    words.classList.toggle("over-picture", Boolean(shown) || (Boolean(background) && Boolean(eta.large || text.textContent)));
+    words.classList.toggle("alone", !shown && !background);
     showPicture(shown?.address ?? null);
     return [eta.large, eta.small, speaks && line].filter(Boolean).join(" ");
   }
