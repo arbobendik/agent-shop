@@ -14,6 +14,13 @@ const STRING_COMMENT_OR_COMMA = /("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\/
 
 const readJson = file => (existsSync(file) ? JSON.parse(readFileSync(file, "utf8").replace(STRING_COMMENT_OR_COMMA, "$1") || "{}") : {})
 
+// What the panel gives whatever the files say. Looking at a chat changes nothing, so nothing is archived by itself here.
+export const forced = startProgram => ({
+    "claudeCode.claudeProcessWrapper": startProgram,
+    "claudeCode.preferredLocation": "panel",
+    "claudeCode.archiveInactiveSessions": 0,
+})
+
 export class Settings {
     changed = new EventEmitter()
 
