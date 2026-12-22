@@ -114,6 +114,8 @@ dialog :is(code, .paths) { font: 12px/1.5 ui-monospace, monospace; overflow-wrap
 .ways .choice { background: var(--page); }
 .goal { display: grid; gap: 14px; }
 .goal[hidden] { display: none; }
+dialog details button { --corner: 12px; min-height: 32px; margin-top: 8px; padding: 0 14px; border: 0; background: var(--area); color: inherit; font: inherit; cursor: pointer; }
+dialog details button:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px currentColor; }
 dialog blockquote { margin: 0; max-height: 22vh; overflow: auto; padding: 8px 12px; border-left: 3px solid var(--waiting); white-space: pre-wrap; overflow-wrap: anywhere; }
 .choice input { flex: none; width: 18px; height: 18px; }
 dialog footer { display: flex; justify-content: flex-end; gap: 10px; }
