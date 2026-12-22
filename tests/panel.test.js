@@ -10,6 +10,7 @@ import { Elsewhere } from "../panel/elsewhere.js"
 import { talk } from "../panel/lines.js"
 import { missingCalls } from "../panel/missing.js"
 import { Settings } from "../panel/settings.js"
+import { WebviewPanel } from "../panel/webview.js"
 import { Window } from "../panel/window.js"
 
 const START = { type: "launch_claude", channelId: "a" }
@@ -36,6 +37,16 @@ test("while read-only his message starts nothing either", () => {
     bridge.fromView({ ...SAY, channelId: "a" })
     assert.equal(extension.length, 0)
     assert.match(view.at(-1).error, /read-only/)
+})
+
+test("only a new conversation he asked for and hasn't begun counts as empty", () => {
+    const panel = session => new WebviewPanel({ mayAct: true, holders: new Map(), send() {} }, "chat", "", session)
+    const [asked, forked, known] = [null, undefined, "s"].map(panel)
+    assert.deepEqual([asked, forked, known].map(({ isEmpty }) => isEmpty), [true, false, false])
+    asked.conversation.fromView(START)
+    assert.ok(asked.isEmpty)
+    asked.conversation.fromView({ ...SAY, channelId: "a" })
+    assert.ok(!asked.isEmpty)
 })
 
 test("a new view gets the running process and the open question", () => {
