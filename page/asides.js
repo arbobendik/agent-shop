@@ -38,10 +38,14 @@ const KINDS = {
 const TITLES = { terminal: "This wants a terminal", link: "This wants to open a page", copy: "For the clipboard" };
 
 export function showAside(place, tile, answer) {
+  // The same one comes again when a view is loaded anew; one answered in another window goes.
+  const before = tile.id && [...place.children].find(({ dataset }) => dataset.id === tile.id);
+  if (tile.kind === "close") before?.remove();
   if (!KINDS[tile.kind]) return;
   const words = [tile.text !== undefined && tile.kind !== "copy" ? tile.text : TITLES[tile.kind], tile.detail].filter(Boolean);
-  const node = element("section", { class: `aside ${tile.severity ?? "info"}`, role: tile.kind === "notice" ? "status" : "alertdialog", "aria-label": words[0] },
+  const node = element("section", { class: `aside ${tile.severity ?? "info"}`, role: tile.kind === "notice" ? "status" : "alertdialog", "aria-label": words[0], "data-id": tile.id ?? "" },
     ...words.map((text) => element("p", {}, text)));
   node.append(...KINDS[tile.kind](node, tile, answer));
-  place.append(node);
+  if (before) before.replaceWith(node);
+  else place.append(node);
 }

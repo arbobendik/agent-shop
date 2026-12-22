@@ -23,6 +23,8 @@ export function createActions() {
   let session = null;
   let state = "";
   let fading = 0;
+  // Whether a message still waits to be read: what becomes of it is said even after a later click.
+  let awaits = false;
   const words = element("span", { class: "face squircle", tabindex: "-1" });
   const line = element("p", { class: "line squircle", role: "status", hidden: "" }, words);
   function show(text, next) {
@@ -31,12 +33,13 @@ export function createActions() {
     words.textContent = line.title = text;
     line.className = `line squircle ${next}`;
     line.hidden = !text;
-    for (const button of buttons) button.disabled = next === "busy";
+    if (next === "waits") awaits = true;
+    for (const button of buttons) button.setAttribute("aria-disabled", String(next === "busy"));
     if (next === "done") fading = setTimeout(show, OUTCOME_MS, "", "");
   }
   const buttons = ACTIONS.map(({ name, symbol, label, run }) => {
     const button = element("button", { class: `${name} squircle`, tabindex: "-1", title: label }, element("span", { class: "face squircle" }, icon(symbol)));
-    button.addEventListener("click", () => run(session, show));
+    button.addEventListener("click", () => state !== "busy" && run(session, show));
     return button;
   });
   line.addEventListener("click", () => state === "failed" && show("", ""));
@@ -51,7 +54,8 @@ export function createActions() {
     },
     // What became of a message that had to wait.
     settled({ type, at }) {
-      if (state !== "waits") return;
+      if (!awaits) return;
+      awaits = false;
       if (type === "delivered") show(`Delivered ${timeOfDay(at)}`, "done");
       else show("Not delivered: the session ended before it read this", "failed");
     },

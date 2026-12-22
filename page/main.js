@@ -38,8 +38,8 @@ function matches(session) {
 function showHeader() {
   const looks = shownSessions().map(look);
   COUNTS.replaceChildren(...Object.entries(STATES).map(([state, word]) =>
-    element("li", {}, element("span", { class: state }, icon(state)), `${looks.filter((other) => other === state).length} ${word.toLowerCase()}`)));
-  NOTICE.textContent = CONNECTION[connection] ?? OFF[`${chat} ${buttons}`];
+    element("li", { title: word }, element("span", { class: state }, icon(state)), `${looks.filter((other) => other === state).length}`, element("span", { class: "what" }, word.toLowerCase()))));
+  NOTICE.textContent = NOTICE.title = CONNECTION[connection] ?? OFF[`${chat} ${buttons}`];
   const ended = [...sessions.values()].filter((session) => !belongs(session)).length;
   SHOW_ENDED.hidden = !ended;
   SHOW_ENDED.textContent = `${showsEnded ? "Hide" : "Show"} ${ended} ended`;
@@ -108,9 +108,12 @@ SHOW_ENDED.addEventListener("click", () => {
   fit(shownSessions());
 });
 SEARCH.addEventListener("input", showHeader);
-SEARCH.addEventListener("keydown", ({ key }) => {
+SEARCH.addEventListener("keydown", (event) => {
   const first = shownSessions().find(matches);
-  if (key === "Enter" && first) focusBox(first.id);
+  if (event.key !== "Enter" || !first) return;
+  // Otherwise the same key would press the button of the box that gets the focus.
+  event.preventDefault();
+  focusBox(first.id);
 });
 find("fit").addEventListener("click", ({ target }) => fit(shownSessions(), target.getAttribute("aria-pressed") === "false"));
 find("zoom-in").addEventListener("click", () => zoomStep(1));
