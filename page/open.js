@@ -191,7 +191,7 @@ export const addEntry = ({ id, entry }) => views.get(id)?.reader?.add(entry);
 export const settleMessage = (event) => views.get(event.id)?.reader?.settled(event);
 
 document.addEventListener("keydown", (event) => {
-  if (event.key !== "F6") return;
+  if (event.key !== "F6" && !(event.ctrlKey && event.key === "Escape")) return;
   event.preventDefault();
   goOn(event.shiftKey, focusGraph);
 });
