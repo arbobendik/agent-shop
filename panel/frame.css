@@ -94,4 +94,94 @@
   --vscode-menu-separatorBackground: var(--line);
   --vscode-menu-selectionBackground: var(--hover);
   --vscode-menu-selectionForeground: var(--ink);
+  --vscode-notifications-background: var(--card);
+  --vscode-keybindingLabel-background: var(--area);
+  --vscode-keybindingLabel-foreground: var(--soft);
+  --vscode-keybindingLabel-border: var(--line);
+  --vscode-keybindingLabel-bottomBorder: var(--line);
+  --vscode-scrollbar-shadow: transparent;
+  --vscode-scrollbarSlider-background: light-dark(#1c1b1926, #f1f0ee26);
+  --vscode-scrollbarSlider-hoverBackground: light-dark(#1c1b1940, #f1f0ee40);
+  --vscode-scrollbarSlider-activeBackground: light-dark(#1c1b1959, #f1f0ee59);
+  --vscode-diffEditor-insertedTextBackground: light-dark(#1d7a5a33, #4cc79a33);
+  --vscode-diffEditor-removedTextBackground: light-dark(#c0212f2b, #ff6b7033);
+  --vscode-diffEditor-insertedLineBackground: light-dark(#1d7a5a1c, #4cc79a1f);
+  --vscode-diffEditor-removedLineBackground: light-dark(#c0212f17, #ff6b701f);
+  --vscode-diffEditorGutter-insertedLineBackground: light-dark(#1d7a5a1c, #4cc79a1f);
+  --vscode-diffEditorGutter-removedLineBackground: light-dark(#c0212f17, #ff6b701f);
+  --vscode-diffEditor-border: var(--line);
+  --vscode-diffEditor-diagonalFill: var(--line);
+  --vscode-diffEditor-unchangedRegionBackground: var(--area);
+  --vscode-diffEditor-unchangedRegionForeground: var(--soft);
+  --vscode-gitDecoration-addedResourceForeground: var(--green);
+  --vscode-gitDecoration-deletedResourceForeground: var(--red);
+  --vscode-problemsErrorIcon-foreground: var(--red);
+  --vscode-problemsWarningIcon-foreground: var(--amber);
+  --vscode-problemsInfoIcon-foreground: var(--blue);
+  --vscode-chat-slashCommandBackground: light-dark(#2563a81f, #7db4ec2b);
+  --vscode-chat-slashCommandForeground: var(--blue);
+  --vscode-charts-foreground: var(--ink);
+  --vscode-charts-red: var(--red);
+  --vscode-charts-orange: var(--accent);
+  --vscode-charts-yellow: var(--amber);
+  --vscode-charts-green: var(--green);
+  --vscode-charts-blue: var(--blue);
+  --vscode-charts-purple: var(--purple);
+  --vscode-terminal-ansiBlack: light-dark(#1c1b19, #55545a);
+  --vscode-terminal-ansiBrightBlack: var(--faint);
+  --vscode-terminal-ansiRed: var(--red);
+  --vscode-terminal-ansiGreen: var(--green);
+  --vscode-terminal-ansiYellow: var(--amber);
+  --vscode-terminal-ansiBlue: var(--blue);
+  --vscode-terminal-ansiMagenta: var(--purple);
+  --vscode-terminal-ansiCyan: var(--cyan);
+  --vscode-terminal-ansiWhite: light-dark(#5f5c56, #f1f0ee);
+}
+
+/* In a layer, so that every rule of the view itself wins. */
+@layer vscode-default {
+  html {
+    scrollbar-color: var(--vscode-scrollbarSlider-background) transparent;
+  }
+  body {
+    margin: 0;
+    padding: 0 20px;
+    overscroll-behavior-x: none;
+    background: var(--vscode-editor-background);
+    color: var(--vscode-editor-foreground);
+    font: var(--vscode-font-weight) var(--vscode-font-size) var(--vscode-font-family);
+  }
+  img,
+  video {
+    max-width: 100%;
+    max-height: 100%;
+  }
+  a,
+  a code {
+    color: var(--vscode-textLink-foreground);
+  }
+  a:hover {
+    color: var(--vscode-textLink-activeForeground);
+  }
+  code {
+    font-family: var(--monaco-monospace-font);
+    color: var(--vscode-textPreformat-foreground);
+    background: var(--vscode-textPreformat-background);
+    padding: 1px 3px;
+    border-radius: 4px;
+  }
+  pre code {
+    padding: 0;
+  }
+  blockquote {
+    background: var(--vscode-textBlockQuote-background);
+    border-color: var(--vscode-textBlockQuote-border);
+  }
+  kbd {
+    background: var(--vscode-keybindingLabel-background);
+    color: var(--vscode-keybindingLabel-foreground);
+    border: 1px solid var(--vscode-keybindingLabel-border);
+    border-radius: 3px;
+    padding: 1px 3px;
+  }
 }
