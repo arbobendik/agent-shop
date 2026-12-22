@@ -1,0 +1,96 @@
+import assert from "node:assert/strict"
+import { mkdtempSync, writeFileSync } from "node:fs"
+import { createServer } from "node:net"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { test } from "node:test"
+import { Background } from "../panel/background.js"
+import { Conversation } from "../panel/conversation.js"
+import { talk } from "../panel/lines.js"
+import { missingCalls } from "../panel/missing.js"
+import { Settings } from "../panel/settings.js"
+
+const START = { type: "launch_claude", channelId: "a" }
+const SAY = { type: "io_message", message: { type: "user" } }
+
+function conversation(mayAct = true) {
+    const extension = [], view = []
+    const bridge = new Conversation({ toExtension: said => extension.push(said), toView: ({ message }) => view.push(message), mayAct: () => mayAct })
+    return { bridge, extension, view }
+}
+
+test("a chat that is only looked at starts nothing; his message does", () => {
+    const { bridge, extension } = conversation()
+    for (const said of [START, { type: "request", channelId: "a", request: { type: "get_applied_settings" } }]) bridge.fromView(said)
+    bridge.fromView({ type: "request", channelId: "a", request: { type: "get_context_usage" } })
+    assert.equal(extension.length, 0)
+    bridge.fromView({ ...SAY, channelId: "a" })
+    assert.deepEqual(extension.map(({ type }) => type), ["launch_claude", "request", "io_message"])
+})
+
+test("while read-only his message starts nothing either", () => {
+    const { bridge, extension, view } = conversation(false)
+    bridge.fromView(START)
+    bridge.fromView({ ...SAY, channelId: "a" })
+    assert.equal(extension.length, 0)
+    assert.match(view.at(-1).error, /read-only/)
+})
+
+test("a new view gets the running process and the open question", () => {
+    const { bridge, extension, view } = conversation()
+    bridge.fromView(START)
+    bridge.fromView({ ...SAY, channelId: "a" })
+    const tell = message => bridge.fromExtension({ type: "from-extension", message: { channelId: "a", ...message } })
+    tell({ type: "io_message", message: { type: "system", subtype: "init", session_id: "s" } })
+    tell({ type: "request", requestId: "q", request: { type: "tool_permission_request" } })
+    extension.length = view.length = 0
+    bridge.fromView({ type: "request", channelId: "", request: { type: "init" } })
+    bridge.fromView({ type: "launch_claude", channelId: "b", resume: "s" })
+    assert.deepEqual(extension.map(({ channelId }) => channelId), ["a"])
+    assert.deepEqual(view.map(({ type, channelId }) => [type, channelId]), [["io_message", "b"], ["request", "b"]])
+})
+
+test("the editor's settings are read with comments and trailing commas, what must be so wins", () => {
+    const folder = mkdtempSync(join(tmpdir(), "agent-shop-")), editorFile = join(folder, "settings.json")
+    writeFileSync(editorFile, '{ // "x": 1,\n "a.url": "http://x, }", /* , */ "a.list": [1, 2, ],\n}')
+    const manifest = { contributes: { configuration: { properties: { "a.on": { default: true } } } } }
+    const settings = new Settings({ editorFile, ownFile: join(folder, "own.json"), manifest, forced: { "a.list": [] } })
+    settings.watchers.forEach(watcher => watcher.close())
+    assert.deepEqual(["url", "list", "on"].map(key => settings.section("a").get(key)), ["http://x, }", [], true])
+})
+
+test("what an updated extension asks for and we lack is found in its program", () => {
+    const program = 'var a=D(require("vscode"),1),b=1;a.window.known();a.window.fresh();x.workspace.createThing();a.Kind.One'
+    assert.deepEqual(missingCalls(program, { window: { known() {} }, workspace: {} }), ["Kind", "window.fresh", "workspace.createThing"])
+})
+
+async function background(...answers) {
+    const file = join(mkdtempSync(join(tmpdir(), "agent-shop-")), "socket"), heard = [], events = []
+    const server = createServer(socket => {
+        const say = talk(socket, message => {
+            heard.push(message)
+            answers.shift()?.(say, socket)
+        })
+        answers.shift()?.(say, socket)
+    })
+    await new Promise(resolve => server.listen(file, resolve))
+    const one = new Background({ onMessage: (_, message) => events.push(message), onEnd: (_, reason) => events.push(reason) })
+    one.connect(file)
+    return { one, heard, events, close: () => server.close() }
+}
+const HELLO = { type: "hello", pid: 1, folder: "/x", panels: [{ panel: "old", title: "t" }] }
+
+test("what is said to a background process before it listens reaches it, a late word on a closed panel is dropped", async () => {
+    const { one, heard, events, close } = await background(
+        say => setTimeout(say, 50, HELLO),
+        () => {},
+        say => ["gone", "title"].forEach(type => say({ type, panel: "old" })) ?? say({ type: "opened", panel: "new", viewType: "claudeVSCodePanel" }),
+        (_, socket) => socket.destroy(),
+    )
+    one.send({ type: "taken" })
+    assert.equal(await one.open("s"), "new")
+    assert.deepEqual(heard.map(({ type }) => type), ["taken", "open"])
+    await assert.rejects(one.view("new"), { status: 503, message: /ended/ })
+    assert.deepEqual(events.map(event => event.type ?? event), ["hello", "gone", "The background process of this chat ended."])
+    close()
+})
