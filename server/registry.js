@@ -1,6 +1,6 @@
 // Which processes hold a session now, from ~/.claude/sessions/PID.json, checked against the process itself.
 import { spawn } from "node:child_process"
-import { readdir } from "node:fs/promises"
+import { readdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { CLAUDE_HOME } from "./config.js"
 import { readLock } from "./locks.js"
@@ -11,9 +11,9 @@ export const REGISTRY = join(CLAUDE_HOME, "sessions")
 const REGISTRY_FILE = /^\d+\.json$/
 const SESSION_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
-// null when the file is gone, half written or its process is over.
+// null when the file is gone or its process is over, and when it can't be read: see unreadHolders.
 async function readHolder(name) {
-    const text = await readIfThere(join(REGISTRY, name))
+    const text = await readIfThere(join(REGISTRY, name)).catch(() => null)
     const entry = text && await parse(text).then(value => value, () => null)
     if (!SESSION_ID.test(entry?.sessionId) || await startOf(entry.pid) !== entry.procStart) return null
     const lock = await readLock(entry.sessionId)
@@ -22,6 +22,17 @@ async function readHolder(name) {
         kind: lock?.pid === entry.pid ? lock.kind : kindOf(await argumentsOf(entry.pid)), socket: entry.messagingSocketPath,
         state: entry.status ?? "busy", stateSince: entry.statusUpdatedAt ?? entry.startedAt,
     }
+}
+
+// Living processes whose entry doesn't say which session they are on: nothing is known of them.
+export async function unreadHolders() {
+    const found = []
+    for (const name of (await readdir(REGISTRY)).filter(name => REGISTRY_FILE.test(name))) {
+        const entry = await readFile(join(REGISTRY, name), "utf8").then(parse).then(value => value, ({ code }) => code === "ENOENT" ? "gone" : null), pid = name.slice(0, -".json".length)
+        const unread = entry !== "gone" && !(SESSION_ID.test(entry?.sessionId) && entry.procStart && entry.cwd)
+        if (unread && await startOf(pid)) found.push(Number(pid))
+    }
+    return found
 }
 
 // Every live process on a session, the newest last.

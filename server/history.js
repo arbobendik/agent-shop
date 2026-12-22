@@ -16,12 +16,20 @@ export async function historyOf(id, file = HISTORY) {
     const handle = await ifThere(open(file, constants.O_RDONLY | constants.O_NOFOLLOW))
     if (!handle) return { lines: [], shared: new Set() }
     const lines = [], shared = new Set()
-    const failure = await inTurn(async () => eachLine(handle, 0, (await handle.stat()).size, async (line, at) => {
-        const entry = await parse(line).then(value => value, () => null)
-        const pasted = Object.values(entry?.pastedContents ?? {}).map(({ contentHash }) => contentHash).filter(Boolean)
-        if (entry?.sessionId === id) lines.push({ at, length: Buffer.byteLength(line), pasted })
-        else pasted.forEach(name => shared.add(name))
-    })).then(() => null, error => error)
+    // Nobody knows whose a line is that can't be read, or that is being written now: what it names is somebody else's.
+    const foreign = text => [...text.matchAll(/"contentHash":"([^"]*)"/g)].forEach(([, name]) => shared.add(name))
+    const failure = await inTurn(async () => {
+        const { size } = await handle.stat()
+        const end = await eachLine(handle, 0, size, async (line, at) => {
+            const entry = await parse(line).then(value => value, () => null)
+            if (!entry) return foreign(line)
+            const pasted = Object.values(entry.pastedContents ?? {}).map(({ contentHash }) => contentHash).filter(Boolean)
+            if (entry.sessionId === id) lines.push({ at, length: Buffer.byteLength(line), pasted })
+            else pasted.forEach(name => shared.add(name))
+        })
+        const { buffer, bytesRead } = await handle.read(Buffer.alloc(size - end), 0, size - end, end)
+        foreign(buffer.toString("utf8", 0, bytesRead))
+    }).then(() => null, error => error)
     await handle.close()
     if (failure) throw failure
     return { lines, shared }
