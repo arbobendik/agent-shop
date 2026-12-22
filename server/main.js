@@ -5,11 +5,13 @@ import { extname, join } from "node:path"
 import { sendBackground } from "./backgrounds.js"
 import { sendConversation } from "./conversation.js"
 import { FRAMES_PORT, PORT } from "./config.js"
+import { resumeJobs } from "./jobs.js"
 import { sendFixedText, sendHisText } from "./messages.js"
 import { apiRefusal, COMMON_HEADERS, LARGEST_BODY, readBody, Refusal, rightHost, sendJson } from "./requests.js"
 import { allowed, everything } from "./sessions.js"
 import { setViews, streamEvents } from "./streams.js"
 import { start } from "./watch.js"
+import { startWipe } from "./wipe.js"
 import { sendWipeList } from "./wipe-list.js"
 import { PANEL_API, PANEL_FRAMES, startPanels } from "../panel/routes.js"
 
@@ -37,6 +39,7 @@ const API = [
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/message$/, sendFixedText, { needs: "buttons" }],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/say$/, sendHisText, { needs: "chat" }],
     ["GET", /^\/api\/sessions\/([0-9a-f-]{36})\/wipe$/, sendWipeList],
+    ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/wipe$/, startWipe, { needs: "buttons" }],
     ...PANEL_API,
 ]
 const FRAMES = [
@@ -75,6 +78,7 @@ function serve(port) {
 
 startPanels()
 await start()
+await resumeJobs()
 serve(PORT)
 serve(FRAMES_PORT)
 console.log(`agent-shop: http://127.0.0.1:${PORT}, ${everything().sessions.length} sessions`)
