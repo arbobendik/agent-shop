@@ -129,13 +129,20 @@ export function createReader(id) {
     message.text.placeholder = state === "ended" ? "Message to this ended session, wakes it up" : "Message to this session";
   }
 
+  // A new size moves the text, too, and that is told as scrolling before the observer below hears of the size.
+  let size = "";
+  const hasNewSize = () => size !== (size = `${log.clientWidth} ${log.clientHeight}`);
   log.addEventListener("scroll", () => {
+    if (hasNewSize()) return following && toEnd();
     following = fromEnd() < NEAR_END;
     if (following) down.hidden = true;
     if (log.scrollTop < NEAR_START && before !== null && !loading) earlier();
   });
   down.addEventListener("click", toEnd);
-  new ResizeObserver(() => following && toEnd()).observe(log);
+  new ResizeObserver(() => {
+    hasNewSize();
+    if (following) toEnd();
+  }).observe(log);
   const stay = () => {
     message.stay();
     node.hidden = false;
