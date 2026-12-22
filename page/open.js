@@ -104,12 +104,11 @@ export const PANEL_EVENTS = {
     showPanel(view, event);
     changed();
   },
-  closed({ panel, reason, held, draft }) {
+  closed({ panel, reason, held }) {
     const [id, view] = viewOf(panel);
     if (!view) return;
     endPanel(view);
     if (!view.reader) return close(id);
-    if (draft) view.reader.take(draft);
     if (reason) view.reader.say(held ? `Now held by another process, ${held.pid}` : reason);
   },
 };
