@@ -212,7 +212,7 @@ export const onOpen = (open) => WORLD.addEventListener("click", ({ target }) => 
 // The menu of a box: the right mouse button, the menu key or Shift+F10. With the keyboard it opens at the box.
 export const onMenu = (open) => WORLD.addEventListener("contextmenu", (event) => {
   const box = event.target.closest(".box");
-  if (!box || !actionsOn) return;
+  if (!box) return;
   event.preventDefault();
   const { left, top, width, height } = box.getBoundingClientRect();
   const [x, y] = event.button === 2 ? [event.clientX, event.clientY] : [left + width / 2, top + height / 2];

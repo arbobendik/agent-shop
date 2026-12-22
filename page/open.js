@@ -91,6 +91,13 @@ function endPanel(view) {
   view.reader?.stay();
 }
 
+// An empty chat in this folder. No session is there before his first message. Answers what went wrong, if anything.
+export async function openNew(folder) {
+  const { panel, url, error } = await call("POST", "/api/panels", { folder });
+  if (error) return error;
+  PANEL_EVENTS.opened({ panel, url, title: "New conversation", folder });
+}
+
 const viewOf = (panel) => [...views].find(([, view]) => view.panel?.panel === panel) ?? [];
 
 export const PANEL_EVENTS = {
@@ -109,8 +116,10 @@ export const PANEL_EVENTS = {
   },
   opened(event) {
     const key = `panel ${event.panel}`;
+    if (views.has(key)) return focusView(views.get(key));
     const view = { reader: null, panel: null };
     view.tile = openTile({ name: event.title, beside: viewOf(event.beside)[1]?.tile, focus: () => focusView(view), close: () => close(key) });
+    view.tile.about.textContent = view.tile.about.title = event.folder ?? "";
     views.set(key, view);
     showPanel(view, event);
     changed();

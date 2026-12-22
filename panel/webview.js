@@ -48,6 +48,10 @@ export class WebviewPanel {
         this.currentTitle = title
         this.window.send({ type: "title", panel: this.id, title })
     }
+    // A new conversation he asked for and hasn't begun yet.
+    get isEmpty() {
+        return this.session === null && !this.conversation.runs
+    }
     // What he typed and hasn't sent; it outlives the chat's closing.
     get draft() {
         return this.window.drafts.get(this.session, "")
