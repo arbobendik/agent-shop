@@ -1,7 +1,10 @@
 import { element, icon, timeOfDay } from "/box.js";
 import { call } from "/stream.js";
+import { wipe } from "/wipe.js";
 
 const OUTCOME_MS = 8000;
+// While one of these goes on, no further click counts.
+const OCCUPIED = ["busy", "job"];
 
 const send = (kind) => async (session, show) => {
   show("Sending", "busy");
@@ -13,6 +16,7 @@ const send = (kind) => async (session, show) => {
 
 // The buttons of a box, in the order in which they stand there. run(session, show) says how it went with show(text, state).
 const ACTIONS = [
+  { name: "wipe", symbol: "close", label: "Delete for good", run: wipe },
   { name: "warning", symbol: "stopped", label: "Final warning before deletion", run: send("warning") },
   { name: "praise", symbol: "up", label: "Good job, continue", run: send("praise") },
 ];
@@ -34,14 +38,21 @@ export function createActions() {
     line.className = `line squircle ${next}`;
     line.hidden = !text;
     if (next === "waits") awaits = true;
-    for (const button of buttons) button.setAttribute("aria-disabled", String(next === "busy"));
+    for (const button of buttons) button.setAttribute("aria-disabled", String(OCCUPIED.includes(next)));
     if (next === "done") fading = setTimeout(show, OUTCOME_MS, "", "");
   }
   const buttons = ACTIONS.map(({ name, symbol, label, run }) => {
     const button = element("button", { class: `${name} squircle`, tabindex: "-1", title: label }, element("span", { class: "face squircle" }, icon(symbol)));
-    button.addEventListener("click", () => state !== "busy" && run(session, show));
+    button.addEventListener("click", () => !OCCUPIED.includes(state) && run(session, show));
     return button;
   });
+  // A longer work on this session: its present step, for as long as it runs or until he has read that it failed.
+  let read = null;
+  function showJob(job) {
+    if (!job || job.step === "done" || read === job.id) return state === "job" && show("", "");
+    show(job.error ?? job.text, job.step === "failed" ? "failed" : "job");
+    if (job.step === "failed") read = job.id;
+  }
   line.addEventListener("click", () => state === "failed" && show("", ""));
   const node = element("div", { class: "actions", role: "group", hidden: "" }, line, element("div", { class: "buttons" }, ...buttons));
   return {
@@ -50,6 +61,7 @@ export function createActions() {
     update(next, switchedOn) {
       session = next;
       node.hidden = !switchedOn;
+      showJob(next.job);
       ACTIONS.forEach(({ label }, index) => buttons[index].setAttribute("aria-label", `${label}: ${next.name}`));
     },
     // What became of a message that had to wait.

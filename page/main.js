@@ -94,6 +94,14 @@ const EVENTS = {
     showSession(session, managerName(session));
     showHeader();
   },
+  // The work on a session that is gone by now says its end on top of the page.
+  job({ job }) {
+    const session = sessions.get(job.session);
+    if (["done", "failed"].includes(job.step)) find("news").textContent = job.error ? `${job.name}: ${job.error}` : job.text;
+    if (!session) return;
+    session.job = job;
+    if (shown.has(session.id)) showSession(session, managerName(session));
+  },
   gone({ id }) {
     sessions.delete(id);
     shown.delete(id);
