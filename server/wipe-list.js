@@ -3,7 +3,7 @@ import { execFile } from "node:child_process"
 import { createHash } from "node:crypto"
 import { readdir, readFile } from "node:fs/promises"
 import { homedir, userInfo } from "node:os"
-import { join } from "node:path"
+import { join, normalize } from "node:path"
 import { promisify } from "node:util"
 import { BACKGROUNDS } from "./backgrounds.js"
 import { CLAUDE_HOME, SHOP_HOME } from "./config.js"
@@ -124,4 +124,14 @@ export async function wipeList(id) {
     // Sizes change all the time while a session runs; paths, reasons and the process are what he agrees to.
     const agreed = [answer.process?.pid, answer.process?.start, found.map(({ path, kind }) => [path, kind]).sort(), keep.map(({ path, reason }) => [path, reason]).sort(), ended.map(({ id }) => id).sort()]
     return { ...answer, digest: createHash("sha256").update(JSON.stringify(agreed)).digest("hex") }
+}
+
+const NAME = "[^/]+", quote = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+// The few places a session's own records can lie in. Asked again directly before anything is deleted.
+export function isOwnPlace(path, id) {
+    const places = [
+        [PROJECTS, NAME, `${id}(?:\\.jsonl)?`], [TEMPORARY, NAME, id], [CLAUDE_HOME, "(?:file-history|session-env)", id], [REGISTRY, "\\d+\\.(?:json|[0-9a-f]+\\.key)"],
+        [CLAUDE_HOME, "paste-cache", NAME], [SERVER_LOGS, NAME, NAME, `${NAME}\\.jsonl`], [BACKGROUNDS, `${id}\\.html`], [SHOP_HOME, "starts", `${id}\\.(?:log|prompt)`],
+    ]
+    return path === normalize(path) && places.some(([root, ...names]) => new RegExp(`^${quote(root)}/${names.join("/")}$`).test(path))
 }
