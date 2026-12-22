@@ -1,6 +1,6 @@
 // What the kernel says about the processes of this machine.
 import { spawn } from "node:child_process"
-import { readdir, readFile } from "node:fs/promises"
+import { readdir, readFile, readlink } from "node:fs/promises"
 import { basename } from "node:path"
 
 // null only when it isn't there: any other failure must not look like a process that is over.
@@ -63,6 +63,17 @@ export async function ancestorsOf(pid) {
     const found = []
     for (let above = await parentOf(pid); above > 1; above = await parentOf(above)) found.push(above)
     return found
+}
+
+// Which programs work in a folder or have a file in it open: ["python (1234)"].
+export async function programsIn(folder) {
+    const isIn = link => readlink(link).then(path => path === folder || path.startsWith(`${folder}/`), () => false)
+    const pids = (await readdir("/proc")).filter(name => /^\d+$/.test(name) && Number(name) !== process.pid)
+    const found = await Promise.all(pids.map(async pid => {
+        const files = await readdir(`/proc/${pid}/fd`).then(names => names.map(name => `/proc/${pid}/fd/${name}`), () => [])
+        return (await Promise.all([`/proc/${pid}/cwd`, ...files].map(isIn))).includes(true) && `${basename((await argumentsOf(pid))[0]) || "a program"} (${pid})`
+    }))
+    return found.filter(Boolean)
 }
 
 // All processes below one, the nearest first.

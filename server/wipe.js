@@ -9,16 +9,27 @@ import { eraseHistory, HISTORY } from "./history.js"
 import { finishJob, jobKind, mayGoOn, newJob, saveJob, Stopped } from "./jobs.js"
 import { deliver } from "./messages.js"
 import { folderDoubt } from "./own-folder.js"
+import { programsIn } from "./processes.js"
 import { quoted } from "./quoted.js"
 import { Refusal, sendJson } from "./requests.js"
 import { allowed } from "./sessions.js"
 import { forgetStarter, STARTERS_FILE } from "./starters.js"
-import { sweep } from "./sweep.js"
+import { ADDED, sweep } from "./sweep.js"
 import { agentRules, belongings, isOwnPlace, wipeList } from "./wipe-list.js"
 
 const ROUNDS = 3 // Jobs the session left running can still write while its folder goes.
 const PAUSE = 500
 const SHOWN = 3
+const UNITS = ["bytes", "kB", "MB", "GB", "TB"]
+const WRITTEN_AGAIN = "Something was written there again."
+
+const sizeOf = bytes => {
+    if (bytes === 1) return "1 byte"
+    const step = bytes < 1000 ? 0 : Math.min(UNITS.length - 1, Math.floor(Math.log10(bytes) / 3))
+    return `${(bytes / 1000 ** step).toFixed(step ? 1 : 0)} ${UNITS[step]}`
+}
+const amount = ({ entries, bytes }) => `${entries === 1 ? "1 file" : `${entries.toLocaleString("en")} files and folders`}, ${sizeOf(bytes)}`
+const few = (list, word) => `${list.slice(0, SHOWN).join(" ")}${list.length > SHOWN ? ` And ${(list.length - SHOWN).toLocaleString("en")} ${word}.` : ""}`
 
 async function removeOne({ path, kind }, { id, folder, projects, successor }) {
     mayGoOn()
@@ -30,17 +41,37 @@ async function removeOne({ path, kind }, { id, folder, projects, successor }) {
     // The transcript goes last, so all has gone once; what somebody wrote anew stays, and the end tells it.
     if (doubt?.gone) return
     if (doubt) throw new Error(`${path} isn't touched: ${doubt.reason}`)
-    await sweep(path, { act: mayGoOn, ...isAgent ? await agentRules(folder, successor) : {} })
+    return sweep(path, { act: mayGoOn, ...isAgent ? await agentRules(folder, successor) : {} })
 }
 
 // what: {id, folder, process, projects, agreed: the paths he saw, former: the ended sessions he saw, kept: the paths of which he
-// saw that they stay, successor: {id, since, keepsAgent} after a swap}. Nothing goes that isn't agreed. Answers what else stayed: [{path, reason}].
-export async function wipe({ id, folder, process, projects, agreed, former = [], kept = [], successor = null }) {
+// saw that they stay, successor: {id, since, keepsAgent} after a swap, gone: how much went before a restart, counted on here}.
+// Nothing goes that isn't agreed. Answers what else stayed: [{path, reason}].
+export async function wipe({ id, folder, process, projects, agreed, former = [], kept = [], successor = null, gone = { entries: 0, bytes: 0 } }) {
+    let refused = new Map() // path: why it couldn't go in the last round
+    const surprises = new Set() // the same of every round: no list had said it, so he sees it before the conversation goes
     const lock = join(SHOP_HOME, "locks", id), isAgent = path => path === join(folder ?? "", ".agent"), isTranscript = path => basename(path) === `${id}.jsonl`
     const now = async () => {
         const { found, keep } = await belongings({ id, folder, pid: process?.pid, projects, former, successor })
-        const left = found.filter(({ path }) => agreed.includes(path)), stays = keep.filter(({ path }) => agreed.includes(path) && !isAgent(path))
+        const left = found.filter(({ path }) => agreed.includes(path)), stays = keep.filter(({ path }) => agreed.includes(path) && !isAgent(path) || surprises.has(path))
         return { left, stays, more: keep.filter(entry => !stays.includes(entry) && !kept.includes(entry.path)) }
+    }
+    const remove = async entry => {
+        const done = await removeOne(entry, { id, folder, projects, successor })
+        gone.entries += done?.entries ?? 0
+        gone.bytes += done?.bytes ?? 0
+        for (const { path, reason } of done?.kept ?? []) if (!kept.includes(path)) refused.set(path, reason)
+        for (const path of refused.keys()) surprises.add(path)
+    }
+    // Why each thing that should have gone is still there, in words.
+    const reasons = async ({ left, stays }) => {
+        const found = left.flatMap(({ path }) => {
+            const inside = [...refused].filter(([other]) => other === path || other.startsWith(`${path}/`))
+            return inside.length ? inside.map(([path, reason]) => ({ path, reason })) : [{ path, reason: WRITTEN_AGAIN }]
+        })
+        const isWritten = found.some(({ path, reason }) => [WRITTEN_AGAIN, ADDED].includes(reason) && path.startsWith(join(folder ?? "", ".agent")))
+        const programs = isWritten ? await programsIn(join(folder, ".agent")) : []
+        return few([...stays, ...found].map(({ path, reason }) => `${path}: ${reason}`), "more") + (programs.length ? ` In there works ${programs.slice(0, SHOWN).join(", ")}.` : "")
     }
     const work = async () => {
         mayGoOn()
@@ -48,10 +79,11 @@ export async function wipe({ id, folder, process, projects, agreed, former = [],
         for (let round = 0; round < ROUNDS; round++) {
             const { left } = await now()
             if (round && left.length) await wait(PAUSE * round)
-            for (const entry of left.filter(({ path }) => !isTranscript(path))) await removeOne(entry, { id, folder, projects, successor })
+            refused = new Map()
+            for (const entry of left.filter(({ path }) => !isTranscript(path))) await remove(entry)
             // As long as its transcript is there, the session is seen and he can click again.
             const rest = await now()
-            if ([...rest.left, ...rest.stays].every(({ path }) => isTranscript(path))) for (const entry of rest.left) await removeOne(entry, { id, folder, projects, successor })
+            if ([...rest.left, ...rest.stays].every(({ path }) => isTranscript(path))) for (const entry of rest.left) await remove(entry)
         }
     }
     const doubt = await folderDoubt(id, folder, projects)
@@ -61,30 +93,33 @@ export async function wipe({ id, folder, process, projects, agreed, former = [],
     await rm(lock, { force: true })
     if (failure && !(failure instanceof Stopped)) throw failure
     const { left, stays, more } = await now(), rest = left.length + stays.length
-    if (failure) throw new Stopped(`Stopped halfway, because "buttons" was switched off: ${agreed.length - rest} of ${agreed.length} gone. Nothing goes on by itself.`)
+    if (failure) throw new Stopped(`Stopped halfway, because "buttons" was switched off. Deleted so far: ${amount(gone)}. Nothing goes on by itself.`)
     // Without a transcript the session can't be clicked again, so what somebody wrote anew is no failure but told.
-    if (![...left, ...stays].some(({ path }) => isTranscript(path))) return [...more, ...stays, ...left.map(({ path }) => ({ path, reason: doubt?.reason ?? "Something was written there again." }))]
-    if (rest) throw new Error(`${agreed.length - rest} of ${agreed.length} gone. Still there: ${[...left.map(({ path }) => path), ...stays.map(({ path, reason }) => `${path} (${reason})`)].join(", ")}`)
+    if (![...left, ...stays].some(({ path }) => isTranscript(path))) return [...more, ...stays, ...left.map(({ path }) => ({ path, reason: doubt?.reason ?? WRITTEN_AGAIN }))]
+    // The conversation goes last, so what holds it up is named, not itself.
+    const others = { left: left.filter(({ path }) => !isTranscript(path)), stays: stays.filter(({ path }) => !isTranscript(path)) }, isLast = !others.left.length && !others.stays.length
+    if (rest) throw new Error(`Not finished. Deleted: ${amount(gone)}. Still there: ${await reasons(isLast ? { left, stays } : others)}${isLast ? "" : " The conversation goes last, so it is still there, too."}`)
     return more
 }
 
-export const alsoStays = more => more.length ? ` What the list didn't say: ${more.slice(0, SHOWN).map(({ path, reason }) => `${path} stays. ${reason}`).join(" ")}${more.length > SHOWN ? ` And ${more.length - SHOWN} more.` : ""}` : ""
+export const alsoStays = more => more.length ? ` What the list didn't say: ${few(more.map(({ path, reason }) => `${path} stays. ${reason}`), "more")}` : ""
 
 export const notice = ({ name, session, folder }) => `Your session ${quoted(name)} (${session}, folder ${quoted(folder)}) was permanently deleted by the owner in agent-shop, with its logs and its .agent folder where no other session needs it.`
 
 jobKind("wipe", async job => {
     const { name, manager } = job
     if (job.step === "new") await saveJob(job, { step: "deleting", text: "Deleting" })
+    job.gone ??= { entries: 0, bytes: 0 }
     if (job.step === "deleting") {
         const more = await wipe({ ...job, id: job.session })
         await saveJob(job, { more: alsoStays(more), step: "telling", text: manager ? `Telling ${manager.name}` : "" })
     }
     // A notice that a restart cut off isn't sent twice; the page says that it may be missing.
-    if (!manager || job.sending) return finishJob(job, `${name} is deleted.${manager ? ` ${manager.name} may not have heard of it.` : ""}${job.more}`)
-    if (!allowed.buttons) return finishJob(job, `${name} is deleted. ${manager.name} isn't told: "buttons" is switched off.${job.more}`)
+    if (!manager || job.sending) return finishJob(job, `${name} is deleted: ${amount(job.gone)}.${manager ? ` ${manager.name} may not have heard of it.` : ""}${job.more}`)
+    if (!allowed.buttons) return finishJob(job, `${name} is deleted: ${amount(job.gone)}. ${manager.name} isn't told: "buttons" is switched off.${job.more}`)
     await saveJob(job, { sending: true })
     const told = await deliver(manager.id, notice(job), { wanted: () => allowed.buttons }).then(({ delivered }) => delivered ? "is told" : "will read it after the running step", error => `isn't told: ${error.message}`)
-    await finishJob(job, `${name} is deleted. ${manager.name} ${told}.${job.more}`)
+    await finishJob(job, `${name} is deleted: ${amount(job.gone)}. ${manager.name} ${told}.${job.more}`)
 })
 
 // The paths he agreed to. Whether an .agent that ended sessions used, too, goes as well is a choice he has to make; without
