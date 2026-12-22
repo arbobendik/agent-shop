@@ -4,7 +4,7 @@ import { goalFields } from "/goal.js";
 import { askWhatNow } from "/missing.js";
 import { newChatButton } from "/new-chat.js";
 import { call } from "/stream.js";
-import { confirmWithList, whatGoes } from "/wipe.js";
+import { confirmWithList, whatGoes, wipe } from "/wipe.js";
 
 // These can't be called off any more, unless something is asked first.
 const FIRM = ["deleting", "failed"];
@@ -60,6 +60,8 @@ export function present(session, job) {
   return {
     words: question?.words(job) ?? job.error ?? job.text,
     buttons: [
+      // What failed is over; a new list shows what is still there.
+      ...(job.step === "failed" && job.isDeletion ? [{ label: "Try again", press: () => void wipe(session) }] : []),
       ...(question ? [{ label: question.label, press: () => question.open(session, job) }] : []),
       ...(firm ? [] : [{ label: "Call off", press: () => cancel(job) }]),
     ],
