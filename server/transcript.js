@@ -23,6 +23,8 @@ function describe(transcript, entry) {
     if (entry.type === "ai-title") transcript.title = entry.aiTitle
     if (entry.type === "custom-title") transcript.title = entry.customTitle
     if (entry.type === "permission-mode") transcript.skipsPermissions = entry.permissionMode === "bypassPermissions"
+    // It also stands at each message, and in sessions without a window often nowhere else.
+    if (entry.type === "user" && entry.permissionMode && !entry.isSidechain) transcript.skipsPermissions = entry.permissionMode === "bypassPermissions"
     if (entry.type === "attachment" && entry.attachment.type === "auto_mode") transcript.skipsPermissions = entry.attachment.bypass === true
     // Sessions started by hand from inside VSCodium name it, too, but only they have a system prompt on record:
     // his wrapper program for the extension starts without one.
