@@ -77,4 +77,62 @@ export class Window {
         queueMicrotask(() => this.send({ type: "opened", panel: panel.id, title, viewType, beside: this.speaker }))
         return panel
     }
+    // A tile belongs to the panel that spoke last: its message is what made the extension ask.
+    tile(tile) {
+        const event = { type: "tile", panel: this.speaker, tile }
+        if (tile.id) this.tiles.set(tile.id, event)
+        this.send(event)
+    }
+    changeTile(id, change) {
+        const { panel, tile } = this.tiles.get(id)
+        if (change.kind === "close") this.tiles.delete(id)
+        else Object.assign(tile, change, { kind: tile.kind })
+        this.send({ type: "tile", panel, tile: { id, ...change } })
+    }
+    ask(question) {
+        const id = randomUUID()
+        return new Promise(resolve => {
+            this.questions.set(id, resolve)
+            this.tile({ kind: "question", id, ...question })
+        })
+    }
+    answer(id, value) {
+        this.questions.get(id)(value ?? undefined)
+        this.questions.delete(id)
+        this.changeTile(id, { kind: "close" })
+    }
+    message(severity, text, rest) {
+        const options = rest[0] && typeof rest[0] === "object" && !("title" in rest[0]) ? rest.shift() : {}
+        if (rest.length === 0) {
+            this.tile({ kind: "notice", severity, text, detail: options.detail })
+            return Promise.resolve(undefined)
+        }
+        const choices = rest.map(item => item.title ?? item)
+        return this.ask({ severity, text, detail: options.detail, choices }).then(choice => rest[choices.indexOf(choice)])
+    }
+    createOutputChannel(name) {
+        const line =
+            level =>
+            (...parts) =>
+                this.log(level, `${name}: ${parts.map(String).join(" ")}`)
+        return {
+            name,
+            trace() {},
+            debug() {},
+            info: line("info"),
+            warn: line("warn"),
+            error: line("error"),
+            appendLine: line("info"),
+            append: line("info"),
+            show: () => this.tile({ kind: "log" }),
+            dispose() {},
+        }
+    }
+    createStatusBarItem() {
+        return { show() {}, hide() {}, dispose() {} }
+    }
+    setStatusBarMessage(text) {
+        this.tile({ kind: "notice", severity: "info", text })
+        return new Disposable(() => {})
+    }
 }
