@@ -1,6 +1,6 @@
 import "/squircle.js";
 import { element, icon, look, STATES, TROUBLE } from "/box.js";
-import { fit, focusBox, markFound, onOpen, showSession, showSessions, zoomStep } from "/graph.js";
+import { fit, focusBox, markFound, onOpen, settleAction, showSession, showSessions, switchActions, zoomStep } from "/graph.js";
 import { addEntry, openSession, PANEL_EVENTS, reconnect, settleMessage, showOpen } from "/open.js";
 import { listen } from "/stream.js";
 
@@ -61,11 +61,16 @@ const isEnded = ({ state }) => state === "ended";
 const byOrder = (a, b) => isEnded(a) - isEnded(b)
   || (isEnded(a) ? b.lastActivity - a.lastActivity : a.name.localeCompare(b.name, "en", { numeric: true }));
 
+function settle(event) {
+  settleMessage(event);
+  settleAction(event);
+}
+
 const EVENTS = {
   ...PANEL_EVENTS,
   entry: addEntry,
-  delivered: settleMessage,
-  undelivered: settleMessage,
+  delivered: settle,
+  undelivered: settle,
   sessions(event) {
     const present = new Set(event.sessions.map((session) => session.id));
     for (const id of [...sessions.keys()].filter((id) => !present.has(id))) {
@@ -75,6 +80,7 @@ const EVENTS = {
     for (const session of event.sessions.sort(byOrder)) sessions.set(session.id, session);
     chat = event.chat === true;
     buttons = event.buttons === true;
+    switchActions(buttons);
     showEverything();
     reconnect(event.stream, sessions).then(() => showOpen(sessions, chat));
   },

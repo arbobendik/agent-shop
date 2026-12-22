@@ -55,6 +55,7 @@ function createMessageBox(id) {
   });
   // What became of a message that had to wait. One that never arrived comes back into the box.
   function settled(event) {
+    if (!underway) return;
     outcome.textContent = event.type === "delivered" ? "Delivered" : "Not delivered: the session ended before it read this";
     if (event.type === "undelivered" && !text.value) write(event.text);
     underway = false;
