@@ -1,0 +1,63 @@
+// What takes several steps: a wipe, a copy, a swap. The state lies in AGENT_SHOP_HOME/jobs, so a restart goes on.
+import { randomUUID } from "node:crypto"
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
+import { join } from "node:path"
+import { SHOP_HOME } from "./config.js"
+import { attempt } from "./queue.js"
+import { Refusal } from "./requests.js"
+import { setJob, tell } from "./sessions.js"
+import { parse } from "./tail.js"
+
+export const JOBS = join(SHOP_HOME, "jobs")
+const open = new Map() // session: its job, also one that failed
+const kinds = new Map() // kind: the function that goes on with a job of this kind
+
+export const jobKind = (kind, goOn) => kinds.set(kind, goOn)
+
+const fileOf = ({ id }) => join(JOBS, `${id}.json`)
+
+// Written beside and renamed, so that a crash leaves the old state or the new one.
+export async function saveJob(job, change = {}) {
+    Object.assign(job, change, { since: Date.now() })
+    await mkdir(JOBS, { recursive: true, mode: 0o700 })
+    await writeFile(`${fileOf(job)}.new`, JSON.stringify(job), { mode: 0o600 })
+    await rename(`${fileOf(job)}.new`, fileOf(job))
+    publishJob(job)
+}
+
+function publishJob({ id, kind, session, name, step, text, since, needs = null, error = null }) {
+    const shown = { id, kind, session, name, step, text, since, needs, error }
+    setJob(session, step === "done" ? null : shown)
+    tell({ type: "job", job: shown })
+}
+
+export async function finishJob(job, text) {
+    open.delete(job.session)
+    await rm(fileOf(job), { force: true })
+    publishJob({ ...job, step: "done", text, since: Date.now() })
+}
+
+// A failure stops the job where it is; the page shows the sentence.
+const goOn = job => attempt(`Job ${job.kind} of ${job.name}`, () => kinds.get(job.kind)(job).catch(error => saveJob(job, { error: error.message, step: "failed" })))
+
+// One job per session at a time. A failed one gives way.
+export async function newJob(kind, more) {
+    const before = open.get(more.session)
+    if (before && before.step !== "failed") throw new Refusal(409, `A ${before.kind} of this session is running already.`)
+    const job = { id: randomUUID(), kind, step: "new", text: "", ...more }
+    open.set(job.session, job)
+    if (before) await rm(fileOf(before), { force: true })
+    await saveJob(job)
+    goOn(job)
+    return job
+}
+
+export async function resumeJobs() {
+    await mkdir(JOBS, { recursive: true, mode: 0o700 })
+    for (const name of (await readdir(JOBS)).filter(name => name.endsWith(".json"))) await attempt(name, async () => {
+        const job = await parse(await readFile(join(JOBS, name), "utf8"))
+        open.set(job.session, job)
+        publishJob(job)
+        if (job.step !== "failed") goOn(job)
+    })
+}
