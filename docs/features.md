@@ -9,6 +9,8 @@ Tested, unless something else is said, means: used once or more in the real view
 | Feature | How it is kept | Tested |
 |---|---|---|
 | Open, reload and close a chat | Only a window: nothing starts and nothing ends, the text comes from the session's file. 13.6 MB of it are there after about 2 s | yes |
+| A chat that doesn't come | The simpler view with the text stays until the full view has its conversation. After 10 s without it the chat says so, with "Try again", which loads only the window anew. A chat that missed something while the page was cut off loads anew by itself | yes, with conversations of 60, 47, 37 and 8 MB |
+| Automatic archiving of old sessions | Switched off here, whatever the editor's setting says: looking at a chat changes nothing | yes |
 | Write, streamed answer, stop, a message while Claude works | The extension's own | yes |
 | A chat of a session that another process runs | Reads along; what he writes arrives there as a message from another session. Stopping, answering its questions and changing its model are only possible where it runs, and the chat says so | yes |
 | Another process takes the session at the moment he sends | His words come back into the box with the reason; the chat reads along | yes, also by worker 1; `tests/panel-refused.test.js` |
