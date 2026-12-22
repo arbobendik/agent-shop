@@ -56,6 +56,7 @@ Attach file, mention file, clear, rewind, bookmarks, export, model and effort ar
 
 | Feature | How it is kept | Tested |
 |---|---|---|
+| Pictures he clicks (png, jpg, gif, webp, avif, svg) | A tile beside the chat: the whole picture, a click for its real pixels, the wheel for any size, drag to move. A new version on disk takes its place at once, zoom and place stay. At most 100 MB; svg only as a picture, so nothing in it runs | yes |
 | Files he clicks, changes of a turn | Tiles beside the chat, read only, with "Open in VSCodium" | the tiles yes, VSCodium itself no |
 | Notices, questions and choices of the extension | Above the chat | yes |
 | Commands Claude wants to run in a terminal | The command stands there; it runs in Konsole only when he clicks | the tile yes, Konsole itself no |

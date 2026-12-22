@@ -223,6 +223,11 @@ dialog select:focus-visible { outline: 2px solid var(--focus); }
 .file { display: flex; align-items: flex-start; }
 :is(.file, .changes) pre { font: 12px/1.5 ui-monospace, monospace; tab-size: 4; padding: 10px 12px; }
 .file .numbers { position: sticky; left: 0; flex: none; padding-right: 8px; background: var(--card); color: var(--soft); text-align: right; user-select: none; }
+.ground { flex: 1; min-height: 0; position: relative; overflow: clip; touch-action: none; cursor: zoom-in; user-select: none; background: repeating-conic-gradient(light-dark(#ffffff, #2b2b30) 0 25%, light-dark(#e2e0da, #212125) 0 50%) 0 0 / 20px 20px; }
+.ground.moving { cursor: grabbing; }
+.ground:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.ground img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; }
+.ground .points { image-rendering: pixelated; }
 .file mark { background: light-dark(#ffe9b0, #4d3c14); color: inherit; }
 .changes section { padding: 10px 14px; border-bottom: 1px solid var(--area); }
 .changes h3 { font-size: 13px; overflow-wrap: anywhere; margin-bottom: 6px; }
@@ -230,7 +235,10 @@ dialog select:focus-visible { outline: 2px solid var(--focus); }
 .changes .out { background: light-dark(#c0212f22, #ff6b7029); }
 .changes .in { background: light-dark(#1d7a5a22, #4cc79a29); }
 .changes .gap { color: var(--soft); }
-.tile .body footer { flex: none; padding: 8px 12px; border-top: 1px solid var(--area); }
+.tile footer .size { color: var(--soft); }
+.tile footer .note { flex-basis: 100%; overflow-wrap: anywhere; }
+.tile footer p:empty { display: none; }
+.tile .body footer { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 12px; border-top: 1px solid var(--area); }
 .reader { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .reader[hidden] { display: none; }
 .view { flex: 1; min-height: 0; position: relative; display: flex; }
