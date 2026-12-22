@@ -97,6 +97,27 @@ test("a link shows its true path, and follows when it or its aim changes", async
     assert.equal(await (await fetched(link.file)).text(), "22")
 })
 
+test("a change anywhere on the way is told: a folder that is a link, a link's aim that comes later, a folder further up", async () => {
+    put("e/run-1/x/plot.png", "1")
+    put("e/run-2/x/plot.png", "22")
+    symlinkSync(at("e/run-1"), at("e/latest"))
+    symlinkSync("later/plot.png", at("e/later.png"))
+    const byFolder = shown("e/latest/x/plot.png"), later = shown("e/later.png")
+    assert.deepEqual([(await byFolder.next()).size, (await later.next()).error], [1, "This file isn't there."])
+    put("e/later/plot.png", "333")
+    assert.equal((await later.next()).size, 3)
+    rmSync(at("e/later.png"))
+    assert.equal((await later.next()).error, "This file isn't there.")
+    rmSync(at("e/latest"))
+    symlinkSync("run-2", at("e/latest"))
+    const moved = await byFolder.next()
+    assert.deepEqual([moved.real, moved.size], [at("e/run-2/x/plot.png"), 2])
+    put("e/new/x/plot.png", "4444")
+    renameSync(at("e/run-2"), at("e/old"))
+    renameSync(at("e/new"), at("e/run-2"))
+    assert.equal((await byFolder.next()).size, 4)
+})
+
 test("a file replaced by a link after it was looked at isn't followed", async () => {
     put("d/one.png", "1")
     put("d/secret", "secret")
