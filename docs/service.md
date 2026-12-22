@@ -19,7 +19,7 @@ Log: `journalctl --user -u agent-shop`. Remove it, keeping its data:
 
 ## Messages
 
-A living session gets a message from a short-lived real session of Claude Code, the messenger, which the service starts for this one message and which has no other tool than `SendMessage`; the text is put in by a hook, word for word, and never passes through the model. An ended session is started again with the message, with its folder, model, effort and permission mode. The service calls a message delivered only when it stands in the session's transcript. The session sees it as a message from another session, not as typed by its user; a session that asks for permissions holds it back, and the page says so.
+A living session gets a message from a short-lived real session of Claude Code, the messenger, which the service starts for this one message and which has no other tool than `SendMessage`; the text is put in by a hook, word for word, and never passes through the model. An ended session is started again with the message, with its folder, model, effort and permission mode. The service calls a message delivered only when it stands in the session's transcript. A living session sees it as a message from another session, not as typed by its user; a session that asks for permissions holds it back, and the page says so. A message can also wait for the end of a headless session's turn: when its process has ended, the session is started again with it, so that it is the user's own input.
 
 ## Deleting a session
 
