@@ -1,0 +1,96 @@
+import "/squircle.js";
+import { element, icon, look, STATES, TROUBLE } from "/box.js";
+import { fit, focusBox, markFound, showSession, showSessions, zoomStep } from "/graph.js";
+import { listen } from "/stream.js";
+
+const CLOCK_MS = 15_000;
+const CONNECTION = { lost: "Connection to the service lost, trying again", refused: "The service refuses this page, trying again" };
+
+const find = (id) => document.querySelector(`#${id}`);
+const [COUNTS, NOTICE, FOUND, SEARCH, SHOW_ENDED] = ["counts", "notice", "found", "search", "show-ended"].map(find);
+
+const sessions = new Map();
+const shown = new Set();
+let connection = "open";
+let actions = false;
+let showsEnded = false;
+
+const leads = (id) => [...sessions.values()].some((session) => session.manager === id);
+const belongs = (session) => session.state !== "ended" || session.manager !== null || leads(session.id);
+const isShown = (session) => belongs(session) || showsEnded;
+const shownSessions = () => [...sessions.values()].filter((session) => shown.has(session.id));
+const managerName = (session) => sessions.get(session.manager)?.name ?? "";
+
+function matches(session) {
+  const text = [session.name, session.title, session.folder, session.id, STATES[session.state], TROUBLE[session.trouble?.kind]].join(" ").toLowerCase();
+  return SEARCH.value.toLowerCase().split(/\s+/).every((word) => text.includes(word));
+}
+
+function showHeader() {
+  const looks = shownSessions().map(look);
+  COUNTS.replaceChildren(...Object.entries(STATES).map(([state, word]) =>
+    element("li", {}, element("span", { class: state }, icon(state)), `${looks.filter((other) => other === state).length} ${word.toLowerCase()}`)));
+  NOTICE.textContent = CONNECTION[connection] ?? (actions ? "" : "Read-only for now: watching works, the buttons are not switched on yet");
+  const ended = [...sessions.values()].filter((session) => !belongs(session)).length;
+  SHOW_ENDED.hidden = !ended;
+  SHOW_ENDED.textContent = `${showsEnded ? "Hide" : "Show"} ${ended} ended`;
+  const found = SEARCH.value ? [...sessions.values()].filter(matches) : [];
+  const hidden = found.filter((session) => !shown.has(session.id)).length;
+  FOUND.textContent = SEARCH.value ? `${found.length - hidden} found${hidden ? `, ${hidden} more among the ended` : ""}` : "";
+  markFound((id) => matches(sessions.get(id)));
+}
+
+function showEverything() {
+  for (const session of sessions.values()) if (isShown(session)) shown.add(session.id);
+  showSessions(shownSessions());
+  showHeader();
+}
+
+// Those alive by name, then the ended ones, the latest first.
+const isEnded = ({ state }) => state === "ended";
+const byOrder = (a, b) => isEnded(a) - isEnded(b)
+  || (isEnded(a) ? b.lastActivity - a.lastActivity : a.name.localeCompare(b.name, "en", { numeric: true }));
+
+const EVENTS = {
+  sessions(event) {
+    const present = new Set(event.sessions.map((session) => session.id));
+    for (const id of [...sessions.keys()].filter((id) => !present.has(id))) {
+      sessions.delete(id);
+      shown.delete(id);
+    }
+    for (const session of event.sessions.sort(byOrder)) sessions.set(session.id, session);
+    actions = event.actions;
+    showEverything();
+  },
+  session({ session }) {
+    const before = sessions.get(session.id);
+    sessions.set(session.id, session);
+    const wasShown = shown.has(session.id);
+    if (isShown(session)) shown.add(session.id);
+    if (!shown.has(session.id)) return showHeader();
+    if (!wasShown || before.manager !== session.manager) return showEverything();
+    showSession(session, managerName(session));
+    showHeader();
+  },
+  gone({ id }) {
+    sessions.delete(id);
+    shown.delete(id);
+    showEverything();
+  },
+};
+
+SHOW_ENDED.addEventListener("click", () => {
+  showsEnded = !showsEnded;
+  shown.clear();
+  showEverything();
+  fit(shownSessions());
+});
+find("fit").addEventListener("click", () => fit(shownSessions()));
+find("zoom-in").addEventListener("click", () => zoomStep(1));
+find("zoom-out").addEventListener("click", () => zoomStep(-1));
+setInterval(() => shownSessions().forEach((session) => showSession(session, managerName(session))), CLOCK_MS);
+
+listen((event) => EVENTS[event.type]?.(event), (state) => {
+  connection = state;
+  showHeader();
+});
