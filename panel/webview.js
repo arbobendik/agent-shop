@@ -14,9 +14,9 @@ export class WebviewPanel {
     disposed = new EventEmitter()
     // Messages wait until the frame says that it listens.
     waiting = []
-    constructor(window, viewType, title) {
+    constructor(window, viewType, title, session) {
         this.id = randomUUID()
-        Object.assign(this, { window, viewType, currentTitle: title })
+        Object.assign(this, { window, viewType, currentTitle: title, session })
         this.onDidChangeViewState = this.viewStateChanged.event
         this.onDidDispose = this.disposed.event
         this.conversation = new Conversation({
@@ -44,6 +44,13 @@ export class WebviewPanel {
         this.currentTitle = title
         this.window.send({ type: "title", panel: this.id, title })
     }
+    // What he typed and hasn't sent; it outlives the chat's closing.
+    get draft() {
+        return this.window.drafts.get(this.session, "")
+    }
+    set draft(text) {
+        if (this.session) this.window.drafts.update(this.session, text || undefined)
+    }
     show(message) {
         this.window.send({ type: "panel", panel: this.id, view: this.view, message })
     }
@@ -51,12 +58,13 @@ export class WebviewPanel {
         this.view = randomUUID()
         this.waiting = []
         // The view counts openings that didn't last three seconds and refuses the third. Loading a page quickly isn't that.
-        return { html: this.webview.html, view: this.view, state: { ...this.state, unfinishedOpen: undefined } }
+        return { html: this.webview.html, view: this.view, state: { ...this.state, unfinishedOpen: undefined }, draft: this.draft }
     }
-    // What the frame says: {type: "panel" | "frameReady" | "state", view, …}.
-    receive({ type, view, message, state }) {
+    // What the frame says: {type: "panel" | "frameReady" | "state" | "draft", view, …}.
+    receive({ type, view, message, state, draft }) {
         if (view !== this.view) return this.window.send({ type: "panel", panel: this.id, view, superseded: true })
         if (type === "state") this.state = state
+        if (type === "draft") this.draft = draft
         if (type === "frameReady") {
             const waiting = this.waiting ?? []
             this.waiting = null

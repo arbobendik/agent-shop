@@ -42,9 +42,10 @@ process.env.AGENT_SHOP_HOME = home
 
 const globalState = new Memory(join(storage, "state.json"))
 const workspaceState = new Memory(join(storage, `state-${key}.json`))
+const drafts = new Memory(join(storage, "drafts.json"))
 const noteSaid = message => remember(home, folder, message)
 const webUri = uri => uri.with({ scheme: "http", authority: "", path: uri.path.replace(dirname(extension), "/extension") }).path
-const { api, window, documents, commands } = createVscode({ folder, settings, memory: globalState, noteSaid, send, log, webUri })
+const { api, window, documents, commands } = createVscode({ folder, settings, memory: globalState, noteSaid, drafts, send, log, webUri })
 await globalState.update("machineId", api.env.machineId)
 
 const missing = missingCalls(readFileSync(EXTENSION_FILE, "utf8"), api)
@@ -84,11 +85,11 @@ const { activate, deactivate } = createRequire(EXTENSION_FILE)(EXTENSION_FILE)
 await activate(context)
 
 const panel = id => window.panels.get(id)
-const describe = ({ id, title, viewType, conversation }) => ({
+const describe = ({ id, title, viewType, session, conversation }) => ({
     panel: id,
     title,
     viewType,
-    session: conversation.channels.values().next().value?.session,
+    session: conversation.channels.values().next().value?.session ?? session,
 })
 const hello = () => ({
     type: "hello",
@@ -116,12 +117,20 @@ function closePanel(closed) {
     if (window.panels.size === 0) end()
 }
 
+let opened = Promise.resolve()
 const RECEIVE = {
-    open: ({ session, prompt }) =>
-        api.commands.executeCommand("claude-vscode.primaryEditor.open", session, prompt).then(
-            () => {},
-            error => send({ type: "unopened", reason: `The extension can't open this chat: ${error.message}` }),
-        ),
+    // One after the other: a panel that appears belongs to the session that is being opened.
+    open: ({ session, prompt }) => {
+        opened = opened.then(async () => {
+            window.opening = session
+            const failure = await api.commands.executeCommand("claude-vscode.primaryEditor.open", session, prompt).then(
+                () => null,
+                error => error,
+            )
+            window.opening = undefined
+            if (failure) send({ type: "unopened", reason: `The extension can't open this chat: ${failure.message}` })
+        })
+    },
     view: ({ request, panel: id }) => send({ type: "view", request, ...panel(id).startView() }),
     frame: ({ panel: id, said }) => {
         window.speaker = id
@@ -132,7 +141,13 @@ const RECEIVE = {
     // Another process took one of our sessions: ours ends at once.
     taken: ({ session, held }) => {
         if (parentOf(held.pid) === process.pid) return
-        for (const unseen of window.panels.values()) if (unseen.conversation.release(session)) unseen.dispose({ reason: "held", held })
+        for (const unseen of window.panels.values())
+            if (unseen.conversation.release(session)) {
+                const { draft } = unseen
+                // The page's own message box has it from now on.
+                unseen.draft = ""
+                unseen.dispose({ reason: "held", held, draft })
+            }
     },
     actions: ({ allowed }) => {
         window.mayAct = allowed

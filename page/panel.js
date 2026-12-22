@@ -2,7 +2,7 @@ import { element, FRAMES } from "/box.js";
 import { showAside } from "/asides.js";
 import { call } from "/stream.js";
 
-const FOR_THE_SERVICE = ["panel", "frameReady", "state"];
+const FOR_THE_SERVICE = ["panel", "frameReady", "state", "draft"];
 
 const panels = new Map();
 

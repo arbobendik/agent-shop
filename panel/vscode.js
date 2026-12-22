@@ -12,9 +12,9 @@ import { Window } from "./window.js"
 const EDITOR_VERSION = "1.106.0"
 const NEVER = new EventEmitter().event
 
-export function createVscode({ folder, settings, memory, noteSaid, send, log, webUri }) {
+export function createVscode({ folder, settings, memory, noteSaid, drafts, send, log, webUri }) {
     const documents = new Documents()
-    const window = new Window({ send, log, webUri, documents, noteSaid })
+    const window = new Window({ send, log, webUri, documents, noteSaid, drafts })
     const commands = new Map()
     const root = { uri: Uri.file(folder), name: folder.split("/").at(-1), index: 0 }
     const isInside = path => path === folder || path.startsWith(folder + "/")

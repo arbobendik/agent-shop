@@ -1,7 +1,9 @@
 // Runs in the panel's frame before the extension's view: what the editor gives a view, with the page as the way out.
 const PAGE = `http://127.0.0.1:${location.port - 1}`
 const DARK = matchMedia("(prefers-color-scheme: dark)")
-const { view: VIEW, state: STATE } = document.currentScript.dataset
+const { view: VIEW, state: STATE, draft: DRAFT } = document.currentScript.dataset
+// Where he writes; the view keeps what stands there only in its memory.
+const MESSAGE_BOX = '[role="textbox"][aria-label="Message input"]'
 
 const tellPage = message => parent.postMessage(message, PAGE)
 
@@ -70,3 +72,24 @@ window.addEventListener("auxclick", event => {
 window.addEventListener("keydown", event => {
     if (event.key === "F6") tellPage({ type: "leave" })
 })
+
+let draft = JSON.parse(DRAFT)
+let watched = null
+const noteDraft = () => {
+    const text = watched.innerText.replace(/\n$/, "")
+    if (text === draft) return
+    draft = text
+    tellPage({ type: "draft", view: VIEW, draft })
+}
+const draftWatcher = new MutationObserver(noteDraft)
+// The view makes a new box now and then; the first one gets what he had typed before the page was loaded anew.
+new MutationObserver(() => {
+    const box = document.querySelector(MESSAGE_BOX)
+    if (!box || box === watched) return
+    if (!watched && draft) {
+        box.textContent = draft
+        box.dispatchEvent(new InputEvent("input", { bubbles: true }))
+    }
+    watched = box
+    draftWatcher.observe(box, { childList: true, characterData: true, subtree: true })
+}).observe(document, { childList: true, subtree: true })
