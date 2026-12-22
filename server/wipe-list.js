@@ -1,14 +1,15 @@
 // Everything on this disk that belongs to one session, and what stays. Reading only.
 import { execFile } from "node:child_process"
 import { createHash } from "node:crypto"
-import { readdir, readFile } from "node:fs/promises"
+import { lstat, readdir, readFile } from "node:fs/promises"
 import { homedir, userInfo } from "node:os"
-import { join, normalize } from "node:path"
+import { dirname, join, normalize } from "node:path"
 import { promisify } from "node:util"
 import { BACKGROUNDS } from "./backgrounds.js"
 import { CLAUDE_HOME, SHOP_HOME } from "./config.js"
 import { HIERARCHY_FILE } from "./hierarchy.js"
 import { HISTORY, historyOf } from "./history.js"
+import { neighbours } from "./neighbours.js"
 import { argumentsOf, childrenOf, startOf } from "./processes.js"
 import { REGISTRY, readHolders } from "./registry.js"
 import { Refusal, sendJson } from "./requests.js"
@@ -50,19 +51,23 @@ async function serverLogs(id, projects, keep) {
     return found
 }
 
-// Why the .agent folder stays, or null. ended: the others that worked there before.
-function neighbours(id, folder) {
-    const others = everything().sessions.filter(other => other.id !== id && (other.folder === folder || other.folder?.startsWith(`${folder}/.agent/`)))
-    const living = others.find(({ state }) => state !== "ended"), member = others.find(({ team }) => team)
-    const reason = living ? `${living.name} is running in this folder.` : member ? `${member.name} of the team ${member.team} belongs to this folder.` : null
-    return { reason, ended: reason ? [] : others.map(({ id, name, title }) => ({ id, name, title })) }
+// {paths: what git tracks in the folder's .agent} or {unknown: why nobody can say}. Without any .git above it is nothing;
+// asking git instead wouldn't do, because it says "not a git repository" of a damaged one, too.
+async function trackedIn(folder) {
+    const above = [folder]
+    while (dirname(above.at(-1)) !== above.at(-1)) above.push(dirname(above.at(-1)))
+    const found = await Promise.all(above.map(path => lstat(join(path, ".git")).then(() => true, ({ code }) => !["ENOENT", "ENOTDIR"].includes(code))))
+    if (!found.includes(true)) return { paths: new Set() }
+    const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")))
+    return run("git", ["-C", folder, "ls-files", "-z", "--", ".agent"], { maxBuffer: 1 << 28, env: environment }).then(
+        ({ stdout }) => ({ paths: new Set(stdout.split("\0").filter(Boolean).map(name => join(folder, name))) }),
+        ({ stderr, message }) => ({ unknown: `Git doesn't say what it tracks here: ${(stderr || message).trim().split("\n")[0]}` }))
 }
 
 // The rules for a folder .agent: checkouts and what git tracks stay, and the folder itself if it is a link.
 export async function agentRules(folder) {
-    const tracked = await run("git", ["-C", folder, "ls-files", "-z", "--", ".agent"], { maxBuffer: 1 << 28 }).then(({ stdout }) => stdout, () => "")
-    const paths = new Set(tracked.split("\0").filter(Boolean).map(name => join(folder, name)))
-    return { keepOwnLink: true, keepCheckouts: true, keep: path => paths.has(path) ? "Git tracks it." : null }
+    const { paths, unknown } = await trackedIn(folder)
+    return { keepOwnLink: true, keepCheckouts: true, keep: path => unknown ?? (paths.has(path) ? "Git tracks it." : null) }
 }
 
 export async function sendWipeList(request, response, [, id]) {
@@ -78,8 +83,9 @@ const projectsOf = async id => {
 }
 
 // What lies there now: {found: [{path, kind, bytes, links}], keep: [{path, reason}], ended}. projects: folders in
-// ~/.claude/projects that had files of the session; they give the names of its temporary folders and logs.
-export async function belongings({ id, folder, pid = null, projects }) {
+// ~/.claude/projects that had files of the session; they give the names of its temporary folders and logs. former: the ended
+// sessions of the same folder he has seen in a list; with somebody else among them now the .agent folder stays.
+export async function belongings({ id, folder, pid = null, projects, former = null }) {
     const keep = [], found = []
     const { lines, shared } = await historyOf(id), pasted = await list(join(CLAUDE_HOME, "paste-cache"))
     const own = new Set(lines.flatMap(({ pasted }) => pasted).filter(name => !shared.has(name)))
@@ -90,8 +96,10 @@ export async function belongings({ id, folder, pid = null, projects }) {
         join(BACKGROUNDS, `${id}.html`), ...["log", "prompt"].map(kind => join(SHOP_HOME, "starts", `${id}.${kind}`)),
         ...projects.flatMap(project => [join(TEMPORARY, project, id), join(PROJECTS, project, id)]),
     ]
-    const { reason = null, ended = [] } = folder ? neighbours(id, folder) : {}
     const agent = folder && join(folder, ".agent"), inAgent = agent && await sweep(agent, await agentRules(folder))
+    const others = inAgent ? await neighbours(id, folder, pid) : { reason: null, ended: [] }, { ended } = others
+    const unseen = former && ended.find(({ id }) => !former.includes(id))
+    const reason = others.reason ?? (unseen ? `${unseen.name} worked in this folder, too, which the list didn't say.` : null)
     if (inAgent && reason) keep.push({ path: agent, reason })
     if (inAgent && !reason) keep.push(...inAgent.kept)
     if (inAgent?.entries && !reason) found.push({ path: agent, kind: "agent", bytes: inAgent.bytes, links: inAgent.links })
@@ -99,7 +107,7 @@ export async function belongings({ id, folder, pid = null, projects }) {
     if (Object.hasOwn((await readJson(HIERARCHY_FILE))?.parents ?? {}, id)) found.push({ path: HIERARCHY_FILE, kind: "entry", bytes: 0 })
     for (const path of [...paths, ...projects.map(project => join(PROJECTS, project, `${id}.jsonl`))]) {
         const there = await sweep(path)
-        if (there) found.push({ path, kind: "own", bytes: there.bytes, links: there.links })
+        if (there?.entries) found.push({ path, kind: "own", bytes: there.bytes, links: there.links })
         keep.push(...there?.kept ?? [])
     }
     return { found, keep, ended }
