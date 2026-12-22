@@ -4,7 +4,7 @@ import { readdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { CLAUDE_HOME } from "./config.js"
 import { readLock } from "./locks.js"
-import { argumentsOf, kindOf, readIfThere, startOf } from "./processes.js"
+import { kindOfProcess, readIfThere, startOf } from "./processes.js"
 import { parse } from "./tail.js"
 
 export const REGISTRY = join(CLAUDE_HOME, "sessions")
@@ -19,7 +19,7 @@ async function readHolder(name) {
     const lock = await readLock(entry.sessionId)
     return {
         id: entry.sessionId, pid: entry.pid, start: entry.procStart, startedAt: entry.startedAt, name: entry.name, folder: entry.cwd,
-        kind: lock?.pid === entry.pid ? lock.kind : kindOf(await argumentsOf(entry.pid)), socket: entry.messagingSocketPath,
+        kind: lock?.pid === entry.pid ? lock.kind : await kindOfProcess(entry.pid), socket: entry.messagingSocketPath,
         state: entry.status ?? "busy", stateSince: entry.statusUpdatedAt ?? entry.startedAt,
     }
 }
