@@ -39,7 +39,7 @@ export class Window {
     // Sessions that a process other than ours runs: {pid, kind, state}.
     holders = new Map()
     messages = new Map()
-    // The session a panel is being opened for.
+    // The session a panel is being opened for, null for a new conversation; undefined when the extension opens one itself.
     opening = undefined
     constructor({ folder, send, log, webUri, documents, noteSaid, drafts }) {
         Object.assign(this, { folder, send, log, webUri, documents, noteSaid, drafts })

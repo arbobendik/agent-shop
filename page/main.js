@@ -3,7 +3,7 @@ import { closeAnswered } from "/dialog.js";
 import { element, icon, look, STATES, TROUBLE } from "/box.js";
 import { fit, focusBox, markFound, onMenu, onOpen, settleAction, showBox, showSession, showSessions, switchActions, zoomStep } from "/graph.js";
 import { chooseManager, openMenu } from "/menu.js";
-import { addEntry, openSession, PANEL_EVENTS, reconnect, settleMessage, showOpen } from "/open.js";
+import { addEntry, openNew, openSession, PANEL_EVENTS, reconnect, settleMessage, showOpen } from "/open.js";
 import { listen } from "/stream.js";
 
 const CLOCK_MS = 15_000;
@@ -149,7 +149,8 @@ onMenu((id, x, y) => {
   const session = sessions.get(id);
   openMenu(session.name, {
     "Open the chat": () => openChat(id),
-    "Choose its manager": () => chooseManager(session, shownSessions().filter((other) => other !== session)),
+    ...(chat && session.folder && { "New conversation in its folder": () => openNew(session.folder).then((error) => error && showNews(error)) }),
+    ...(buttons && { "Choose its manager": () => chooseManager(session, shownSessions().filter((other) => other !== session)) }),
   }, x, y);
 });
 document.addEventListener("open-session", ({ detail }) => openChat(detail));

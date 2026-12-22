@@ -124,7 +124,10 @@ const RECEIVE = {
     // One after the other: a panel that appears belongs to the session that is being opened.
     open: ({ session, prompt }) => {
         opened = opened.then(async () => {
-            window.opening = session
+            // One he hasn't begun yet is shown again instead of a second one.
+            const empty = !session && [...window.panels.values()].find(panel => panel.isEmpty)
+            if (empty) return empty.reveal()
+            window.opening = session ?? null
             const failure = await api.commands.executeCommand("claude-vscode.primaryEditor.open", session, prompt).then(
                 () => null,
                 error => error,
