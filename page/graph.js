@@ -1,4 +1,5 @@
 import { bestShape, layout } from "/layout.js";
+import { createActions } from "/actions.js";
 import { createBox, updateBox } from "/box.js";
 
 const MARGIN = 20;
@@ -117,11 +118,13 @@ export function showSessions(sessions) {
     if (boxes.has(id)) continue;
     const box = createBox();
     box.node.dataset.id = id;
+    box.actions = createActions();
+    box.node.append(box.actions.node);
     boxes.set(id, box);
     WORLD.append(box.node);
   }
   const names = new Map(sessions.map((session) => [session.id, session.name]));
-  for (const session of sessions) updateBox(boxes.get(session.id), session, names.get(session.manager) ?? "");
+  for (const session of sessions) showSession(session, names.get(session.manager) ?? "");
   if (!WORLD.querySelector('.open[tabindex="0"]')) WORLD.querySelector(".open")?.setAttribute("tabindex", "0");
   current = sessions;
   if (!shape) return fit(sessions);
@@ -129,7 +132,15 @@ export function showSessions(sessions) {
   if (view.fitted) refit();
 }
 
-export const showSession = (session, managerName) => updateBox(boxes.get(session.id), session, managerName);
+let actionsOn = false;
+export const switchActions = (on) => (actionsOn = on);
+export const settleAction = (event) => boxes.get(event.id)?.actions.settled(event);
+
+export function showSession(session, managerName) {
+  const box = boxes.get(session.id);
+  updateBox(box, session, managerName);
+  box.actions.update(session, actionsOn);
+}
 
 export function markFound(found) {
   for (const [id, { node }] of boxes) node.classList.toggle("other", !found(id));
@@ -163,7 +174,7 @@ function bringIntoView({ x, y }) {
 
 export const focusBox = (id) => boxes.get(id).open.focus({ preventScroll: true });
 export const focusGraph = () => WORLD.querySelector('.open[tabindex="0"]')?.focus({ preventScroll: true });
-export const onOpen = (open) => WORLD.addEventListener("click", ({ target }) => target.closest(".box") && open(target.closest(".box").dataset.id));
+export const onOpen = (open) => WORLD.addEventListener("click", ({ target }) => target.closest(".box") && !target.closest(".actions") && open(target.closest(".box").dataset.id));
 
 export function markOpen(ids) {
   for (const [id, { node }] of boxes) node.classList.toggle("is-open", ids.has(id));
@@ -191,9 +202,9 @@ for (const [edge, { go: [right, down] }] of Object.entries(BEYOND)) {
 }
 
 WORLD.addEventListener("focusin", ({ target }) => {
-  const { node, open } = boxes.get(target.closest(".box").dataset.id);
-  WORLD.querySelector('.open[tabindex="0"]')?.setAttribute("tabindex", "-1");
-  open.setAttribute("tabindex", "0");
+  const { node, open, actions } = boxes.get(target.closest(".box").dataset.id);
+  for (const other of WORLD.querySelectorAll('.box [tabindex="0"]')) other.setAttribute("tabindex", "-1");
+  for (const button of [open, ...actions.buttons]) button.setAttribute("tabindex", "0");
   if (target.matches(":focus-visible")) bringIntoView(placed.boxes.get(node.dataset.id));
 });
 
