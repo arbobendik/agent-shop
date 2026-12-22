@@ -42,7 +42,7 @@ function fact(name, value, label, tone, detail = "") {
 }
 
 // The part a worker's name shares with its manager's stands back, so that the rest can be found quickly.
-function nameParts(name, managerName) {
+export function nameParts(name, managerName) {
   let shared = 0;
   while (shared < name.length && name[shared] === managerName[shared]) shared++;
   const start = name.lastIndexOf("-", shared - 1) + 1;
