@@ -276,9 +276,11 @@ dialog option { padding: 5px 8px; border-radius: 6px; }
 .entry h3 { font-size: 12px; color: var(--soft); display: flex; }
 .entry h4 { font-size: 1em; }
 .entry p { white-space: pre-wrap; }
+.entries { --corner: 12px; }
 .entries :is(pre, code) { font: 12px/1.45 ui-monospace, monospace; background: var(--page); }
 .entries pre { padding: 8px 10px; max-height: 340px; overflow: auto; white-space: pre-wrap; }
-.entries code { padding: 1px 4px; }
+/* Too small for a cut to show, and it may run over two lines. */
+.entries code { padding: 1px 4px; border-radius: 4px; box-decoration-break: clone; }
 .entries a { color: var(--focus); }
 .entries p em { font-style: italic; }
 .entries :is(time, article > em, details > em) { color: var(--soft); font-size: 12px; font-weight: 400; margin-left: auto; padding-left: 10px; }
