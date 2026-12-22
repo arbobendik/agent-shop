@@ -8,7 +8,7 @@ import { firstPrompt } from "./first-prompt.js"
 import { isWrapped, startSession } from "./gate.js"
 import { replaceManager, setParent } from "./hierarchy.js"
 import { ask, goThrough, send } from "./job-steps.js"
-import { folderOf, jobKind, saveJob } from "./jobs.js"
+import { folderOf, jobKind, saveJob, stopIfCalledOff } from "./jobs.js"
 import { Refusal } from "./requests.js"
 import { environment, holderOf, sessionOfId, transcriptOf } from "./sessions.js"
 import { waitForFile, waitForFirstAnswer } from "./waiting.js"
@@ -53,11 +53,13 @@ async function start(job) {
     const { model, effort, skipsPermissions } = transcriptOf(job.session), wrapped = await isWrapped(job.session, transcriptOf(job.session))
     if (!sessionOfId(job.newSession)) {
         await saveJob(job, { startedAt: Date.now() })
+        stopIfCalledOff(job)
         const started = await startSession({ id: job.newSession, folder: job.newFolder, model, effort, skipsPermissions, wrapped, prompt: job.prompt, resume: false, environment })
         if (!started.ok) throw new Error(`Process ${started.held.pid} holds the new session.`)
+        await saveJob(job, { started: true })
     }
-    await waitForFirstAnswer(job, job.newSession)
     if (job.manager) await setParent(job.newSession, job.manager.id)
+    await waitForFirstAnswer(job, job.newSession)
     await saveJob(job, { newTranscript: transcriptOf(job.newSession).file })
 }
 
@@ -81,6 +83,8 @@ async function deleteOld(job) {
             await saveJob(job, { ...seenIn(list), agreed })
         } else {
             const agreed = list.delete.filter(({ kind, path }) => kind !== "agent" || job.agreed.includes(path)).map(({ path }) => path)
+            // From the next line on it can't be called off any more: nothing may come between these two.
+            stopIfCalledOff(job)
             await saveJob(job, { ...seenIn(list), agreed, process: list.process, projects: list.projects, deleting: true })
         }
     }

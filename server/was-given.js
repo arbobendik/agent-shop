@@ -14,12 +14,13 @@ const withTranscript = (id, job) => inTurn(async () => {
 
 export const endOf = id => withTranscript(id, async (_, size) => size)
 
-// Whether the text stands behind the position from.
-export const wasGiven = (id, { text, from }) => withTranscript(id, async (handle, size) => {
+// Whether a text for which isIt says yes stands behind the position from.
+export const wasGiven = (id, from, isIt) => withTranscript(id, async (handle, size) => {
     let found = false
     await eachLine(handle, from, size, async line => {
         const entry = await parse(line).then(value => value, () => null)
-        if (entry?.type === "user" && broughtText(entry) === text) found = true
+        const isRead = entry?.type === "user" || entry?.type === "attachment" && entry.attachment.type === "queued_command"
+        if (isRead && isIt(broughtText(entry))) found = true
     })
     return found
 })

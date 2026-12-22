@@ -17,6 +17,7 @@ const waiting = new Map() // job id: {reject, resolve?, needs?, check?}
 export class CalledOff extends Error {}
 
 function held(job, more, start) {
+    if (job.calledOff) return Promise.reject(new CalledOff("Called off."))
     let stop = () => {}
     return new Promise((resolve, reject) => {
         waiting.set(job.id, { ...more, resolve, reject })
@@ -81,11 +82,7 @@ export async function giveAnswer(id, needs, answer) {
     wait.resolve(await wait.check(answer))
 }
 
-export function callOff(id) {
-    const wait = waiting.get(id)
-    if (!wait) throw new Refusal(409, "This step can't be called off.")
-    wait.reject(new CalledOff("Called off."))
-}
+export const stopWaiting = id => waiting.get(id)?.reject(new CalledOff("Called off."))
 
 // Resolves when the new session has answered and hasn't stopped, so that nobody is told of one that never ran.
 export const waitForFirstAnswer = (job, id) => held(job, {}, (resolve, reject) => {
