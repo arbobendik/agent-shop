@@ -7,7 +7,7 @@ import { CLAUDE_PROGRAM, SHOP_HOME } from "./config.js"
 import { readEditorSettings } from "./editor.js"
 import { alone, readLock, writeLock } from "./locks.js"
 import { startedOn, startOf, waitForEnd } from "./processes.js"
-import { readHolders } from "./registry.js"
+import { readHolders, unreadHolders } from "./registry.js"
 
 const STARTS = join(SHOP_HOME, "starts")
 const STREAMING = ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
@@ -76,6 +76,8 @@ export const endSession = (id, expected) => alone(async () => {
     const holders = (await readHolders()).filter(holder => holder.id === id)
     const others = [...holders, ...await startedOn(id)].filter(({ pid }) => pid !== expected?.pid)
     if (others.length) throw new Error(`Process ${others[0].pid} holds the session now.`)
+    const [unread] = await unreadHolders()
+    if (unread) throw new Error(`The registry entry of process ${unread} can't be read, so it could hold this session.`)
     if (expected && await startOf(expected.pid) === expected.start) {
         const { over } = waitForEnd(expected.pid)
         process.kill(expected.pid, "SIGTERM")

@@ -1,0 +1,91 @@
+// Who else works in a folder, or did. Its .agent folder may go only if every other session is known not to need it.
+import { open, readdir, readlink, realpath } from "node:fs/promises"
+import { join } from "node:path"
+import { CLAUDE_HOME } from "./config.js"
+import { ancestorsOf, claudeProcesses } from "./processes.js"
+import { readHolders, unreadHolders } from "./registry.js"
+import { everything, unreadTeams } from "./sessions.js"
+
+const PROJECTS = join(CLAUDE_HOME, "projects")
+const TRANSCRIPT = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$/
+const FOLDER = Buffer.from('"cwd":"')
+const QUOTE = 34
+const CHUNK = 1 << 20
+const LONGEST = 1 << 14 // An entry at the edge of a chunk is read again with the next one.
+const AT_ONCE = 4
+
+const ifThere = (promise, otherwise) => promise.then(value => value, error => ["ENOENT", "ENOTDIR"].includes(error.code) ? otherwise : Promise.reject(error))
+
+// Every folder a session has been in, from its whole transcript. What was read stays here; next time only the rest is read.
+const known = new Map() // file: {offset, folders}
+async function readFolders(file) {
+    const handle = await ifThere(open(file), null)
+    if (!handle) return new Set()
+    const { size } = await handle.stat(), before = known.get(file), chunk = Buffer.allocUnsafe(CHUNK)
+    const { offset, folders } = before?.offset <= size ? before : { offset: 0, folders: new Set() }
+    const failure = await (async () => {
+        for (let at = offset; at < size; at += CHUNK - LONGEST) {
+            const part = chunk.subarray(0, (await handle.read(chunk, 0, CHUNK, at)).bytesRead)
+            for (let from = part.indexOf(FOLDER); from >= 0; from = part.indexOf(FOLDER, from + 1)) {
+                let end = from + FOLDER.length
+                do end = part.indexOf(QUOTE, end + 1)
+                while (end > 0 && part[end - 1] === 92)
+                if (end > 0) folders.add(part.toString("utf8", from + FOLDER.length, end))
+            }
+        }
+    })().then(() => null, error => error)
+    await handle.close()
+    if (failure) throw failure
+    known.set(file, { offset: Math.max(0, size - LONGEST), folders })
+    return folders
+}
+
+// {folders: session id: its folders as they stand in JSON, unread: a sentence for each transcript that can't be read}
+async function foldersOfAll() {
+    const files = [], unread = [], folders = new Map()
+    for (const project of await readdir(PROJECTS)) for (const name of await ifThere(readdir(join(PROJECTS, project)), []))
+        if (TRANSCRIPT.test(name)) files.push({ id: name.match(TRANSCRIPT)[1], file: join(PROJECTS, project, name) })
+    const work = async () => {
+        for (let next = files.pop(); next; next = files.pop()) {
+            const { id, file } = next, found = await readFolders(file).catch(({ code }) => void unread.push(`${file} can't be read: ${code}.`))
+            for (const folder of found ?? []) folders.set(id, (folders.get(id) ?? new Set()).add(JSON.parse(`"${folder}"`)))
+        }
+    }
+    await Promise.all(Array.from({ length: AT_ONCE }, work))
+    return { folders, unread }
+}
+
+// {reason: why the folder's .agent stays, or null; ended: the others that worked there before}. pid: the session's own process.
+export async function neighbours(id, folder, pid, successor = null) {
+    const own = [id, successor?.id], { folders, unread } = await foldersOfAll(), holders = await readHolders()
+    const agent = await ifThere(realpath(join(folder, ".agent")), null)
+    if (!agent) return { reason: null, ended: [] }
+    const home = await realpath(folder), looked = new Map()
+    const real = path => looked.get(path) ?? looked.set(path, ifThere(realpath(path), null).catch(({ code }) => void unread.push(`${path} can't be looked at: ${code}.`))).get(path)
+    const inAgent = path => path === agent || path?.startsWith(`${agent}/`)
+    const uses = async path => {
+        const [itself, itsAgent] = await Promise.all([real(path), real(join(path, ".agent"))])
+        return itself === home || inAgent(itself) || inAgent(itsAgent)
+    }
+    const usesOne = async paths => (await Promise.all([...paths].map(uses))).includes(true)
+
+    const running = [], ended = []
+    for (const holder of holders) if (!own.includes(holder.id) && await usesOne([holder.folder, ...folders.get(holder.id) ?? []])) running.push(holder.name ?? holder.id)
+    // Also one that doesn't stand in the registry yet, or has moved since.
+    const mine = [pid, ...pid ? await ancestorsOf(pid) : [], ...holders.filter(holder => own.includes(holder.id)).map(holder => holder.pid)]
+    for (const process of await claudeProcesses()) {
+        if (mine.includes(process.pid) || own.includes(process.session)) continue
+        const at = await ifThere(readlink(`/proc/${process.pid}/cwd`), null).catch(({ code }) => void unread.push(`The folder of process ${process.pid} can't be read: ${code}.`))
+        if (at && await uses(at)) running.push(`process ${process.pid}`)
+    }
+    const { sessions } = everything()
+    for (const [other, paths] of folders) if (!own.includes(other) && !holders.some(holder => holder.id === other) && await usesOne(paths)) {
+        const { name = other, title = null, team = null } = sessions.find(({ id }) => id === other) ?? {}
+        ended.push({ id: other, name, title, team })
+    }
+    const member = ended.find(({ team }) => team)
+    unread.push(...(await unreadHolders()).map(pid => `The registry entry of process ${pid} can't be read.`), ...unreadTeams().map(name => `The team list ${name} can't be read.`))
+    const reason = running.length ? `${running[0]} is running in this folder.` : member ? `${member.name} of the team ${member.team} belongs to this folder.`
+        : unread.length ? `Whether another session needs it isn't certain: ${unread[0]}` : null
+    return { reason, ended: reason ? [] : ended.map(({ id, name, title }) => ({ id, name, title })).sort((a, b) => a.id < b.id ? -1 : 1) }
+}
