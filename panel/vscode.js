@@ -33,6 +33,8 @@ export function createVscode({ folder, settings, memory, noteSaid, drafts, send,
         "workbench.action.pinEditor": layout,
         "workbench.action.moveEditorToNewWindow": layout,
         "workbench.action.focusFirstEditorGroup": layout,
+        // Follows an untitled document, which offers that itself.
+        "workbench.action.files.saveAs": layout,
         "vscode.diff": (original, modified, title) => window.showDiff(original, modified, title),
         "vscode.changes": (title, changes) => window.showChanges(title, changes),
         "vscode.open": uri => window.showTextDocument(uri),

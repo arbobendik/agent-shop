@@ -83,12 +83,13 @@ export class Documents {
     async get(uri) {
         const known = this.open.get(uri.toString())
         if (known?.isDirty) return known
-        const text = await this.read(uri)
+        const isUntitled = uri.scheme === "untitled"
+        const text = isUntitled ? "" : await this.read(uri)
         if (known) {
             known.text = text
             return known
         }
-        const document = new TextDocument(this, uri, text)
+        const document = new TextDocument(this, uri, text, isUntitled)
         this.open.set(uri.toString(), document)
         this.opened.fire(document)
         return document

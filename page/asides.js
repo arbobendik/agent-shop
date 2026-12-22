@@ -32,17 +32,24 @@ const KINDS = {
     node.remove();
     answer({ id, action: "run" });
   })],
+  save: (node, { id, name, text }, answer) => [button(`Save ${name}`, () => {
+    const url = URL.createObjectURL(new Blob([text]));
+    element("a", { href: url, download: name }).click();
+    URL.revokeObjectURL(url);
+    node.remove();
+    answer({ id, action: "close" });
+  })],
   link: (node, { url }) => (/^https?:\/\//.test(url) ? [element("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, url)] : [url]),
   copy: (node, { text }) => [element("pre", {}, text), button("Copy", () => navigator.clipboard.writeText(text).then(() => node.remove(), () => {}))],
 };
-const TITLES = { terminal: "This wants a terminal", link: "This wants to open a page", copy: "For the clipboard" };
+const TITLES = { save: "This wants to save a file", terminal: "This wants a terminal", link: "This wants to open a page", copy: "For the clipboard" };
 
 export function showAside(place, tile, answer) {
   // The same one comes again when a view is loaded anew; one answered in another window goes.
   const before = tile.id && [...place.children].find(({ dataset }) => dataset.id === tile.id);
   if (tile.kind === "close") before?.remove();
   if (!KINDS[tile.kind]) return;
-  const words = [tile.text !== undefined && tile.kind !== "copy" ? tile.text : TITLES[tile.kind], tile.detail].filter(Boolean);
+  const words = [TITLES[tile.kind] ?? tile.text, tile.detail].filter(Boolean);
   const node = element("section", { class: `aside ${tile.severity ?? "info"}`, role: tile.kind === "notice" ? "status" : "alertdialog", "aria-label": words[0], "data-id": tile.id ?? "" },
     ...words.map((text) => element("p", {}, text)));
   node.append(...KINDS[tile.kind](node, tile, answer));
