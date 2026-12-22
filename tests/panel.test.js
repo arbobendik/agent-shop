@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { test } from "node:test"
 import { Background } from "../panel/background.js"
 import { Conversation } from "../panel/conversation.js"
+import { Elsewhere } from "../panel/elsewhere.js"
 import { talk } from "../panel/lines.js"
 import { missingCalls } from "../panel/missing.js"
 import { Settings } from "../panel/settings.js"
@@ -109,4 +110,36 @@ test("a question stands until it is answered, the first answer counts", async ()
     assert.equal(sent.at(-1).tile.kind, "close")
     window.showTilesAgain("p")
     assert.equal(sent.length, 3)
+})
+
+function elsewhere(...outcomes) {
+    const shown = [], said = []
+    const one = new Elsewhere({ session: "s", show: message => shown.push(message), say: async text => said.push(text) && outcomes.shift() })
+    one.set({ pid: 7, kind: "terminal", state: "idle" })
+    return { one, shown, said }
+}
+const HIS = content => ({ type: "io_message", message: { type: "user", uuid: "u", message: { role: "user", content } } })
+
+test("his words go to the process that runs the session and stand in the chat once", async () => {
+    const { one, shown, said } = elsewhere({ delivered: true })
+    one.take(HIS([{ type: "text", text: "go on" }]))
+    one.read({ type: "user", message: { content: '<cross-session-message from="x">\ngo on\n</cross-session-message>' } })
+    one.read({ type: "user", message: { content: "something else" } })
+    assert.deepEqual(said, ["go on"])
+    assert.deepEqual(shown.map(({ type, command_uuid }) => command_uuid ?? type), ["u", "user"])
+})
+
+test("what can't reach that process is said, and the turn it didn't start is over", async () => {
+    const { one, shown, said } = elsewhere({ error: "Not delivered: held back" })
+    one.take(HIS([{ type: "image" }, { type: "text", text: "see" }]))
+    await Promise.resolve()
+    one.take(HIS("again"))
+    await new Promise(resolve => setImmediate(resolve))
+    one.set({ pid: 7, kind: "terminal", state: "waiting" })
+    assert.deepEqual(said, ["again"])
+    const words = shown.filter(({ subtype }) => subtype === "informational").map(({ content }) => content)
+    assert.match(words[0], /only text/)
+    assert.equal(words[1], "Not delivered: held back")
+    assert.match(words[2], /in a terminal \(process 7\).*only there/)
+    assert.equal(shown.filter(({ type }) => type === "result").length, 2)
 })
