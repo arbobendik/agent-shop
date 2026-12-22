@@ -1,0 +1,26 @@
+// Who works for whom: the team files, and what was set by hand in hierarchy.json.
+import { readdir, readFile } from "node:fs/promises"
+import { basename, join } from "node:path"
+import { SHOP_HOME } from "./config.js"
+import { attempt } from "./queue.js"
+import { parse } from "./tail.js"
+
+export const HIERARCHY_FILE = join(SHOP_HOME, "hierarchy.json")
+const MEMBER = /^(\S+)\s+([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\s*$/
+
+export const readMembers = text => text.split("\n").map(line => line.match(MEMBER)?.[2]).filter(Boolean)
+
+// {teamsFolder, teams: {file: manager id}, parents: {session id: manager id or null}} becomes {teamsFolder, managers, teams} by session id.
+export async function readHierarchy() {
+    const text = await readFile(HIERARCHY_FILE, "utf8").then(text => text, error => error.code === "ENOENT" ? "{}" : Promise.reject(error))
+    const { teamsFolder = null, teams = {}, parents = {} } = await parse(text)
+    const managers = new Map(), teamOf = new Map()
+    const present = teamsFolder && await attempt(`Folder of the teams ${teamsFolder}`, () => readdir(teamsFolder)) || []
+    for (const [file, manager] of Object.entries(teams).filter(([file]) => present.includes(file)))
+        for (const id of readMembers(await attempt(`Team file ${file}`, () => readFile(join(teamsFolder, file), "utf8")) ?? "")) {
+            managers.set(id, manager)
+            teamOf.set(id, basename(file, ".txt"))
+        }
+    for (const [id, manager] of Object.entries(parents)) managers.set(id, manager)
+    return { teamsFolder, managers, teamOf }
+}
