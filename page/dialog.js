@@ -14,7 +14,7 @@ export function openDialog(title, doIt, act, { tone = "dangerous", leave = "Canc
   const content = element("div", { class: "content", tabindex: "-1" });
   const trouble = element("p", { class: "stopped", role: "alert" });
   const cancel = element("button", { class: "squircle", autofocus: "" }, leave);
-  const go = element("button", { class: `squircle ${tone}`, disabled: "" }, doIt);
+  const go = element("button", { class: `squircle partly ${tone}`, disabled: "" }, doIt);
   const node = element("dialog", { class: "squircle", "aria-label": title, ...(job && { "data-job": job.id, "data-needs": job.needs }) }, element("h2", {}, title), content, trouble, element("footer", {}, cancel, go));
   cancel.addEventListener("click", () => node.close());
   go.addEventListener("click", async () => {
@@ -37,7 +37,7 @@ export function openDialog(title, doIt, act, { tone = "dangerous", leave = "Canc
     // Another choice inside: what the coloured button says and how it looks.
     offer({ doIt: label, tone: next }) {
       go.textContent = label;
-      go.className = `squircle ${next}`;
+      go.className = `squircle partly ${next}`;
     },
     fail: (text) => (trouble.textContent = text),
     close: () => node.close(),
@@ -54,7 +54,7 @@ export function waysToGoOn(ways, changed) {
       way = key;
       changed(key);
     });
-    return element("label", { class: "choice" }, input, element("span", {}, label));
+    return element("label", { class: "choice squircle" }, input, element("span", {}, label));
   });
   return { node: element("div", { class: "ways", role: "radiogroup", "aria-label": "What now?" }, ...choices), chosen: () => way };
 }

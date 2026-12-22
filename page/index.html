@@ -19,6 +19,8 @@
   <symbol id="background" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="m4 17 5-5 4 4 3-3 4 4"/></symbol>
   <symbol id="up" viewBox="-.5 -.5 24 24"><path d="M7 11v9H3v-9zM7 11l4-8c2 0 3 1 3 3l-.5 4H20l-2 10H7"/></symbol>
   <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
   <symbol id="copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="3.5"/><path d="M5.5 15.5A2 2 0 0 1 3.5 13.5V7a3.5 3.5 0 0 1 3.5-3.5h6.5a2 2 0 0 1 2 2"/></symbol>
   <symbol id="swap" viewBox="0 0 24 24"><path d="M4 8.5h15M15 4.5l4 4-4 4M20 15.5H5M9 11.5l-4 4 4 4"/></symbol>
   <symbol id="activity" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
@@ -30,9 +32,9 @@
   <p id="found" role="status"></p>
   <input id="search" class="squircle" type="search" placeholder="Search sessions" aria-label="Search sessions by name, title, folder, id or state">
   <button id="show-ended" class="squircle" hidden></button>
-  <button id="zoom-out" class="squircle" aria-label="Zoom out" title="Zoom out (−)">−</button>
+  <button id="zoom-out" class="sign squircle" aria-label="Zoom out" title="Zoom out (−)"><svg aria-hidden="true"><use href="#minus"/></svg></button>
   <button id="fit" class="squircle" aria-pressed="false" title="Show everything, however small; again for readable boxes">Fit</button>
-  <button id="zoom-in" class="squircle" aria-label="Zoom in" title="Zoom in (+)">+</button>
+  <button id="zoom-in" class="sign squircle" aria-label="Zoom in" title="Zoom in (+)"><svg aria-hidden="true"><use href="#plus"/></svg></button>
 </header>
 <ul id="asks" aria-label="Waits for your answer" hidden></ul>
 <main>
@@ -41,7 +43,7 @@
       <svg id="lines" aria-hidden="true"><path/><path/></svg>
       <h2 id="alone" class="squircle" hidden>No manager</h2>
     </div>
-    <div id="news" class="squircle" hidden><p role="status"></p><button aria-label="Close this message"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+    <div id="news" class="squircle" hidden><p role="status"></p><button class="sign squircle partly" aria-label="Close this message"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
     <button id="beyond-left" class="beyond squircle" hidden></button>
     <button id="beyond-right" class="beyond squircle" hidden></button>
     <button id="beyond-top" class="beyond squircle" hidden></button>

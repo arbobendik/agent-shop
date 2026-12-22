@@ -45,7 +45,7 @@ function matches(session) {
 // A click on a counter goes to the next box in this state, a question of a copy or swap first.
 const COUNTERS = new Map(Object.entries(STATES).map(([state, word]) => {
   const number = element("span", {});
-  const button = element("button", { title: `${word}: go to the next one` }, element("span", { class: state }, icon(state)), number, element("span", { class: "what" }, word.toLowerCase()));
+  const button = element("button", { class: "squircle", title: `${word}: go to the next one` }, element("span", { class: state }, icon(state)), number, element("span", { class: "what" }, word.toLowerCase()));
   let last = null;
   button.addEventListener("click", () => {
     const those = shownSessions().filter((session) => look(session) === state).sort((a, b) => Boolean(b.job?.needs) - Boolean(a.job?.needs)).map(({ id }) => id);

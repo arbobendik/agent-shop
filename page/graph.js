@@ -12,6 +12,7 @@ const REARRANGE_GAIN = 1.25;
 const DRAG_START = 4;
 const PAGE_PART = 0.8;
 const BEYOND_PLACES = 40;
+const BEYOND_EDGE = 8;
 const SETTLE_MS = 150;
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
@@ -66,14 +67,14 @@ function placeBeyond() {
   for (const edge of Object.keys(BEYOND)) {
     const { style, offsetWidth, offsetHeight } = document.querySelector(`#beyond-${edge}`);
     const across = edge === "top" || edge === "bottom";
-    const room = across ? clientWidth - offsetWidth : clientHeight - offsetHeight;
+    const room = (across ? clientWidth - offsetWidth : clientHeight - offsetHeight) - 2 * BEYOND_EDGE;
     const covers = (at) => {
-      const x = across ? at : edge === "left" ? 0 : clientWidth - offsetWidth;
-      const y = !across ? at : edge === "top" ? 0 : clientHeight - offsetHeight;
+      const x = across ? at : edge === "left" ? BEYOND_EDGE : clientWidth - offsetWidth - BEYOND_EDGE;
+      const y = !across ? at : edge === "top" ? BEYOND_EDGE : clientHeight - offsetHeight - BEYOND_EDGE;
       const shared = (start, size, other) => Math.max(0, Math.min(start + size, other + view.side) - Math.max(start, other));
-      return spots.reduce((sum, spot) => sum + shared(x, offsetWidth, spot.x) * shared(y, offsetHeight, spot.y), 0) + Math.abs(at - room / 2) / room;
+      return spots.reduce((sum, spot) => sum + shared(x, offsetWidth, spot.x) * shared(y, offsetHeight, spot.y), 0) + Math.abs(at - BEYOND_EDGE - room / 2) / room;
     };
-    const places = Array.from({ length: BEYOND_PLACES + 1 }, (_, index) => (index / BEYOND_PLACES) * room);
+    const places = Array.from({ length: BEYOND_PLACES + 1 }, (_, index) => BEYOND_EDGE + (index / BEYOND_PLACES) * room);
     const best = places.reduce((least, at) => (covers(at) < covers(least) ? at : least));
     style.setProperty(across ? "left" : "top", `${Math.round(best)}px`);
   }
