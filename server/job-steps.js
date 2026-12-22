@@ -3,7 +3,7 @@ import { createHash } from "node:crypto"
 import { setTimeout as wait } from "node:timers/promises"
 import { itIsOff } from "./copy-texts.js"
 import { finishJob, isOpen, saveJob, stopIfCalledOff, Stopped } from "./jobs.js"
-import { deliver, deliverAndFollow } from "./messages.js"
+import { deliver, deliverAndFollow, NotTaken } from "./messages.js"
 import { attempt } from "./queue.js"
 import { allowed, sessionOfId } from "./sessions.js"
 import { endOf, wasGiven } from "./was-given.js"
@@ -44,7 +44,7 @@ export async function send(job, id, write) {
 }
 
 // Asks with an input of his own: when the session's process has ended, it is started again with the text as its prompt. If
-// somebody else starts it first, this waits for the next end.
+// somebody else starts it first, this waits for the next end; any other refusal ends the step.
 export async function askAsHim(job, id, write) {
     for (;;) {
         await waitForEndOfTurn(job, id)
@@ -52,8 +52,12 @@ export async function askAsHim(job, id, write) {
         await saveJob(job, { message, sending: false, sent: false })
         stopIfCalledOff(job)
         const { answer, error } = await deliverAndFollow(id, text, { wanted: () => isOpen(job) && allowed.buttons, onlyEnded: true, tries: 1 }).then(answer => ({ answer }), error => ({ error }))
-        if (error && error.status !== 409) throw error
-        if (error) continue
+        if (error && !(error instanceof NotTaken)) throw error
+        if (error) {
+            // The other process is noticed a moment later.
+            await wait(PAUSE)
+            continue
+        }
         reads.set(keyOf(job, id), answer.outcome)
         return saveJob(job, { asMe: false, sent: true, text: job.words, informed: informed(job, id) })
     }
