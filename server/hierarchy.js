@@ -40,13 +40,17 @@ const change = edit => {
 
 async function writeChange(edit) {
     const hierarchy = await parse(await readFile(HIERARCHY_FILE, "utf8"))
-    edit(hierarchy)
+    await edit(hierarchy)
     await writeFile(`${HIERARCHY_FILE}.new`, JSON.stringify(hierarchy, null, 4) + "\n")
     await rename(`${HIERARCHY_FILE}.new`, HIERARCHY_FILE)
 }
 
-// Sets by hand who somebody's manager is; undefined takes the entry out.
-export const setParent = (id, manager) => change(hierarchy => { hierarchy.parents = { ...hierarchy.parents, [id]: manager } })
+// Sets by hand who somebody's manager is; undefined takes the entry out. check(managers) sees the state directly before and
+// refuses by throwing.
+export const setParent = (id, manager, check = () => {}) => change(async hierarchy => {
+    check((await readHierarchy()).managers)
+    hierarchy.parents = { ...hierarchy.parents, [id]: manager }
+})
 
 // Everybody below one session is below another from now on.
 export const replaceManager = (before, after) => change(hierarchy => {
