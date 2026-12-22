@@ -30,8 +30,19 @@ svg { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColo
 header { background: var(--page); flex: none; min-height: 48px; padding: 8px 20px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 @media (width < 1250px) { #counts .what { display: none; } }
 header h1 { font-size: 15px; margin-right: 10px; }
-#counts { display: flex; gap: 14px; }
-#counts li { display: flex; align-items: center; gap: 5px; }
+#counts { display: flex; gap: 2px; }
+header #counts button { height: 28px; padding: 0 6px; display: flex; align-items: center; gap: 5px; border-radius: 8px; background: none; cursor: pointer; }
+header #counts button:hover:enabled { background: var(--empty); }
+header #counts button:disabled { cursor: default; }
+header #counts button:focus-visible { background: var(--focus); }
+#asks { flex: none; max-height: 30vh; overflow: auto; background: #f5b041; color: #1b1405; }
+#asks[hidden] { display: none; }
+#asks li { display: flex; align-items: center; gap: 10px; padding: 7px 20px; }
+#asks li + li { border-top: 1px solid #0003; }
+#asks p { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+#asks button { --corner: 10px; flex: none; min-height: 30px; padding: 0 14px; border: 0; background: #1b1405; color: #fff; font: inherit; cursor: pointer; }
+#asks .name { min-height: 0; padding: 0; background: none; color: inherit; font-weight: 700; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+#asks button:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px currentColor; }
 #notice, #found { color: var(--soft); }
 #notice { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; margin: 0 auto 0 10px; }
 header button, header input { --corner: 12px; height: 32px; border: 0; padding: 0 13px; background: var(--area); color: inherit; font: inherit; }
@@ -162,6 +173,11 @@ dialog select:focus-visible { outline: 2px solid var(--focus); }
 .line .problem { display: block; margin-top: 1.4cqw; color: var(--stopped); }
 .line.failed { color: var(--stopped); cursor: pointer; }
 .line.waits { color: var(--waiting); }
+/* A question of a job, unlike a session that only waits. */
+.line.asks .face { background: #f5b041; color: #1b1405; font-weight: 600; }
+.line.asks button { background: #1b1405; color: #fff; }
+.line.asks button:last-of-type { background: #0002; color: inherit; }
+.line.asks .problem { color: #8a0f1b; }
 
 #news { --corner: 16px; position: absolute; left: 50%; top: 12px; translate: -50%; z-index: 1; width: max-content; max-width: min(720px, 90%); display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 18px; background: var(--ink); color: var(--page); }
 #news[hidden] { display: none; }
