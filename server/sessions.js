@@ -28,7 +28,7 @@ function describe(id) {
     const folder = transcript?.folder ?? holder?.folder ?? null
     const manager = hierarchy.managers.get(id)
     return {
-        id, name: holder?.name ?? (folder ? basename(folder) : id.slice(0, 8)), title: transcript?.title ?? transcript?.prompt ?? null, folder,
+        id, name: holder?.name || (folder ? basename(folder) : id.slice(0, 8)), title: transcript?.title ?? transcript?.prompt ?? null, folder,
         kind: holder?.kind ?? null, state: holder?.state ?? "ended", stateSince: holder?.stateSince ?? transcript.lastActivity,
         lastActivity: transcript?.lastActivity ?? holder.startedAt, model: transcript?.model ?? null, effort: transcript?.effort ?? null,
         pid: holder?.pid ?? null, manager: manager && known(manager) ? manager : null, team: hierarchy.teamOf.get(id) ?? null, subagents,
@@ -41,6 +41,7 @@ function describe(id) {
     }
 }
 
+export const transcriptFile = id => records.get(id)?.transcript?.file ?? null
 export const sessionIds = () => [...records.keys()]
 export const everything = () => ({ type: "sessions", actions, sessions: sessionIds().filter(known).map(describe) })
 export const onChange = listener => {
