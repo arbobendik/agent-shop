@@ -5,7 +5,7 @@ import { at, ID, living, put, session } from "./world.js"
 
 const { neighbours } = await import("../server/neighbours.js")
 const { setHierarchy } = await import("../server/sessions.js")
-const teams = (unread = []) => setHierarchy({ managers: new Map(), teamOf: new Map(), unread })
+const teams = (unread = []) => setHierarchy({ parents: new Map(), managers: new Map(), teamOf: new Map(), unread })
 const look = name => neighbours(ID(1), at(name), null)
 // The next test finds it in the folder until it is gone.
 const end = process => new Promise(resolve => process.once("exit", resolve).kill())

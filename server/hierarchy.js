@@ -10,7 +10,17 @@ const MEMBER = /^(\S+)\s+([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\s*$/
 
 export const readMembers = text => text.split("\n").map(line => line.match(MEMBER)?.[2]).filter(Boolean)
 
-// {teamsFolder, teams: {file: manager id}, parents: {session id: manager id or null}} becomes {teamsFolder, managers, teamOf} by session id.
+// Whether somebody is above, or is, this session.
+export function isAbove(id, session, managerOf) {
+    for (let above = session, seen = new Set(); above && !seen.has(above); above = managerOf(above)) {
+        if (above === id) return true
+        seen.add(above)
+    }
+    return false
+}
+
+// {teamsFolder, teams: {file: manager id}, parents: {session id: manager id or null}} becomes {teamsFolder, parents, managers, teamOf} by
+// session id; parents: set by hand, managers: by the team files.
 // unread: what couldn't be read, so that a missing team isn't taken for none.
 export async function readHierarchy() {
     const text = await readFile(HIERARCHY_FILE, "utf8").then(text => text, error => error.code === "ENOENT" ? "{}" : Promise.reject(error))
@@ -26,8 +36,7 @@ export async function readHierarchy() {
             teamOf.set(id, basename(file, ".txt"))
         }
     }
-    for (const [id, manager] of Object.entries(parents)) managers.set(id, manager)
-    return { teamsFolder, managers, teamOf, unread }
+    return { teamsFolder, parents: new Map(Object.entries(parents)), managers, teamOf, unread }
 }
 
 // Written beside and renamed, one change after the other.
@@ -45,10 +54,10 @@ async function writeChange(edit) {
     await rename(`${HIERARCHY_FILE}.new`, HIERARCHY_FILE)
 }
 
-// Sets by hand who somebody's manager is; undefined takes the entry out. check(managers) sees the state directly before and
+// Sets by hand who somebody's manager is; undefined takes the entry out. check(hierarchy) sees the state directly before and
 // refuses by throwing.
 export const setParent = (id, manager, check = () => {}) => change(async hierarchy => {
-    check((await readHierarchy()).managers)
+    check(await readHierarchy())
     hierarchy.parents = { ...hierarchy.parents, [id]: manager }
 })
 
