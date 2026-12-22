@@ -15,7 +15,8 @@ export function isAbove(id, session, managerOf) {
 export async function changeParent(request, response, [, id], { manager }) {
     if (!sessionOfId(id)) throw new Refusal(404, "This session isn't known.")
     if (manager !== null && !(typeof manager === "string" && sessionOfId(manager))) throw new Refusal(400, "The manager must be a known session, or null for none.")
-    if (manager && isAbove(id, manager, id => sessionOfId(id)?.manager)) throw new Refusal(409, "This session stands above that one, so it can't be below it, too.")
-    await setParent(id, manager)
+    await setParent(id, manager, managers => {
+        if (manager && isAbove(id, manager, id => managers.get(id))) throw new Refusal(409, "This session stands above that one, so it can't be below it, too.")
+    })
     sendJson(response, 200, {})
 }
