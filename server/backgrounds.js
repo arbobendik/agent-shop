@@ -9,7 +9,7 @@ export const BACKGROUNDS = join(SHOP_HOME, "backgrounds")
 const LARGEST_BACKGROUND = 256 << 10
 // No scripts, no network, no links: only what stands in the file itself.
 const BACKGROUND_HEADERS = {
-    ...COMMON_HEADERS, "content-type": "text/html; charset=utf-8",
+    ...COMMON_HEADERS, "content-type": "text/html; charset=utf-8", "x-dns-prefetch-control": "off",
     "content-security-policy": `sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; `
         + `base-uri 'none'; form-action 'none'; frame-ancestors http://127.0.0.1:${PORT}`,
 }
@@ -27,7 +27,9 @@ async function readBackground(id) {
 }
 
 export async function sendBackground(request, response, [, id]) {
-    const content = await readBackground(id)
+    const page = keepGround((await readBackground(id)).toString())
+    // Browsers connect to the address of a frame or of rel=preconnect before the content rules refuse to load anything.
+    if (/<(?:link|i?frame)/i.test(page)) throw new Refusal(415, "This background has a <link> or a frame, which isn't allowed.")
     response.writeHead(200, BACKGROUND_HEADERS)
-    response.end(keepGround(content.toString()))
+    response.end(page)
 }
