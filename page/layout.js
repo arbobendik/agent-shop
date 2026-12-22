@@ -71,13 +71,14 @@ function placeTree(node, rows, x, y, out) {
   return { width, bottom };
 }
 
-// `beside` puts the sessions without a manager next to the topmost box, otherwise they stand below everything.
+// `beside` says where the sessions without a manager stand: next to the "topmost" box, above its people, next to "all"
+// that have one, or "nothing", then they stand below everything.
 function place(groups, { rows, columns, beside }) {
   const { trees, alone } = groups;
   const out = { boxes: new Map(), blocks: new Map(), alone: null, homes: homesOf(groups) };
   const height = Math.ceil(alone.length / columns) * STEP - GAP;
   // Room for the heading of that area is always there, for the first one that comes later.
-  const top = Math.max(AREA_HEAD, alone.length && beside ? AREA_HEAD + height + AREA_PAD - 1 - LEVEL_GAP / 2 : 0);
+  const top = Math.max(AREA_HEAD, alone.length && beside === "topmost" ? AREA_HEAD + height + AREA_PAD - 1 - LEVEL_GAP / 2 : 0);
   let left = 0;
   let bottom = top;
   for (const tree of trees) {
@@ -86,9 +87,9 @@ function place(groups, { rows, columns, beside }) {
     bottom = Math.max(bottom, placed.bottom);
   }
   if (!alone.length) return measured(out);
-  const last = trees.length && out.boxes.get(trees.at(-1).id).x + 1 + 2 * GROUP_GAP;
-  out.alone = beside && trees.length
-    ? { x: last, y: AREA_HEAD, columns, rows: Math.ceil(alone.length / columns) }
+  const next = trees.length && (beside === "all" ? left : out.boxes.get(trees.at(-1).id).x + 1 + 2 * GROUP_GAP);
+  out.alone = beside !== "nothing" && trees.length
+    ? { x: next, y: AREA_HEAD, columns, rows: Math.ceil(alone.length / columns) }
     : { x: AREA_PAD, y: (trees.length ? bottom + GROUP_GAP : 0) + AREA_HEAD, columns };
   fill(alone, out.alone, out);
   return measured(out);
@@ -172,7 +173,7 @@ export function bestShape(sessions, windowWidth, windowHeight, smallest) {
   let best = { size: 0 };
   for (let rows = 1; rows <= MOST_ROWS; rows++) {
     for (let columns = 1; columns <= Math.min(MOST_COLUMNS, Math.max(1, groups.alone.length)); columns++) {
-      for (const beside of [true, false]) {
+      for (const beside of ["topmost", "all", "nothing"]) {
         const shape = { rows, columns, beside };
         const { width, height } = place(groups, shape);
         const size = Math.min(windowWidth / width, Math.max(windowHeight / height, smallest));
