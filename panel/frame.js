@@ -51,9 +51,10 @@ function showSuperseded() {
 window.addEventListener("message", event => {
     if (!event.isTrusted || event.source !== parent) return
     event.stopImmediatePropagation()
-    const { type, view, message, superseded } = event.data
+    const { type, view, message, superseded, restore } = event.data
     if (event.origin !== PAGE || type !== "panel" || view !== VIEW) return
     if (superseded) return document.querySelector("dialog[open]") || showSuperseded()
+    if (restore !== undefined) return watched && !draft && fill(restore)
     window.dispatchEvent(new MessageEvent("message", { data: message }))
 })
 
@@ -81,15 +82,24 @@ const noteDraft = () => {
     draft = text
     tellPage({ type: "draft", view: VIEW, draft })
 }
+// Words of his that come back into the box; the cursor stands behind them.
+function fill(text) {
+    const box = document.querySelector(MESSAGE_BOX)
+    box.textContent = text
+    box.dispatchEvent(new InputEvent("input", { bubbles: true }))
+    const toEnd = () => {
+        getSelection().selectAllChildren(box)
+        getSelection().collapseToEnd()
+    }
+    if (document.activeElement === box) toEnd()
+    else box.addEventListener("focus", toEnd, { once: true })
+}
 const draftWatcher = new MutationObserver(noteDraft)
 // The view makes a new box now and then; the first one gets what he had typed before the page was loaded anew.
 new MutationObserver(() => {
     const box = document.querySelector(MESSAGE_BOX)
     if (!box || box === watched) return
-    if (!watched && draft) {
-        box.textContent = draft
-        box.dispatchEvent(new InputEvent("input", { bubbles: true }))
-    }
+    if (!watched && draft) fill(draft)
     watched = box
     draftWatcher.observe(box, { childList: true, characterData: true, subtree: true })
 }).observe(document, { childList: true, subtree: true })
