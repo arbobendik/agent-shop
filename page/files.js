@@ -1,5 +1,6 @@
 import { element, FRAMES } from "/box.js";
 import { compare } from "/compare.js";
+import { pdfView } from "/pdf.js";
 import { pictureView } from "/picture.js";
 import { openTile, removeTile } from "/tiles.js";
 
@@ -43,7 +44,7 @@ const changesView = ({ files: all }, edit) => ({
     element("section", {}, element("h3", {}, file.path), button("Open in VSCodium", () => edit(index)), element("pre", {}, ...changesOf(file))))),
 });
 
-const VIEWS = { text: textView, changes: changesView, file: ({ title }) => pictureView(title) };
+const VIEWS = { text: textView, changes: changesView, file: ({ title, path }) => (/\.pdf$/i.test(path) ? pdfView(title, button) : pictureView(title)) };
 
 // The files that the service looks after: it tells what each one is, now and whenever it changes.
 const followed = () => [...files.values()].filter(({ told }) => told.kind === "file");
