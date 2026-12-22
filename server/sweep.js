@@ -27,7 +27,7 @@ const mountOf = async handle => (await readFile(`/proc/self/fdinfo/${handle.fd}`
 const mountPoints = async () => new Set((await readFile("/proc/self/mountinfo", "utf8")).split("\n").filter(Boolean)
     .map(line => line.split(" ")[4].replace(/\\([0-7]{3})/g, (_, code) => String.fromCharCode(parseInt(code, 8)))))
 
-// rules: {act, keepCheckouts, keep(path): reason or null}. Adds to found: {entries, bytes, links, kept}. A link goes as a link:
+// rules: {act, keepCheckouts, keep(path, stat): reason or null}. Adds to found: {entries, bytes, links, kept}. A link goes as a link:
 // what it leads to is never opened.
 // Answers whether the entry is gone, or would be.
 async function sweepEntry(parent, name, path, from, rules, found) {
@@ -44,7 +44,7 @@ async function sweepEntry(parent, name, path, from, rules, found) {
         if (!stat) return true
         if (stat.dev !== from.device) return stay("It lies on another file system.")
         if (from.mounts.has(path)) return stay("Another place is mounted here.")
-        const reason = rules.keep(path)
+        const reason = rules.keep(path, stat)
         if (reason) return stay(reason)
         if (stat.isDirectory()) return withHandle(await open(place, FOLDER), folder => walkFolder(folder, place))
         await rules.act?.()

@@ -17,21 +17,21 @@ const ROUNDS = 3 // Jobs the session left running can still write while its fold
 const PAUSE = 500
 const SHOWN = 3
 
-async function removeOne({ path, kind }, { id, folder }) {
+async function removeOne({ path, kind }, { id, folder, successor }) {
     mayGoOn()
     if (kind === "lines") return eraseHistory(id, HISTORY)
     if (kind === "entry") return setParent(id, undefined)
     const isAgent = kind === "agent" && isAbsolute(folder) && folder === normalize(folder) && path === join(folder, ".agent")
     if (!isAgent && !isOwnPlace(path, id)) throw new Error(`${path} isn't a place of this session; nothing there is touched.`)
-    await sweep(path, { act: mayGoOn, ...isAgent ? await agentRules(folder) : {} })
+    await sweep(path, { act: mayGoOn, ...isAgent ? await agentRules(folder, successor) : {} })
 }
 
 // what: {id, folder, process, projects, agreed: the paths he saw, former: the ended sessions he saw, kept: the paths of which he
-// saw that they stay}. Nothing goes that isn't agreed. Answers what else stayed: [{path, reason}].
-export async function wipe({ id, folder, process, projects, agreed, former = [], kept = [] }) {
+// saw that they stay, successor: {id, since} after a swap}. Nothing goes that isn't agreed. Answers what else stayed: [{path, reason}].
+export async function wipe({ id, folder, process, projects, agreed, former = [], kept = [], successor = null }) {
     const lock = join(SHOP_HOME, "locks", id), isAgent = path => path === join(folder ?? "", ".agent"), isTranscript = path => basename(path) === `${id}.jsonl`
     const now = async () => {
-        const { found, keep } = await belongings({ id, folder, pid: process?.pid, projects, former })
+        const { found, keep } = await belongings({ id, folder, pid: process?.pid, projects, former, successor })
         const left = found.filter(({ path }) => agreed.includes(path)), stays = keep.filter(({ path }) => agreed.includes(path) && !isAgent(path))
         return { left, stays, more: keep.filter(entry => !stays.includes(entry) && !kept.includes(entry.path)) }
     }
@@ -41,10 +41,10 @@ export async function wipe({ id, folder, process, projects, agreed, former = [],
         for (let round = 0; round < ROUNDS; round++) {
             const { left } = await now()
             if (round && left.length) await wait(PAUSE * round)
-            for (const entry of left.filter(({ path }) => !isTranscript(path))) await removeOne(entry, { id, folder })
+            for (const entry of left.filter(({ path }) => !isTranscript(path))) await removeOne(entry, { id, folder, successor })
             // As long as its transcript is there, the session is seen and he can click again.
             const rest = await now()
-            if ([...rest.left, ...rest.stays].every(({ path }) => isTranscript(path))) for (const entry of rest.left) await removeOne(entry, { id, folder })
+            if ([...rest.left, ...rest.stays].every(({ path }) => isTranscript(path))) for (const entry of rest.left) await removeOne(entry, { id, folder, successor })
         }
     }
     const failure = await work().then(() => null, error => error)
@@ -60,7 +60,7 @@ export async function wipe({ id, folder, process, projects, agreed, former = [],
 
 const alsoStays = more => more.length ? ` What the list didn't say: ${more.slice(0, SHOWN).map(({ path, reason }) => `${path} stays. ${reason}`).join(" ")}${more.length > SHOWN ? ` And ${more.length - SHOWN} more.` : ""}` : ""
 
-const notice = ({ name, session, folder }) => `Your session ${name} (${session}, folder ${folder}) was permanently deleted by the owner in agent-shop, with its logs and its .agent folder where no other session needs it.`
+export const notice = ({ name, session, folder }) => `Your session ${name} (${session}, folder ${folder}) was permanently deleted by the owner in agent-shop, with its logs and its .agent folder where no other session needs it.`
 
 jobKind("wipe", async job => {
     const { name, manager } = job

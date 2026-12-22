@@ -76,9 +76,13 @@ async function trackedIn(folder) {
 }
 
 // The rules for a folder .agent: checkouts and what git tracks stay, and the folder itself if it is a link.
-export async function agentRules(folder) {
+// Of a successor, who started in the same folder, stays what was made or changed since then.
+export const FROM_SUCCESSOR = "It is from after the new session's start."
+export async function agentRules(folder, successor = null) {
     const { paths, unknown } = await trackedIn(folder)
-    return { keepOwnLink: true, keepCheckouts: true, keep: path => unknown ?? (paths.has(path) ? "Git tracks it." : null) }
+    return { keepOwnLink: true, keepCheckouts: true, keep: (path, stat) => unknown ?? (paths.has(path) ? "Git tracks it."
+        // Not every file system says when a folder was made; the time of its last change is never earlier.
+        : successor && (stat.isDirectory() && stat.birthtimeMs || stat.ctimeMs) > successor.since ? FROM_SUCCESSOR : null) }
 }
 
 export async function sendWipeList(request, response, [, id]) {
@@ -96,7 +100,7 @@ const projectsOf = async (id, keep) => {
 // What lies there now: {found: [{path, kind, bytes, links}], keep: [{path, reason}], ended}. projects: folders in
 // ~/.claude/projects that had files of the session; they give the names of its temporary folders and logs. former: the ended
 // sessions of the same folder he has seen in a list; with somebody else among them now the .agent folder stays.
-export async function belongings({ id, folder, pid = null, projects, former = null }) {
+export async function belongings({ id, folder, pid = null, projects, former = null, successor = null }) {
     const keep = [], found = []
     const { lines, shared } = await historyOf(id), pasted = await list(join(CLAUDE_HOME, "paste-cache"), keep)
     const own = new Set(lines.flatMap(({ pasted }) => pasted).filter(name => !shared.has(name)))
@@ -107,8 +111,8 @@ export async function belongings({ id, folder, pid = null, projects, former = nu
         join(BACKGROUNDS, `${id}.html`), ...["log", "prompt"].map(kind => join(SHOP_HOME, "starts", `${id}.${kind}`)),
         ...projects.flatMap(project => [join(TEMPORARY, project, id), join(PROJECTS, project, id)]),
     ]
-    const agent = folder && join(folder, ".agent"), inAgent = agent && await sweep(agent, await agentRules(folder))
-    const others = inAgent ? await neighbours(id, folder, pid) : { reason: null, ended: [] }, { ended } = others
+    const agent = folder && join(folder, ".agent"), inAgent = agent && await sweep(agent, await agentRules(folder, successor))
+    const others = inAgent ? await neighbours(id, folder, pid, successor) : { reason: null, ended: [] }, { ended } = others
     const unseen = former && ended.find(({ id }) => !former.includes(id))
     const reason = others.reason ?? (unseen ? `${unseen.name} worked in this folder, too, which the list didn't say.` : null)
     if (inAgent && reason) keep.push({ path: agent, reason })
@@ -124,11 +128,11 @@ export async function belongings({ id, folder, pid = null, projects, former = nu
     return { found, keep, ended }
 }
 
-export async function wipeList(id) {
+export async function wipeList(id, successor = null) {
     const { sessions } = everything(), session = sessions.find(session => session.id === id)
     if (!session) return null
     const holder = (await readHolders()).findLast(holder => holder.id === id) ?? null, unread = [], projects = await projectsOf(id, unread)
-    const { found, keep, ended } = await belongings({ id, folder: session.folder, pid: holder?.pid, projects })
+    const { found, keep, ended } = await belongings({ id, folder: session.folder, pid: holder?.pid, projects, successor })
     keep.push(...unread)
     for (const project of projects) if ((await list(join(PROJECTS, project), keep)).includes("memory"))
         keep.push({ path: join(PROJECTS, project, "memory"), reason: "It belongs to the folder, not to one session." })
