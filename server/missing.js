@@ -17,7 +17,7 @@ const canAskAsHim = id => {
 
 // asked: {who: {id, name}, role: "agent" or "manager", what: "text", "approval" or "confirmation", isIt(name): whether a file is it,
 // others: sessions that must be through, too, write(): makes the message once more, accept(text): the result of what he writes
-// himself, or a Refusal, draft}. Answers {path, text} of the file or {his: result}.
+// himself, or a Refusal, draft, before(): what is done directly before he is asked}. Answers {path, text} of the file or {his: result}.
 export async function waitOrAsk(job, asked) {
     const { who, isIt, others = [], write } = asked
     if (job.needs) await saveJob(job, { needs: null, missing: undefined, text: job.words })
@@ -35,7 +35,8 @@ export async function waitOrAsk(job, asked) {
     }
 }
 
-async function askHim(job, { who, role, what, isIt, accept, draft = "" }, text) {
+async function askHim(job, { who, role, what, isIt, accept, draft = "", before = () => {} }, text) {
+    await before()
     const answer = (await lastWords(who.id, job.message?.at ?? 0))?.slice(0, LONGEST_ANSWER) ?? null
     await saveJob(job, { needs: "missing", text, missing: { session: who.id, name: who.name, role, what, answer, asMe: canAskAsHim(who.id), draft } })
     const check = async ({ choice, text }) => {
