@@ -1,5 +1,7 @@
 // What the service knows of a session from its transcript: the end of the file, then only what is appended.
+import { basename } from "node:path"
 import { readFacts } from "./facts.js"
+import { pictureIn } from "./seen.js"
 import { eachLine, findStart, openFile, parse } from "./tail.js"
 
 // Facts are counted over the last two hours before the session's last entry.
@@ -12,6 +14,8 @@ export const newTranscript = file => ({
     errors: [], failedTests: [], calls: new Map(), unreadable: 0,
     // Trouble that lasts until the next good outcome of the same kind.
     apiTrouble: null, testTrouble: null, turnOpen: false,
+    // The newest picture it has seen, and when it was given what it works on now.
+    picture: null, taskSince: null,
 })
 
 const promptText = content => {
@@ -48,13 +52,25 @@ function turnOpen(entry, before) {
     return !/^(?:<local-command|\[Request interrupted)/.test(promptText(entry.message.content))
 }
 
-function add(transcript, entry) {
+// Words of his or of another session, not the end of something it has started itself.
+const isTask = ({ type, isMeta, origin, message }) => type === "user" && (!isMeta || origin?.kind === "peer")
+    && !(Array.isArray(message.content) && message.content.some(part => part.type === "tool_result"))
+    && !/^(?:<task-notification|<local-command|\[Request interrupted)/.test(promptText(message.content))
+
+function noteWork(transcript, entry, position, wasOpen, at) {
+    transcript.picture = pictureIn(entry, position, basename(transcript.file, ".jsonl")) ?? transcript.picture
+    if (!wasOpen && isTask(entry)) transcript.taskSince = at
+}
+
+function add(transcript, entry, position) {
     describe(transcript, entry)
     const at = Date.parse(entry.timestamp)
     if (entry.isSidechain || !["user", "assistant", "system"].includes(entry.type) || !at) return
     transcript.since ??= at
     transcript.lastActivity = at
-    transcript.turnOpen = turnOpen(entry, transcript.turnOpen)
+    const wasOpen = transcript.turnOpen
+    transcript.turnOpen = turnOpen(entry, wasOpen)
+    noteWork(transcript, entry, position, wasOpen, at)
     const { error, failedTest, passedTest } = readFacts(entry, transcript.calls)
     if (entry.type === "assistant") transcript.apiTrouble = entry.isApiErrorMessage ? { text: error, at } : null
     if (failedTest) transcript.testTrouble = { text: `The newest test run failed: ${failedTest}`, at }
@@ -87,7 +103,7 @@ async function readNew(transcript, handle, seen) {
         if (transcript.offset) transcript.unreadable = -1
     }
     transcript.offset = await eachLine(handle, transcript.offset, size, take((transcript, entry, at) => {
-        add(transcript, entry)
+        add(transcript, entry, at)
         seen(entry, at)
     }))
 }
