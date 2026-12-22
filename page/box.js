@@ -11,6 +11,12 @@ export function element(tag, attributes = {}, ...children) {
   return node;
 }
 
+// A field to write in within an edge of its own: an outline would be cut off with the corners.
+export function edged(field) {
+  field.classList.add("squircle");
+  return element("span", { class: "edged squircle" }, field);
+}
+
 export function icon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   const use = document.createElementNS("http://www.w3.org/2000/svg", "use");

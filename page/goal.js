@@ -1,4 +1,4 @@
-import { element } from "/box.js";
+import { edged, element } from "/box.js";
 
 const FOLDER_LINE = /^folder:[ \t]*(\/[^\r\n]*?)[ \t]*(?:\r?\n|$)/i;
 
@@ -22,8 +22,8 @@ const titleOf = ({ draft, changed }) => (draft ? `The text as it came${changed ?
 // `text()` is what he approves; the other versions stand below.
 export function goalFields(session, job) {
   const its = versionsOf(session, job);
-  const place = element("input", { class: "squircle", spellcheck: "false" });
-  const text = element("textarea", { class: "squircle", rows: "16" });
+  const place = element("input", { spellcheck: "false" });
+  const text = element("textarea", { rows: "16" });
   const title = element("span", {});
   const others = element("div", { class: "goal" });
   function show(version) {
@@ -43,7 +43,7 @@ export function goalFields(session, job) {
     title.textContent = titleOf(its.shown);
   });
   return {
-    fields: [element("label", {}, "Its folder", place), element("label", {}, title, text), others],
+    fields: [element("label", {}, "Its folder", edged(place)), element("label", {}, title, edged(text)), others],
     text: () => text.value.trim() && `folder: ${place.value}\n${text.value}`,
   };
 }
