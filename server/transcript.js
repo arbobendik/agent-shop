@@ -10,7 +10,10 @@ const HEAD = 1 << 20
 const TITLE_LENGTH = 100
 
 export const newTranscript = file => ({
-    file, offset: 0, since: null, title: null, prompt: null, folder: null, model: null, effort: null, skipsPermissions: null, fromEditor: false, ownPrompt: false, lastActivity: null,
+    file, offset: 0, since: null, title: null, prompt: null, folder: null, model: null, effort: null,
+    // Its last turn: the model as it was asked for, the program's version, the permission mode, and when each was said.
+    asked: null, version: null, answeredAt: 0, mode: null, modeAt: 0,
+    fromEditor: false, ownPrompt: false, lastActivity: null,
     errors: [], failedTests: [], calls: new Map(), unreadable: 0,
     // Trouble that lasts until the next good outcome of the same kind.
     apiTrouble: null, testTrouble: null, turnOpen: false,
@@ -26,10 +29,11 @@ const promptText = content => {
 function describe(transcript, entry) {
     if (entry.type === "ai-title") transcript.title = entry.aiTitle
     if (entry.type === "custom-title") transcript.title = entry.customTitle
-    if (entry.type === "permission-mode") transcript.skipsPermissions = entry.permissionMode === "bypassPermissions"
+    const noteMode = mode => Object.assign(transcript, { mode, modeAt: Date.parse(entry.timestamp) || transcript.modeAt })
+    if (entry.type === "permission-mode") noteMode(entry.permissionMode)
     // It also stands at each message, and in sessions without a window often nowhere else.
-    if (entry.type === "user" && entry.permissionMode && !entry.isSidechain) transcript.skipsPermissions = entry.permissionMode === "bypassPermissions"
-    if (entry.type === "attachment" && entry.attachment.type === "auto_mode") transcript.skipsPermissions = entry.attachment.bypass === true
+    if (entry.type === "user" && entry.permissionMode && !entry.isSidechain) noteMode(entry.permissionMode)
+    if (entry.type === "attachment" && entry.attachment.type === "auto_mode") noteMode(entry.attachment.bypass === true ? "bypassPermissions" : "auto")
     // Sessions started by hand from inside VSCodium name it, too, but only they have a system prompt on record:
     // his wrapper program for the extension starts without one.
     if (entry.entrypoint === "claude-vscode") transcript.fromEditor = true
@@ -38,6 +42,7 @@ function describe(transcript, entry) {
     if (entry.type === "assistant" && !entry.isSidechain && entry.message.model !== "<synthetic>") {
         transcript.model = entry.message.model
         transcript.effort = entry.effort ?? null
+        Object.assign(transcript, { asked: entry.requestedModel ?? entry.message.model, version: entry.version ?? null, answeredAt: Date.parse(entry.timestamp) || 0 })
     }
     if (entry.type === "user" && !entry.isMeta && !entry.isSidechain && !transcript.prompt) {
         const text = promptText(entry.message.content)

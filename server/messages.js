@@ -9,6 +9,7 @@ import { readHolders } from "./registry.js"
 import { Refusal, sendJson } from "./requests.js"
 import { allowed, environment, holderOf, sessionOfId, tell, transcriptOf } from "./sessions.js"
 import { readAgain } from "./watch.js"
+import { ownOf } from "../panel/own.js"
 
 const TEXTS = { warning: "FINAL WARNING BEFORE PERMANENT DELETION FOR YOUR ACTIONS", praise: "Good job, continue :)" }
 const SUMMARY = "Message from the owner"
@@ -78,9 +79,9 @@ async function toLiving(holder, text, taken) {
 
 async function toEnded(id, text, read) {
     if (!transcriptOf(id)) throw new Refusal(404, "This session isn't known.")
-    const { folder, model, effort, skipsPermissions } = transcriptOf(id), wrapped = await isWrapped(id, transcriptOf(id))
+    const { folder } = transcriptOf(id), { model, effort, mode } = await ownOf(id) ?? {}, wrapped = await isWrapped(id, transcriptOf(id))
     if (!folder || !model || !effort) throw new Refusal(409, "The folder, model or effort of this session isn't known, so it can't be started again.")
-    const started = await startSession({ id, folder, model, effort, skipsPermissions, wrapped, prompt: text, resume: true, environment })
+    const started = await startSession({ id, folder, model, effort, mode, wrapped, prompt: text, resume: true, environment })
     if (!started.ok) throw new NotTaken(409, `Process ${started.held.pid} just took this session. Send the message again.`)
     const at = await within(readOrOver(id, started.pid, read), STARTED_WITHIN)
     // The text may be meant for this session alone.

@@ -18,7 +18,7 @@ export async function sendThroughMessenger(socket, message, summary) {
     await writeFile(file, JSON.stringify({ to: `uds:${socket}`, message, summary }), { mode: 0o600 })
     const hooks = { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: `${process.execPath} ${HOOK}` }] }] }
     const { pid, log, prompt } = await startSession({
-        id, folder: MESSENGER_FOLDER, model: "claude-haiku-5-5", effort: "low", skipsPermissions: true, prompt: PROMPT, resume: false,
+        id, folder: MESSENGER_FOLDER, model: "claude-haiku-5-5", effort: "low", mode: "bypassPermissions", prompt: PROMPT, resume: false,
         environment: { AGENT_SHOP_MESSAGE: file }, settings: { hooks },
         more: ["--no-session-persistence", "--tools", "SendMessage", "--strict-mcp-config", "--disable-slash-commands",
             "--system-prompt", "You pass on one message.", "--output-format", "stream-json", "--verbose"],
