@@ -1,5 +1,9 @@
 // What the extension remembers between starts (context.globalState, context.workspaceState): one JSON file each.
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+
+// What he typed into chats and hasn't sent, by session.
+export const draftsFile = home => join(home, "panel", "drafts.json")
 
 export class Memory {
     values = {}

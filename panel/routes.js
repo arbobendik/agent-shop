@@ -3,8 +3,9 @@ import { existsSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { extname, join } from "node:path"
 import { viewFile } from "./extension.js"
+import { draftsFile, Memory } from "./memory.js"
 import { Panels } from "./panels.js"
-import { PORT } from "../server/config.js"
+import { PORT, SHOP_HOME } from "../server/config.js"
 import { mayStart } from "../server/gate.js"
 import { onHolder } from "../server/registry.js"
 import { COMMON_HEADERS, Refusal, sendJson } from "../server/requests.js"
@@ -33,12 +34,18 @@ const FRAME_HEADERS = {
 }
 
 const panels = new Panels(tell)
+const DRAFTS = new Memory(draftsFile(SHOP_HOME))
+
+function forget(session) {
+    panels.tellAll({ type: "deleted", session })
+    if (DRAFTS.get(session)) DRAFTS.update(session, undefined)
+}
 
 export function startPanels() {
     onHolder(({ session, ...held }) => panels.tellAll({ type: "taken", session, held }))
     onChange(({ type, id }) => {
         if (type === "sessions") panels.allow(allowed.chat)
-        if (type === "gone") panels.tellAll({ type: "deleted", session: id })
+        if (type === "gone") forget(id)
     })
 }
 
