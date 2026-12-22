@@ -1,7 +1,7 @@
 // What is known of every session, and who gets told when it changes.
 import { basename } from "node:path"
 
-const records = new Map() // id: {transcript, subagents, holder, background, job, published}
+const records = new Map() // id: {transcript, subagents, holder, background, job, kept, published}
 const listeners = new Set()
 let hierarchy = { managers: new Map(), teamOf: new Map(), unread: ["hierarchy.json"] }
 // chat: what he does inside a chat window. buttons: the five buttons, and who is whose manager.
@@ -10,7 +10,7 @@ export const allowed = { chat: false, buttons: false }
 export let environment = {}
 
 export const record = id => {
-    if (!records.has(id)) records.set(id, { transcript: null, subagents: 0, holder: null, background: null, job: null, published: null })
+    if (!records.has(id)) records.set(id, { transcript: null, subagents: 0, holder: null, background: null, job: null, kept: null, published: null })
     return records.get(id)
 }
 
@@ -27,7 +27,7 @@ function trouble({ transcript, holder }) {
 }
 
 function describe(id) {
-    const { transcript, subagents, holder, background, job } = records.get(id)
+    const { transcript, subagents, holder, background, job, kept } = records.get(id)
     const folder = transcript?.folder ?? holder?.folder ?? null
     const manager = hierarchy.managers.get(id)
     return {
@@ -41,6 +41,8 @@ function describe(id) {
             failedTests: transcript?.failedTests.length ?? 0, lastFailedTest: transcript?.failedTests.at(-1) ?? null,
         },
         trouble: trouble(records.get(id)), background, job,
+        // His message that waits for the end of the turn, and whether one can: only where the process ends with the turn.
+        kept, canKeep: holder?.kind === "headless",
     }
 }
 
@@ -75,6 +77,11 @@ export const publishAll = () => sessionIds().forEach(publish)
 
 export function setJob(id, job) {
     record(id).job = job
+    publish(id)
+}
+
+export function setKept(id, kept) {
+    record(id).kept = kept
     publish(id)
 }
 
