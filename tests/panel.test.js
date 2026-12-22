@@ -174,12 +174,15 @@ test("a terminal command waits for his click, a file tile closes once", async ()
 })
 
 test("a picture or a PDF isn't read as text: the page gets its place and shows it itself", async () => {
-    const sent = [], window = new Window({ folder: "/x", send: event => sent.push(event) })
-    const picture = Uri.file("/x/plot 1.PNG")
-    await assert.rejects(window.showTextDocument(picture), /This isn't a text/)
-    await assert.rejects(window.showTextDocument(Uri.file("/x/paper.pdf")), /This isn't a text/)
-    await window.showFile(picture)
-    assert.deepEqual(sent.map(({ tile }) => tile), [{ id: picture.toString(), kind: "file", path: "/x/plot 1.PNG", title: "plot 1.PNG" }])
-    await window.act(picture.toString(), "close")
-    assert.equal(window.tiles.size, 0)
+    const folder = mkdtempSync(join(tmpdir(), "agent-shop-")), sent = [], window = new Window({ folder, send: event => sent.push(event) })
+    for (const name of ["plot 1.PNG", "paper.pdf"]) {
+        writeFileSync(join(folder, name), "x")
+        const uri = Uri.file(join(folder, name))
+        await assert.rejects(window.showTextDocument(uri), /This isn't a text/)
+        await window.showFile(uri)
+        assert.deepEqual(sent.pop().tile, { id: uri.toString(), kind: "file", path: join(folder, name), title: name })
+        await window.act(uri.toString(), "close")
+        assert.equal(window.tiles.size, 0)
+    }
+    await assert.rejects(window.showTextDocument(Uri.file(join(folder, "none.png"))), /ENOENT/)
 })
