@@ -3,11 +3,9 @@
 import fs, { mkdirSync, readFileSync, rmSync } from "node:fs"
 import { createRequire } from "node:module"
 import Module from "node:module"
-import { createServer } from "node:net"
 import { dirname, join } from "node:path"
-import { answers, listenAs } from "./address.js"
+import { answers, createCalls, listenAs } from "./address.js"
 import { Uri } from "./basics.js"
-import { talk } from "./lines.js"
 import { draftsFile, Memory } from "./memory.js"
 import { missingCalls } from "./missing.js"
 import { remember } from "./probe.js"
@@ -22,12 +20,16 @@ const START_PROGRAM = join(import.meta.dirname, "start")
 const EXTENSION_FILE = join(extension, "extension.js")
 const EDITOR_LOCK = /\/ide\/\d+\.lock$/
 
-let service = null
 const send = message => {
-    service?.(message)
+    calls.tellAll(message)
     if (message.type === "gone") queueMicrotask(endIfUnused)
 }
 const log = (level, text) => console.log(`${level}: ${text}`)
+const calls = createCalls({
+    hello: () => hello(),
+    onMessage: message => RECEIVE[message.type](message),
+    onError: error => log("warn", `service: ${error.message}`),
+})
 const manifest = JSON.parse(readFileSync(join(extension, "package.json"), "utf8"))
 const storage = join(home, "panel")
 mkdirSync(storage, { recursive: true, mode: 0o700 })
@@ -114,10 +116,10 @@ async function end() {
     process.exit(0)
 }
 async function endIfUnused() {
-    if (window.panels.size > 0 || !server.listening) return
+    if (window.panels.size > 0 || !calls.server.listening) return
     // Gone before the service hears of it: the next process puts its own there.
     rmSync(socketFile, { force: true })
-    server.close()
+    calls.server.close()
     send({ type: "ending" })
     await end()
 }
@@ -179,14 +181,4 @@ const RECEIVE = {
     },
     close: ({ panel: id }) => closePanel(panel(id)),
 }
-const server = createServer(socket => {
-    const toThisOne = talk(socket, message => RECEIVE[message.type](message))
-    service = toThisOne
-    socket.on("error", error => log("warn", `service: ${error.message}`))
-    // The next service may be connected before the last one's socket closes.
-    socket.on("close", () => {
-        if (service === toThisOne) service = null
-    })
-    send(hello())
-})
-if (!(await listenAs(server, socketFile, join(storage, `${key}.${process.pid}`)))) await end()
+if (!(await listenAs(calls.server, socketFile, join(storage, `${key}.${process.pid}`)))) await end()
