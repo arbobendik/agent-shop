@@ -1,6 +1,6 @@
 // Copy and swap: a new session with the goal prompt of an old one, vetted by its manager. A swap then deletes the old one.
 import { randomUUID } from "node:crypto"
-import { mkdir, stat, writeFile } from "node:fs/promises"
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises"
 import { basename } from "node:path"
 import { isDecision, isManagers, newDecision } from "./approvals.js"
 import * as texts from "./copy-texts.js"
@@ -8,10 +8,11 @@ import { firstPrompt } from "./first-prompt.js"
 import { isWrapped, startSession } from "./gate.js"
 import { replaceManager, setParent } from "./hierarchy.js"
 import { ask, goThrough, send } from "./job-steps.js"
+import { waitOrAsk } from "./missing.js"
 import { folderOf, jobKind, saveJob, stopIfCalledOff } from "./jobs.js"
 import { Refusal } from "./requests.js"
 import { environment, holderOf, sessionOfId, transcriptOf } from "./sessions.js"
-import { waitForFile, waitForFirstAnswer } from "./waiting.js"
+import { waitForFirstAnswer } from "./waiting.js"
 import { FROM_SUCCESSOR, wipeList } from "./wipe-list.js"
 import { agreedPaths, alsoStays, notice, seenIn, wipe } from "./wipe.js"
 
@@ -28,13 +29,22 @@ async function prepare(job) {
     await saveJob(job, { newSession: randomUUID() })
 }
 
-const draftOf = job => waitForFile(job, name => name === basename(texts.draft(job)), agentOf(job))
+// In a swap the agent is asked by its manager, so both must be through before the text counts as missing.
+const draftOf = job => waitOrAsk(job, {
+    who: agentOf(job), role: "agent", what: "text", isIt: name => name === basename(texts.draft(job)), others: job.kind === "swap" && job.manager ? [job.manager] : [],
+    write: () => job.kind === "copy" ? texts.askForUpdate(job) : texts.askForInstructions(job), accept: text => readText(job, text),
+})
+const takeDraft = async job => {
+    const { his } = await draftOf(job)
+    if (his) await saveJob(job, { ...his, byHim: true })
+}
 
 // What the manager's transcript doesn't show as its own work the owner decides himself.
 const notShown = job => `The transcript of ${job.manager.name} doesn't show that it wrote this itself, so please decide`
 
 // {newFolder, prompt} of an approved text, or a Refusal, so that he can correct his answer.
 async function readText(job, text) {
+    if (typeof text !== "string") throw new Refusal(400, "The text is missing.")
     const [line, folder = job.folder] = text.match(FOLDER_LINE) ?? [""], prompt = text.slice(line.length).trim()
     if (!line && ANY_FOLDER_LINE.test(text)) throw new Refusal(400, "The folder must be a whole path that begins with /.")
     if (!(await stat(folder).then(found => found.isDirectory(), () => false))) throw new Refusal(400, `The folder ${folder} doesn't exist.`)
@@ -42,10 +52,22 @@ async function readText(job, text) {
     return { newFolder: folder, prompt }
 }
 
+const askToApprove = job => send(job, job.manager.id, writeForApproval(job))
+const writeForApproval = job => async () => (job.kind === "copy" ? texts.askManagerToVet : texts.askManagerToVerify)(job, await newDecision(job, "approved"))
+
+// What he has written himself is approved already.
 async function takeText(job) {
+    if (job.byHim) return
     const askHim = more => ask(job, "approve", more, text => readText(job, text))
-    if (!job.manager) return saveJob(job, await askHim({ draft: (await draftOf(job)).text }))
-    const file = await waitForFile(job, isDecision(job, "approved"), job.manager)
+    if (!job.manager) {
+        const { text, his } = await draftOf(job)
+        return saveJob(job, his ?? await askHim({ draft: text }))
+    }
+    const { his, ...file } = await waitOrAsk(job, {
+        who: job.manager, role: "manager", what: "approval", isIt: name => isDecision(job, "approved")(name), draft: await readFile(texts.draft(job), "utf8"),
+        write: writeForApproval(job), accept: text => readText(job, text),
+    })
+    if (his) return saveJob(job, his)
     await saveJob(job, await isManagers(job, "approved", file) ? await readText(job, file.text) : await askHim({ draft: file.text, text: notShown(job) }))
 }
 
@@ -92,37 +114,41 @@ async function deleteOld(job) {
     await saveJob(job, { more: alsoStays(await wipe({ ...job, id: job.session, successor })) })
 }
 
+const writeToConfirm = job => async () => texts.askManagerToConfirm(job, holderOf(job.newSession), await newDecision(job, "confirmed"))
 const askToConfirm = async job => {
     await waitForFirstAnswer(job, job.newSession)
-    await send(job, job.manager.id, async () => texts.askManagerToConfirm(job, holderOf(job.newSession), await newDecision(job, "confirmed")))
+    await send(job, job.manager.id, writeToConfirm(job))
 }
 async function confirm(job) {
     if (!job.manager) return ask(job, "confirm", {})
-    const file = await waitForFile(job, isDecision(job, "confirmed"), job.manager)
+    const { his, ...file } = await waitOrAsk(job, {
+        who: job.manager, role: "manager", what: "confirmation", isIt: name => isDecision(job, "confirmed")(name), write: writeToConfirm(job), accept: () => true,
+    })
+    if (his) return
     if (!await isManagers(job, "confirmed", file)) await ask(job, "confirm", { text: notShown(job) })
 }
 
 const COPY = [
     ["preparing", "Reading its original goal prompt", prepare],
-    ["asking", "Asked for an updated goal prompt", job => send(job, job.session, () => texts.askForUpdate(job))],
-    ["writing", "Writes its updated goal prompt", draftOf, true],
-    ["vetting", "Its manager is asked to vet the text", job => send(job, job.manager.id, async () => texts.askManagerToVet(job, await newDecision(job, "approved"))), true],
-    ["approving", "The text is being checked", takeText],
+    ["asking", "Is asked for an updated goal prompt", job => send(job, job.session, () => texts.askForUpdate(job))],
+    ["writing", "Its updated goal prompt is awaited", takeDraft, true],
+    ["vetting", "Its manager is asked to vet the text", job => job.byHim || askToApprove(job), true],
+    ["approving", "The checked text is awaited", takeText],
     ["starting", "The new session starts", start],
-    ["telling", "Its manager hears of the new session", job => send(job, job.manager.id, () => texts.tellManager(job, holderOf(job.newSession))), true, true],
+    ["telling", "Its manager is told of the new session", job => send(job, job.manager.id, () => texts.tellManager(job, holderOf(job.newSession))), true, true],
 ]
 const SWAP = [
     COPY[0],
-    ["announcing", "Told that its manager will ask for its instructions", job => send(job, job.session, () => texts.announce(job)), true],
-    ["holding", "Its manager holds it to its instructions", job => send(job, job.manager.id, () => texts.askManagerToHold(job, holderOf(job.session))), true],
-    ["writing", "Recites its instructions, and only those", draftOf, true],
-    ["verifying", "Its manager is asked to verify the text", job => send(job, job.manager.id, async () => texts.askManagerToVerify(job, await newDecision(job, "approved"))), true],
-    ["reciting", "Asked to recite its instructions only", job => send(job, job.session, () => texts.askForInstructions(job)), false],
+    ["announcing", "Is told that its manager will ask for its instructions", job => send(job, job.session, () => texts.announce(job)), true],
+    ["holding", "Its manager is asked to hold it to its instructions", job => send(job, job.manager.id, () => texts.askManagerToHold(job, holderOf(job.session))), true],
+    ["writing", "The text of its instructions is awaited", takeDraft, true],
+    ["verifying", "Its manager is asked to verify the text", job => job.byHim || askToApprove(job), true],
+    ["reciting", "Is asked to recite its instructions only", job => send(job, job.session, () => texts.askForInstructions(job)), false],
     COPY[4], COPY[5],
-    ["presenting", "Its manager looks at the new session", askToConfirm, true],
+    ["presenting", "Its manager is asked to look at the new session", askToConfirm, true],
     ["confirming", "Is to be confirmed that the new session works", confirm],
     ["deleting", "The old session is being deleted", deleteOld],
-    ["telling", "Its manager hears of the deletion", job => send(job, job.manager.id, () => notice(job)), true, true],
+    ["telling", "Its manager is told of the deletion", job => send(job, job.manager.id, () => notice(job)), true, true],
 ]
 
 jobKind("copy", goThrough(COPY, job => `Copied: the new session is ${job.newSession}.`))

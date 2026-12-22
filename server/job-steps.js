@@ -7,7 +7,7 @@ import { deliver, deliverAndFollow } from "./messages.js"
 import { attempt } from "./queue.js"
 import { allowed, sessionOfId } from "./sessions.js"
 import { endOf, wasGiven } from "./was-given.js"
-import { CalledOff, waitFor, waitForAnswer } from "./waiting.js"
+import { CalledOff, waitFor, waitForAnswer, waitForEndOfTurn } from "./waiting.js"
 
 const reads = new Map() // job and session: a promise whether the job's last message to it is read
 const keyOf = (job, id) => `${job.id} ${id}`
@@ -34,13 +34,29 @@ export async function send(job, id, write) {
     if (job.sent) return
     if (job.sending && await hasArrived(job, id)) return saveJob(job, { sending: false, sent: true, informed: informed(job, id) })
     if (job.sending && !(await ask(job, "resend", {})).send) return
-    const text = await write(), message = { hash: hashOf(text), from: await endOf(id) }
+    const text = await write(), message = { hash: hashOf(text), from: await endOf(id), at: Date.now() }
     await saveJob(job, { sending: true, message, needs: null })
     stopIfCalledOff(job)
     const { outcome } = await deliverAndFollow(id, text, { wanted: () => isOpen(job) && allowed.buttons })
     reads.set(keyOf(job, id), outcome)
     await saveJob(job, { sending: false, sent: true, informed: informed(job, id) })
     if (!await waitFor(job, outcome)) throw new Error("The session ended before it had read the message.")
+}
+
+// Asks with an input of his own: when the session's process has ended, it is started again with the text as its prompt. If
+// somebody else starts it first, this waits for the next end.
+export async function askAsHim(job, id, write) {
+    for (;;) {
+        await waitForEndOfTurn(job, id)
+        const text = await write(), message = { hash: hashOf(text), from: await endOf(id), at: Date.now() }
+        await saveJob(job, { message, sending: false, sent: false })
+        stopIfCalledOff(job)
+        const { answer, error } = await deliverAndFollow(id, text, { wanted: () => isOpen(job) && allowed.buttons, onlyEnded: true, tries: 1 }).then(answer => ({ answer }), error => ({ error }))
+        if (error && error.status !== 409) throw error
+        if (error) continue
+        reads.set(keyOf(job, id), answer.outcome)
+        return saveJob(job, { asMe: false, sent: true, text: job.words, informed: informed(job, id) })
+    }
 }
 
 export async function ask(job, needs, more, check) {
@@ -81,7 +97,7 @@ export const goThrough = (steps, result) => async job => {
     for (const [step, text, run, , isNews] of mine.slice(Math.max(0, mine.findIndex(([step]) => step === job.step)))) {
         if (job.calledOff && !isNews) return calledOff(job)
         if (!allowed.buttons && !isNews) throw new Stopped(`Stopped halfway, because "buttons" was switched off. Not done: ${text}. Nothing goes on by itself.${goesOn(job)}${off(job)}`)
-        if (job.step !== step) await saveJob(job, { step, text, needs: null, sending: false, sent: false })
+        if (job.step !== step) await saveJob(job, { step, text, words: text, needs: null, asMe: false, sending: false, sent: false })
         const failure = allowed.buttons ? await Promise.resolve(job).then(run).then(() => null, error => error) : new Error('"buttons" is switched off.')
         if (failure && isNews) await saveJob(job, { needs: null, untold: ` ${job.manager.name} isn't told: ${failure.message}` })
         if (isNews) continue

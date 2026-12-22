@@ -49,7 +49,7 @@ const API = [
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/swap$/, startSwap, { needs: "buttons" }],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/parent$/, changeParent, { needs: "buttons" }],
     ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/cancel$/, callOff, { needs: "buttons" }],
-    ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/(approve|confirm|list|resend)$/, answerJob, { needs: "buttons" }],
+    ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/(approve|confirm|list|missing|resend)$/, answerJob, { needs: "buttons" }],
     ...PANEL_API,
 ]
 const FRAMES = [
