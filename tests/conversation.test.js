@@ -21,3 +21,11 @@ test("messages of other sessions carry the sender's name, other insertions are l
     assert.deepEqual(entriesOf({ type: "user", isMeta: true, timestamp, message: { content: `Another session:\n${message}` } }, 0), expected)
     assert.deepEqual(entriesOf({ type: "user", isMeta: true, timestamp, message: { content: "Base directory" } }, 0), [])
 })
+
+test("no message holds the service up, whatever it repeats of another session's marks", () => {
+    for (const sign of ["<cross-session-message", '<cross-session-message from-name="', '<cross-session-message from-name="a">', "</cross-session-message>"]) {
+        const start = performance.now()
+        entriesOf({ type: "user", timestamp: new Date().toISOString(), message: { content: sign.repeat(200_000 / sign.length) } }, 1)
+        assert.ok(performance.now() - start < 500, sign)
+    }
+})
