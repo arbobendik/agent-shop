@@ -1,0 +1,73 @@
+import { element } from "/box.js";
+import { openDialog, sizeOf } from "/dialog.js";
+import { call } from "/stream.js";
+
+const KINDS = { lines: ({ lines }) => `only its ${lines} lines`, entry: () => "only its entry" };
+const FEW = 6;
+
+const names = (sessions) => sessions.map(({ name, title }) => (title ? `${name} (${title})` : name)).join(", ");
+const sum = (entries) => entries.reduce((total, { bytes }) => total + bytes, 0);
+
+const extent = (entry, keep) => KINDS[entry.kind]?.(entry)
+  ?? sizeOf(entry.bytes) + (keep.some(({ path }) => path.startsWith(`${entry.path}/`)) ? ", except what stays" : "");
+
+const pathList = (entries, keep) => element("ul", { class: "paths" }, ...entries.map((entry) =>
+  element("li", {}, element("code", {}, entry.path), element("span", {}, extent(entry, keep)))));
+
+// What stays, by reason; long lists are folded.
+function kept(entries) {
+  const groups = Object.entries(Object.groupBy(entries, ({ reason }) => reason));
+  return groups.map(([reason, same]) => element("details", same.length > FEW ? {} : { open: "" },
+    element("summary", {}, `${reason} (${same.length})`), element("ul", { class: "paths" }, ...same.map(({ path }) => element("li", {}, element("code", {}, path))))));
+}
+
+const section = (title, ...parts) => element("section", {}, element("h3", {}, title), ...parts);
+
+// The list as the service gives it: everything that goes, what stays and why, and whom it concerns. Answers the parts
+// and what he chose about an .agent folder that ended sessions used, too.
+function describe({ process, manager, people, jobs, formerSessions, delete: all, keep }, ticked) {
+  const shared = formerSessions.length ? all.find(({ kind }) => kind === "agent") : null;
+  const box = element("input", { type: "checkbox", ...(ticked && { checked: "" }) });
+  const going = all.filter((entry) => entry !== shared);
+  const facts = [
+    process ? `It is running (process ${process.pid}) and is ended first.` : "It isn't running.",
+    manager ? `Its manager ${manager.name} is told.` : "It has no manager to tell.",
+    people.length && `Without a manager afterwards: ${names(people)}.`,
+    jobs.length && `Started by it and not ended: ${jobs.map(({ pid, command }) => `${command} (${pid})`).join("; ")}.`,
+  ];
+  const choice = shared && element("label", { class: "choice" }, box, element("span", {}, `Also delete `, element("code", {}, shared.path),
+    ` (${extent(shared, keep)}), shared with ${formerSessions.length === 1 ? "this ended session" : `these ${formerSessions.length} ended sessions`}: ${names(formerSessions)}`));
+  const goes = section("", pathList(going, keep));
+  const showSum = () => (goes.firstElementChild.textContent = `Deleted for good, ${sizeOf(sum(shared && box.checked ? all : going))} in all`);
+  box.addEventListener("change", showSum);
+  showSum();
+  const parts = [
+    element("ul", { class: "facts-list" }, ...facts.filter(Boolean).map((text) => element("li", {}, text))),
+    ...(choice ? [choice] : []),
+    goes,
+    ...(keep.length ? [section("Stays", ...kept(keep))] : []),
+  ];
+  return { parts, sharedAgentFolder: () => (shared ? box.checked : undefined) };
+}
+
+// Asks with the full list, then starts the job. If the list has grown since he saw it, the new one is shown instead.
+export async function confirmWithList(session, { title, doIt, path }) {
+  let list = null;
+  let shown = null;
+  const take = (next) => {
+    list = next;
+    // A choice he has made stays made.
+    shown = describe(next, shown?.sharedAgentFolder() ?? true);
+    dialog.fill(...shown.parts);
+  };
+  const dialog = openDialog(title, doIt, async () => {
+    const answer = await call("POST", path, { digest: list.digest, sharedAgentFolder: shown.sharedAgentFolder() });
+    if (answer.digest) take(answer);
+    return answer.error;
+  });
+  const answer = await call("GET", `/api/sessions/${session.id}/wipe`);
+  if (answer.error) dialog.fail(answer.error);
+  else take(answer);
+}
+
+export const wipe = (session) => confirmWithList(session, { title: `Delete ${session.name} for good?`, doIt: "Delete for good", path: `/api/sessions/${session.id}/wipe` });
