@@ -4,12 +4,15 @@ import { element } from "/box.js";
 // one is let go. One after the other, so that never more than one large picture is in memory, and only for boxes in view.
 const SIDE = 400;
 const MOST_PIXELS = 64e6;
-// The card covers the upper part of a box, its buttons the lower one; the middle of the picture is to stand between them.
+// Whoever doesn't answer for so long, a sleeping drive for instance, doesn't keep the others waiting.
+const LONGEST_WAIT = 15_000;
+// The card covers the upper part of a box, dark with words on it the lower one; the middle of the picture is to stand between them.
 const TOP = 0.28;
-const BOTTOM = 0.82;
+const BOTTOM = 0.68;
 // A picture of such a width for its height is one of a page or a screen: it says most in its upper left. Of others, renders and
-// plots, the middle counts; between these two little is cut off anyway.
+// plots, the middle counts, and what is cut off goes rather below than above.
 const PAGES = { narrower: 0.8, wider: 2.2 };
+const ABOVE = 0.35;
 
 const waiting = new WeakMap(); // place: what begins once it is in view
 let inView = null;
@@ -31,15 +34,19 @@ async function draw(address) {
   const works = await new Promise((resolve) => {
     image.onload = () => resolve(true);
     image.onerror = () => resolve(false);
+    setTimeout(resolve, LONGEST_WAIT, false);
   });
   const { naturalWidth: width, naturalHeight: height } = image;
-  if (!works || !width || width * height > MOST_PIXELS) return null;
+  if (!works || !width || width * height > MOST_PIXELS) {
+    image.src = "";
+    return null;
+  }
   const [top, bottom] = [Math.round(SIDE * TOP), Math.round(SIDE * BOTTOM)];
   const room = bottom - top;
   const scale = Math.max(SIDE / width, room / height);
   const [wide, high] = [Math.max(1, SIDE / scale), Math.max(1, room / scale)];
   const isPage = width / height < PAGES.narrower || width / height > PAGES.wider;
-  const [left, up] = isPage ? [0, 0] : [(width - wide) / 2, (height - high) / 2];
+  const [left, up] = isPage ? [0, 0] : [(width - wide) / 2, (height - high) * ABOVE];
   const small = await createImageBitmap(image, left, up, wide, high, { resizeWidth: SIDE, resizeHeight: room, resizeQuality: "high" }).then((done) => done, () => null);
   image.src = "";
   if (!small) return null;

@@ -1,4 +1,4 @@
-import { createShow } from "/show.js";
+import { createShow, isOld } from "/show.js";
 
 export const FRAMES = `http://127.0.0.1:${Number(location.port) + 1}`;
 const STALE_MS = 15 * 60_000;
@@ -76,7 +76,7 @@ export function symbols({ state, trouble }) {
 
 export function factItems({ state, lastActivity, facts, background, show }) {
   const shownAt = Math.max(background?.at ?? 0, show.picture?.at ?? 0);
-  const old = state === "busy" && background && Date.now() - background.at > STALE_MS;
+  const old = background ? state === "busy" && Date.now() - background.at > STALE_MS : show.picture && isOld(show.picture);
   return [
     count("errors", facts.errors, "errors", facts.since, facts.lastError),
     count("tests", facts.failedTests, "failed tests", facts.since, facts.lastFailedTest),
@@ -94,7 +94,7 @@ const card = (session, managerName) => [
 export function createBox() {
   const show = createShow();
   const frames = element("div", { class: "frames" });
-  const field = element("div", { class: "field squircle", inert: "" }, show.picture, frames, ...show.nodes);
+  const field = element("div", { class: "field squircle", inert: "" }, show.picture, frames, show.words);
   const front = element("div", { class: "card squircle" });
   const edge = element("div", { class: "edge squircle" }, front);
   const open = element("button", { class: "open", tabindex: "-1" });

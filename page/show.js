@@ -1,4 +1,4 @@
-import { ago, element, FRAMES } from "/box.js";
+import { element, FRAMES } from "/box.js";
 import { smallPicture } from "/pictures.js";
 
 const MINUTE = 60_000;
@@ -30,11 +30,13 @@ export function etaWords({ state, show: { eta } }, now = Date.now()) {
   return { large: span(now - eta), small: "over", isLate: true };
 }
 
+// Of an earlier time or task: it is dimmed, and the card marks its age.
+export const isOld = ({ at, before }) => before || Date.now() - at > OLD_PICTURE;
+
 // What a box shows below its card: when it will be done, a line, and behind both the newest picture. All of it lies in the box's
 // field, below the button that opens the chat.
 export function createShow() {
   const picture = element("div", { class: "picture" });
-  const age = element("span", { class: "age" });
   const large = element("strong", {});
   const small = element("small", {});
   const text = element("p", { class: "what" });
@@ -62,14 +64,12 @@ export function createShow() {
     text.textContent = speaks ? line : "";
     text.className = `what${show.problem || show.bad ? " bad" : ""}${isOwn || show.problem || !show.text ? "" : " found"}`;
     const shown = background ? null : show.picture;
-    const isOld = shown && (shown.before || Date.now() - shown.at > OLD_PICTURE);
-    picture.classList.toggle("old", Boolean(isOld));
-    age.textContent = isOld ? `${ago(shown.at)} ago` : "";
+    picture.classList.toggle("old", Boolean(shown) && isOld(shown));
     words.classList.toggle("over-picture", Boolean(shown) || (Boolean(background) && (speaks || Boolean(eta.large))));
     // Then a drawing of its own stays free of our words, but for a small sign in the corner.
     words.classList.toggle("small-sign", Boolean(background) && !speaks && !eta.large);
     showPicture(shown?.address ?? null);
     return [eta.large, eta.small, speaks && line].filter(Boolean).join(" ");
   }
-  return { picture, nodes: [age, words], update };
+  return { picture, words, update };
 }
