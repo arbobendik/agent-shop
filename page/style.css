@@ -109,9 +109,20 @@ main { flex: 1; min-height: 0; display: flex; }
 .tile .about { flex: 1 1 0; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile .facts { gap: 10px; margin: 0; }
 .tile .close.squircle { flex: none; width: 28px; min-height: 28px; padding: 0; display: grid; place-items: center; }
-.tile .body { flex: 1; min-height: 0; display: flex; }
+.tile .body { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
 @container (width < 560px) { .tile .about { display: none; } .tile h2 { flex: 1 1 0; } .tile :is(.word, .facts li:nth-child(4)) { display: none; } }
+.tile iframe { flex: 1; width: 100%; border: 0; }
+.tile iframe.waiting { position: absolute; inset: 0; height: 100%; visibility: hidden; }
+.asides { max-height: 50%; overflow: auto; }
+.aside { padding: 10px 16px; border-left: 4px solid var(--focus); border-bottom: 1px solid var(--area); }
+.aside.warning { border-left-color: var(--waiting); }
+.aside.error { border-left-color: var(--stopped); }
+.aside :is(p, pre, a) { overflow-wrap: anywhere; white-space: pre-wrap; margin-bottom: 6px; }
+.aside form, .choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.pick { display: grid; gap: 4px; justify-items: start; }
+.aside input { flex: 1; min-width: 160px; padding: 6px 10px; border: 1px solid var(--line); background: var(--page); color: inherit; font: inherit; }
 .reader { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.reader[hidden] { display: none; }
 .view { flex: 1; min-height: 0; position: relative; display: flex; }
 .log { flex: 1; min-width: 0; overflow: auto; overflow-anchor: none; padding: 8px 16px; }
 .log:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
@@ -144,6 +155,6 @@ main { flex: 1; min-height: 0; display: flex; }
 .reader textarea:focus-visible { outline: 2px solid var(--focus); }
 .reader form p { grid-column: 1 / -1; color: var(--soft); font-size: 12px; }
 .reader form p:empty { display: none; }
-.squircle:is(.down, .close, form button) { --corner: 12px; border: 0; background: var(--area); color: inherit; font: inherit; min-height: 32px; padding: 0 13px; }
-.squircle:is(.down, .close, form button):hover { background: var(--empty); }
-.squircle:is(.down, .close, form button):focus-visible, .down.squircle { outline: 0; background: var(--focus); color: var(--page); }
+.squircle:is(.down, .close, .tile .body button) { --corner: 12px; border: 0; background: var(--area); color: inherit; font: inherit; min-height: 32px; padding: 0 13px; }
+.squircle:is(.down, .close, .tile .body button):hover { background: var(--empty); }
+.squircle:is(.down, .close, .tile .body button):focus-visible, .down.squircle { outline: 0; background: var(--focus); color: var(--page); }
