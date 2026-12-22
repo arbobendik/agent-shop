@@ -74,7 +74,7 @@ jobKind("wipe", async job => {
     if (!manager || job.sending) return finishJob(job, `${name} is deleted.${manager ? ` ${manager.name} may not have heard of it.` : ""}${job.more}`)
     if (!allowed.buttons) return finishJob(job, `${name} is deleted. ${manager.name} isn't told: "buttons" is switched off.${job.more}`)
     await saveJob(job, { sending: true })
-    const told = await deliver(manager.id, notice(job)).then(({ delivered }) => delivered ? "is told" : "will read it after the running step", error => `isn't told: ${error.message}`)
+    const told = await deliver(manager.id, notice(job), { always: true }).then(({ delivered }) => delivered ? "is told" : "will read it after the running step", error => `isn't told: ${error.message}`)
     await finishJob(job, `${name} is deleted. ${manager.name} ${told}.${job.more}`)
 })
 

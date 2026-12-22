@@ -6,7 +6,7 @@ import { sendThroughMessenger } from "./messenger.js"
 import { startOf, waitForEnd } from "./processes.js"
 import { readHolders } from "./registry.js"
 import { Refusal, sendJson } from "./requests.js"
-import { environment, tell, transcriptOf } from "./sessions.js"
+import { environment, holderOf, sessionOfId, tell, transcriptOf } from "./sessions.js"
 import { readAgain } from "./watch.js"
 
 const TEXTS = { warning: "FINAL WARNING BEFORE PERMANENT DELETION FOR YOUR ACTIONS", praise: "Good job, continue :)" }
@@ -17,6 +17,15 @@ const READ_WITHIN = 5000 // then the page hears that it waits
 const STARTED_WITHIN = 60_000
 const ENVELOPE = /<cross-session-message[^>]*>\n([^]*)\n<\/cross-session-message>/
 const COMMAND = /<command-name>([^<]*)<\/command-name>[^]*?<command-args>([^]*?)<\/command-args>/
+
+const TRIES = 3
+// Nothing has arrived: the process was over before, or another one was faster. Sending again can't send twice.
+class NotTaken extends Refusal {}
+
+function isBeingDeleted(id) {
+    const session = sessionOfId(id)
+    return !session || session.job?.kind === "wipe" || session.job?.step === "deleting"
+}
 
 const underway = new Map() // session: {text, taken, read}, each of the two a function to call
 
@@ -53,9 +62,13 @@ async function readOrOver(id, pid, read) {
 async function toLiving(holder, text, taken) {
     if (!holder.socket) throw new Refusal(409, "This session's process has no way to take messages.")
     const { failed, said } = await sendThroughMessenger(holder.socket, text, SUMMARY)
+    if (!failed && await within(taken, TAKEN_WITHIN) !== null) return
+    if (await startOf(holder.pid) !== holder.start) {
+        await readAgain(holder.id)
+        if (await within(taken, 0) !== null) return
+        throw new NotTaken(409, "The session ended before it took the message. Send it again to wake it up.")
+    }
     if (failed) throw new Refusal(502, `The message wasn't sent: ${said ?? "the messenger ended without sending it"}`)
-    if (await within(taken, TAKEN_WITHIN) !== null) return
-    if (await startOf(holder.pid) !== holder.start) throw new Refusal(409, "The session ended before it took the message. Send it again to wake it up.")
     throw new Refusal(504, "The session hasn't taken the message. Sessions that ask for permissions hold such messages back. It isn't sent again.")
 }
 
@@ -64,7 +77,7 @@ async function toEnded(id, text, read) {
     const { folder, model, effort, skipsPermissions } = transcriptOf(id), wrapped = await isWrapped(id, transcriptOf(id))
     if (!folder || !model || !effort) throw new Refusal(409, "The folder, model or effort of this session isn't known, so it can't be started again.")
     const started = await startSession({ id, folder, model, effort, skipsPermissions, wrapped, prompt: text, resume: true, environment })
-    if (!started.ok) throw new Refusal(409, `Process ${started.held.pid} just took this session. Send the message again.`)
+    if (!started.ok) throw new NotTaken(409, `Process ${started.held.pid} just took this session. Send the message again.`)
     const at = await within(readOrOver(id, started.pid, read), STARTED_WITHIN)
     // The text may be meant for this session alone.
     if (at !== null) await rm(started.prompt, { force: true })
@@ -72,8 +85,19 @@ async function toEnded(id, text, read) {
 }
 
 // {delivered: true, at} or {delivered: false, waiting: sentence}, otherwise a Refusal with the reason. outcome: a promise
-// of the time when it was read, or of null if the session ended before.
-export async function deliverAndFollow(id, given) {
+// of the time when it was read, or of null if the session ended before. A headless session ends after
+// every turn, so a message it didn't take or read wakes it up again. One that he had open himself is woken only if always is set.
+export async function deliverAndFollow(id, given, { always = false, tries = TRIES } = {}) {
+    const { kind } = holderOf(id) ?? {}, more = { always, tries: tries - 1 }
+    const again = () => tries > 1 && (always || !kind || kind === "headless") && !isBeingDeleted(id)
+    const { answer, error } = await deliverOnce(id, given, () => again() ? deliverAndFollow(id, given, more) : null).then(answer => ({ answer }), error => ({ error }))
+    if (answer) return answer
+    if (!(error instanceof NotTaken) || !again()) throw error
+    return deliverAndFollow(id, given, more)
+}
+
+// repeat: what to do when the process ended before it read the message; null when nothing can be done.
+async function deliverOnce(id, given, repeat) {
     const text = given.trim()
     if (!text || text.length > LONGEST_TEXT) throw new Refusal(400, `A message has between 1 and ${LONGEST_TEXT} characters.`)
     if (underway.has(id)) throw new Refusal(409, "The message before this one hasn't been read yet.")
@@ -84,8 +108,10 @@ export async function deliverAndFollow(id, given) {
     if (failure) underway.delete(id)
     if (failure) throw failure
     // A waiting message is lost when the process ends before it has read it.
-    const outcome = readOrOver(id, holder?.pid, read).then(at => {
+    const outcome = readOrOver(id, holder?.pid, read).then(async at => {
         underway.delete(id)
+        const again = at ? null : await Promise.resolve().then(repeat).then(answer => answer, () => null)
+        if (again) return again.outcome
         tell(at ? { type: "delivered", id, text, at } : { type: "undelivered", id, text })
         return at
     })
@@ -93,8 +119,8 @@ export async function deliverAndFollow(id, given) {
     return at ? { delivered: true, at, outcome } : { delivered: false, waiting: "It stands in the session's inbox and is read after the running step.", outcome }
 }
 
-export async function deliver(id, text) {
-    const { outcome, ...answer } = await deliverAndFollow(id, text)
+export async function deliver(id, text, options) {
+    const { outcome, ...answer } = await deliverAndFollow(id, text, options)
     return answer
 }
 
