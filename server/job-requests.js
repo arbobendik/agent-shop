@@ -34,10 +34,10 @@ const ANSWERS = {
     resend: ({ send }) => typeof send === "boolean" ? { send } : null,
 }
 
-export function answerJob(request, response, [, id, needs], body) {
+export async function answerJob(request, response, [, id, needs], body) {
     const answer = ANSWERS[needs](body)
     if (answer === null) throw new Refusal(400, "This answer isn't complete.")
-    giveAnswer(id, needs, answer)
+    await giveAnswer(id, needs, answer)
     sendJson(response, 200, {})
 }
 

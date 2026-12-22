@@ -17,6 +17,8 @@ import { agreedPaths, alsoStays, notice, seenIn, wipe } from "./wipe.js"
 
 const FOLDER_LINE = /^folder:[ \t]*(\/[^\r\n]*?)[ \t]*(?:\r?\n|$)/i
 
+const ANY_FOLDER_LINE = /^folder:/i
+
 const agentOf = job => ({ id: job.session, name: job.name })
 
 async function prepare(job) {
@@ -31,16 +33,20 @@ const draftOf = job => waitForFile(job, name => name === basename(texts.draft(jo
 // What the manager's transcript doesn't show as its own work the owner decides himself.
 const notShown = job => `The transcript of ${job.manager.name} doesn't show that it wrote this itself, so please decide`
 
-async function takeText(job) {
-    if (!job.manager) return useText(job, await ask(job, "approve", { draft: (await draftOf(job)).text }))
-    const file = await waitForFile(job, isDecision(job, "approved"), job.manager)
-    await useText(job, await isManagers(job, "approved", file) ? file.text : await ask(job, "approve", { draft: file.text, text: notShown(job) }))
+// {newFolder, prompt} of an approved text, or a Refusal, so that he can correct his answer.
+async function readText(job, text) {
+    const [line, folder = job.folder] = text.match(FOLDER_LINE) ?? [""], prompt = text.slice(line.length).trim()
+    if (!line && ANY_FOLDER_LINE.test(text)) throw new Refusal(400, "The folder must be a whole path that begins with /.")
+    if (!(await stat(folder).then(found => found.isDirectory(), () => false))) throw new Refusal(400, `The folder ${folder} doesn't exist.`)
+    if (!prompt) throw new Refusal(400, "The text is empty.")
+    return { newFolder: folder, prompt }
 }
 
-async function useText(job, text) {
-    const [line, folder = job.folder] = text.match(FOLDER_LINE) ?? [""]
-    if (!(await stat(folder).then(found => found.isDirectory(), () => false))) throw new Error(`The folder ${folder} doesn't exist.`)
-    await saveJob(job, { newFolder: folder, prompt: text.slice(line.length).trim() })
+async function takeText(job) {
+    const askHim = more => ask(job, "approve", more, text => readText(job, text))
+    if (!job.manager) return saveJob(job, await askHim({ draft: (await draftOf(job)).text }))
+    const file = await waitForFile(job, isDecision(job, "approved"), job.manager)
+    await saveJob(job, await isManagers(job, "approved", file) ? await readText(job, file.text) : await askHim({ draft: file.text, text: notShown(job) }))
 }
 
 async function start(job) {
@@ -99,7 +105,7 @@ const COPY = [
     ["vetting", "Its manager is asked to vet the text", job => send(job, job.manager.id, async () => texts.askManagerToVet(job, await newDecision(job, "approved"))), true],
     ["approving", "The text is being checked", takeText],
     ["starting", "The new session starts", start],
-    ["telling", "Its manager hears of the new session", job => send(job, job.manager.id, () => texts.tellManager(job, holderOf(job.newSession))), true],
+    ["telling", "Its manager hears of the new session", job => send(job, job.manager.id, () => texts.tellManager(job, holderOf(job.newSession))), true, true],
 ]
 const SWAP = [
     COPY[0],
@@ -112,7 +118,7 @@ const SWAP = [
     ["presenting", "Its manager looks at the new session", askToConfirm, true],
     ["confirming", "Is to be confirmed that the new session works", confirm],
     ["deleting", "The old session is being deleted", deleteOld],
-    ["telling", "Its manager hears of the deletion", job => send(job, job.manager.id, () => notice(job)), true],
+    ["telling", "Its manager hears of the deletion", job => send(job, job.manager.id, () => notice(job)), true, true],
 ]
 
 jobKind("copy", goThrough(COPY, job => `Copied: the new session is ${job.newSession}.`))
