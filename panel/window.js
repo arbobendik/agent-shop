@@ -226,6 +226,7 @@ export class Window {
     async act(id, action, value) {
         // Closed already, perhaps in another window of the page.
         if (!this.tiles.has(id)) return
+        if (action !== "close" && !this.mayAct) return this.message("info", "The service is read-only for now: nothing is opened.", [])
         const trouble = await this.ACTIONS[action](id, this.tiles.get(id).tile, value)
         if (trouble) this.message("error", trouble, [])
     }

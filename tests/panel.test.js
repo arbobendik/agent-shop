@@ -153,6 +153,8 @@ test("a terminal command waits for his click, a file tile closes once", async ()
     assert.equal((await started).terminal, terminal)
     const { id, ...tile } = sent[0].tile
     assert.deepEqual(tile, { kind: "terminal", folder: "/x", command: "claude" })
+    await window.act(id, "run")
+    assert.match(sent.pop().tile.text, /read-only/)
     await window.act(id, "close")
     await window.act(id, "close")
     assert.deepEqual(sent.slice(1).map(({ tile }) => tile), [{ id, kind: "close" }])
