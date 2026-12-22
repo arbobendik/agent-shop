@@ -1,0 +1,84 @@
+import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { chmodSync, mkdirSync, readFileSync, rmSync } from "node:fs"
+import { join } from "node:path"
+import { test } from "node:test"
+import { at, ID, living, put, root, session, there } from "./world.js"
+
+put("home/hierarchy.json", "{}")
+const { newTranscript, readOn } = await import("../server/transcript.js"), { wipeList } = await import("../server/wipe-list.js")
+const { wipe } = await import("../server/wipe.js"), { applySettings, record, setHierarchy } = await import("../server/sessions.js"), { newJob, jobKind } = await import("../server/jobs.js")
+for (const number of [1, 2, 3, 4, 5, 6]) {
+    session(number, at(`W${number}`))
+    put(`W${number}/.agent/deep/file`)
+    put(`claude/file-history/${ID(number)}/x`)
+    await readOn(record(ID(number)).transcript = newTranscript(at(`claude/projects/p/${ID(number)}.jsonl`)), () => {})
+}
+applySettings({ buttons: true })
+setHierarchy({ managers: new Map(), teamOf: new Map(), unread: [] })
+
+async function agree(number) {
+    const list = await wipeList(ID(number)), { delete: found, keep, formerSessions, ...more } = list
+    assert.ok(found.every(({ path }) => path.startsWith(root)))
+    return { list, what: { ...more, agreed: found.map(({ path }) => path), former: formerSessions.map(({ id }) => id), kept: keep.map(({ path }) => path) } }
+}
+const agentIn = ({ list }) => list.delete.find(({ kind }) => kind === "agent"), whole = number => there(`W${number}/.agent/deep/file`)
+
+test("git that fails doesn't mean that nothing is tracked", async () => {
+    execFileSync("git", ["init", "-q", at("W1")])
+    execFileSync("git", ["-C", at("W1"), "add", "-f", ".agent/deep/file"])
+    assert.ok((await agree(1)).list.keep.some(({ reason }) => reason === "Git tracks it."))
+    for (const broken of ["index", "HEAD"]) {
+        const before = broken === "HEAD" ? readFileSync(at("W1/.git/HEAD")) : null
+        put(`W1/.git/${broken}`, "broken")
+        const agreed = await agree(1)
+        assert.equal(agentIn(agreed), undefined)
+        assert.match(agreed.list.keep.find(({ path }) => path === at("W1/.agent")).reason, /^Git doesn't say what it tracks here: /)
+        if (before) put(`W1/.git/${broken}`, before)
+    }
+    await wipe((await agree(1)).what)
+    assert.ok(whole(1) && !there(`claude/projects/p/${ID(1)}.jsonl`))
+})
+
+test("a session that comes after the list saves the .agent, and the outcome says so", async () => {
+    const agreed = await agree(2), process = await living(9, at("W2"))
+    const more = await wipe(agreed.what)
+    assert.deepEqual(more, [{ path: at("W2/.agent"), reason: "live-9 is running in this folder." }])
+    assert.ok(whole(2) && !there(`claude/projects/p/${ID(2)}.jsonl`))
+    process.kill()
+    const ended = await agree(3)
+    session(8, at("W3"))
+    assert.match((await wipe(ended.what))[0].reason, /worked in this folder, too/)
+    assert.ok(whole(3))
+})
+
+test("a folder without rights is named and the rest goes", async () => {
+    put("W4/.agent/shut/file")
+    chmodSync(at("W4/.agent/shut"), 0)
+    const agreed = await agree(4)
+    assert.deepEqual(agreed.list.keep.filter(({ path }) => path.includes("W4")), [{ path: at("W4/.agent/shut"), reason: "The rights to it are missing." }])
+    assert.deepEqual(await wipe(agreed.what), [])
+    chmodSync(at("W4/.agent/shut"), 0o700)
+    assert.ok(there("W4/.agent/shut/file") && !there("W4/.agent/deep"))
+})
+
+test("switched off means stop, and the next click has a new list", async () => {
+    const agreed = await agree(5), count = agreed.what.agreed.length
+    applySettings({ buttons: false })
+    await assert.rejects(wipe(agreed.what), new RegExp(`Stopped halfway.*: 0 of ${count} gone`))
+    assert.ok(whole(5))
+    applySettings({ buttons: true })
+    assert.deepEqual(await wipe((await agree(5)).what), [])
+    assert.ok(!there("W5/.agent") && !there(`claude/projects/p/${ID(5)}.jsonl`))
+})
+
+test("a job that can't be saved leaves nothing behind that refuses the next click", async () => {
+    jobKind("test", async () => {})
+    mkdirSync(at("home/jobs"))
+    chmodSync(at("home/jobs"), 0o500)
+    const more = { session: ID(6), name: "six" }
+    await assert.rejects(newJob("test", more), { status: 507, message: /can't be saved on the disk \(EACCES\)/ })
+    chmodSync(at("home/jobs"), 0o700)
+    assert.ok((await newJob("test", more)).id)
+    rmSync(join(root, "home/jobs"), { recursive: true })
+})
