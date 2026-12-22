@@ -1,11 +1,17 @@
 // The parts every job in several steps is made of: a message that is sent once, a question to him, the way from step to step.
 import { createHash } from "node:crypto"
 import { setTimeout as wait } from "node:timers/promises"
+import { itIsOff } from "./copy-texts.js"
 import { finishJob, isOpen, saveJob, stopIfCalledOff, Stopped } from "./jobs.js"
-import { deliverAndFollow } from "./messages.js"
+import { deliver, deliverAndFollow } from "./messages.js"
+import { attempt } from "./queue.js"
 import { allowed, sessionOfId } from "./sessions.js"
 import { endOf, wasGiven } from "./was-given.js"
 import { CalledOff, waitFor, waitForAnswer } from "./waiting.js"
+
+const reads = new Map() // job and session: a promise whether the job's last message to it is read
+const keyOf = (job, id) => `${job.id} ${id}`
+const informed = (job, id) => [...new Set([...job.informed ?? [], id])]
 
 const LOOKS = 10
 const PAUSE = 1000
@@ -26,13 +32,14 @@ async function hasArrived(job, id) {
 export async function send(job, id, write) {
     stopIfCalledOff(job)
     if (job.sent) return
-    if (job.sending && await hasArrived(job, id)) return saveJob(job, { sending: false, sent: true })
+    if (job.sending && await hasArrived(job, id)) return saveJob(job, { sending: false, sent: true, informed: informed(job, id) })
     if (job.sending && !(await ask(job, "resend", {})).send) return
     const text = await write(), message = { hash: hashOf(text), from: await endOf(id) }
     await saveJob(job, { sending: true, message, needs: null })
     stopIfCalledOff(job)
     const { outcome } = await deliverAndFollow(id, text, { wanted: () => isOpen(job) && allowed.buttons })
-    await saveJob(job, { sending: false, sent: true })
+    reads.set(keyOf(job, id), outcome)
+    await saveJob(job, { sending: false, sent: true, informed: informed(job, id) })
     if (!await waitFor(job, outcome)) throw new Error("The session ended before it had read the message.")
 }
 
@@ -45,7 +52,26 @@ export async function ask(job, needs, more, check) {
 
 // A session that was started for a job lives on, however the job ends.
 const goesOn = ({ newSession, started }) => started ? ` The new session ${sessionOfId(newSession)?.name ?? ""} (${newSession}) is there and goes on.` : ""
-const calledOff = job => finishJob(job, `Called off. Nothing is deleted.${goesOn(job)}`)
+const nameOf = (job, id) => id === job.session ? job.name : job.manager.name
+const names = job => job.informed.map(id => nameOf(job, id)).join(" and ")
+
+// Only who has read a message of the job hears that it is off, and only after that message: one that is still unread can't be
+// taken back.
+async function tellOff(job) {
+    for (const id of job.informed) await attempt(`Telling ${nameOf(job, id)} that the ${job.kind} is off`, async () => {
+        const isRead = await (reads.get(keyOf(job, id)) ?? true)
+        if (isRead) await deliver(id, itIsOff(job), { wanted: () => allowed.buttons })
+    })
+    for (const id of job.informed) reads.delete(keyOf(job, id))
+}
+// What the outcome of a job that ends before its time says about them.
+function off(job) {
+    if (!job.informed?.length || job.deleting) return ""
+    if (!allowed.buttons) return ` ${names(job)} heard of the ${job.kind} and can't be told that it is off.`
+    tellOff(job)
+    return ` ${names(job)} will hear that the ${job.kind} is off.`
+}
+const calledOff = job => finishJob(job, `Called off. Nothing is deleted.${goesOn(job)}${off(job)}`)
 
 // steps: [name, what the box says, what is done, whether it belongs to jobs with a manager only (true) or without one only
 // (false), whether it only tells the news: then all is done already, and a failure is no more than a part of the outcome].
@@ -54,13 +80,13 @@ export const goThrough = (steps, result) => async job => {
     const mine = steps.filter(([, , , withManager]) => withManager === undefined || withManager === Boolean(job.manager))
     for (const [step, text, run, , isNews] of mine.slice(Math.max(0, mine.findIndex(([step]) => step === job.step)))) {
         if (job.calledOff && !isNews) return calledOff(job)
-        if (!allowed.buttons && !isNews) throw new Stopped(`Stopped halfway, because "buttons" was switched off. Not done: ${text}. Nothing goes on by itself.${goesOn(job)}`)
+        if (!allowed.buttons && !isNews) throw new Stopped(`Stopped halfway, because "buttons" was switched off. Not done: ${text}. Nothing goes on by itself.${goesOn(job)}${off(job)}`)
         if (job.step !== step) await saveJob(job, { step, text, needs: null, sending: false, sent: false })
         const failure = allowed.buttons ? await Promise.resolve(job).then(run).then(() => null, error => error) : new Error('"buttons" is switched off.')
         if (failure && isNews) await saveJob(job, { needs: null, untold: ` ${job.manager.name} isn't told: ${failure.message}` })
         if (isNews) continue
         if (failure instanceof CalledOff || failure && job.calledOff) return calledOff(job)
-        if (failure) throw new Error(`${failure.message}${goesOn(job)}`)
+        if (failure) throw new Error(`${failure.message}${goesOn(job)}${off(job)}`)
     }
     await finishJob(job, `${result(job)}${job.untold ?? ""}`)
 }
