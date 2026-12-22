@@ -1,6 +1,7 @@
 import "/squircle.js";
 import { element, icon, look, STATES, TROUBLE } from "/box.js";
-import { fit, focusBox, markFound, showSession, showSessions, zoomStep } from "/graph.js";
+import { fit, focusBox, markFound, onOpen, showSession, showSessions, zoomStep } from "/graph.js";
+import { addEntry, openSession, reconnect, settleMessage, showOpen } from "/open.js";
 import { listen } from "/stream.js";
 
 const CLOCK_MS = 15_000;
@@ -31,7 +32,7 @@ function showHeader() {
   const looks = shownSessions().map(look);
   COUNTS.replaceChildren(...Object.entries(STATES).map(([state, word]) =>
     element("li", {}, element("span", { class: state }, icon(state)), `${looks.filter((other) => other === state).length} ${word.toLowerCase()}`)));
-  NOTICE.textContent = CONNECTION[connection] ?? (actions ? "" : "Read-only for now: watching works, the buttons are not switched on yet");
+  NOTICE.textContent = CONNECTION[connection] ?? (actions ? "" : "Read-only for now: watch and read, sending is not switched on yet");
   const ended = [...sessions.values()].filter((session) => !belongs(session)).length;
   SHOW_ENDED.hidden = !ended;
   SHOW_ENDED.textContent = `${showsEnded ? "Hide" : "Show"} ${ended} ended`;
@@ -39,6 +40,7 @@ function showHeader() {
   const hidden = found.filter((session) => !shown.has(session.id)).length;
   FOUND.textContent = SEARCH.value ? `${found.length - hidden} found${hidden ? `, ${hidden} more among the ended` : ""}` : "";
   markFound((id) => matches(sessions.get(id)));
+  showOpen(sessions, actions);
 }
 
 function showEverything() {
@@ -53,6 +55,9 @@ const byOrder = (a, b) => isEnded(a) - isEnded(b)
   || (isEnded(a) ? b.lastActivity - a.lastActivity : a.name.localeCompare(b.name, "en", { numeric: true }));
 
 const EVENTS = {
+  entry: addEntry,
+  delivered: settleMessage,
+  undelivered: settleMessage,
   sessions(event) {
     const present = new Set(event.sessions.map((session) => session.id));
     for (const id of [...sessions.keys()].filter((id) => !present.has(id))) {
@@ -62,6 +67,7 @@ const EVENTS = {
     for (const session of event.sessions.sort(byOrder)) sessions.set(session.id, session);
     actions = event.actions;
     showEverything();
+    reconnect(event.stream, sessions).then(() => showOpen(sessions, actions));
   },
   session({ session }) {
     const before = sessions.get(session.id);
@@ -94,7 +100,14 @@ SEARCH.addEventListener("keydown", ({ key }) => {
 find("fit").addEventListener("click", () => fit(shownSessions()));
 find("zoom-in").addEventListener("click", () => zoomStep(1));
 find("zoom-out").addEventListener("click", () => zoomStep(-1));
-setInterval(() => shownSessions().forEach((session) => showSession(session, managerName(session))), CLOCK_MS);
+onOpen((id) => {
+  openSession(sessions.get(id));
+  showOpen(sessions, actions);
+});
+setInterval(() => {
+  shownSessions().forEach((session) => showSession(session, managerName(session)));
+  showOpen(sessions, actions);
+}, CLOCK_MS);
 
 listen((event) => EVENTS[event.type]?.(event), (state) => {
   connection = state;
