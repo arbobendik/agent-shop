@@ -23,7 +23,7 @@ export function put(name, text = "x") {
 }
 // A session that has been in these folders, one after the other.
 export function session(number, ...folders) {
-    const line = cwd => JSON.stringify({ type: "user", timestamp: new Date().toISOString(), cwd, message: { role: "user", content: "x" } })
+    const line = cwd => JSON.stringify({ type: "user", sessionId: ID(number), timestamp: new Date().toISOString(), cwd, message: { role: "user", content: "x" } })
     for (const folder of folders) mkdirSync(folder, { recursive: true })
     put(`claude/projects/p/${ID(number)}.jsonl`, folders.map(folder => `${line(folder)}\n`).join(""))
 }
