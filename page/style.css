@@ -43,6 +43,7 @@ header input:focus-visible::placeholder { color: inherit; }
 #graph { flex: 1; position: relative; overflow: clip; touch-action: none; cursor: grab; user-select: none; }
 #graph.moving { cursor: grabbing; }
 #world { position: absolute; transform-origin: 0 0; }
+.lost #world { filter: grayscale(1); opacity: .5; }
 #lines { position: absolute; width: 1px; height: 1px; overflow: visible; }
 #lines path { transform: scale(var(--side)); stroke: var(--line); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
 #alone, .box { position: absolute; left: calc(var(--x) * var(--side) * 1px); top: calc(var(--y) * var(--side) * 1px); }
