@@ -3,7 +3,7 @@ import { basename } from "node:path"
 
 const records = new Map() // id: {transcript, subagents, holder, background, job, kept, published}
 const listeners = new Set()
-let hierarchy = { managers: new Map(), teamOf: new Map(), unread: ["hierarchy.json"] }
+let hierarchy = { parents: new Map(), managers: new Map(), teamOf: new Map(), unread: ["hierarchy.json"] }
 // chat: what he does inside a chat window. buttons: the five buttons, and who is whose manager.
 export const allowed = { chat: false, buttons: false }
 // What sessions we start get besides the environment of the user's systemd.
@@ -15,6 +15,10 @@ export const record = id => {
 }
 
 export const known = id => Boolean(records.get(id)?.holder || records.get(id)?.transcript?.lastActivity)
+
+// Who stands above a session: whom he set by hand, then the manager of its team. One that doesn't exist any more counts for nothing.
+export const managerOf = (id, { parents, managers } = hierarchy) =>
+    parents.get(id) === null ? null : [parents.get(id), managers.get(id)].find(manager => manager && known(manager)) ?? null
 
 const DIED = "Its process ended in the middle of a turn"
 
@@ -29,12 +33,11 @@ function trouble({ transcript, holder }) {
 function describe(id) {
     const { transcript, subagents, holder, background, job, kept } = records.get(id)
     const folder = transcript?.folder ?? holder?.folder ?? null
-    const manager = hierarchy.managers.get(id)
     return {
         id, name: holder?.name || (folder ? basename(folder) : id.slice(0, 8)), title: transcript?.title ?? transcript?.prompt ?? null, folder,
         kind: holder?.kind ?? null, state: holder?.state ?? "ended", stateSince: holder?.stateSince ?? transcript.lastActivity,
         lastActivity: transcript?.lastActivity ?? holder.startedAt, model: transcript?.model ?? null, effort: transcript?.effort ?? null,
-        pid: holder?.pid ?? null, manager: manager && known(manager) ? manager : null, team: hierarchy.teamOf.get(id) ?? null, subagents,
+        pid: holder?.pid ?? null, manager: managerOf(id), team: hierarchy.teamOf.get(id) ?? null, subagents,
         facts: {
             since: transcript?.since ?? null,
             errors: transcript?.errors.length ?? 0, lastError: transcript?.errors.at(-1) ?? null,

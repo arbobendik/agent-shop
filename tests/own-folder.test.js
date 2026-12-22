@@ -7,7 +7,7 @@ put("home/hierarchy.json", "{}")
 const { newTranscript, readOn } = await import("../server/transcript.js"), { wipeList } = await import("../server/wipe-list.js"), { wipe } = await import("../server/wipe.js")
 const { applySettings, record, setHierarchy } = await import("../server/sessions.js")
 applySettings({ buttons: true })
-setHierarchy({ managers: new Map(), teamOf: new Map(), unread: [] })
+setHierarchy({ parents: new Map(), managers: new Map(), teamOf: new Map(), unread: [] })
 const file = number => at(`claude/projects/p/${ID(number)}.jsonl`)
 
 // Session number in W<number>, and a folder of somebody else.

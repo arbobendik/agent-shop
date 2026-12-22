@@ -15,7 +15,7 @@ for (const number of [1, 2, 3, 4, 5, 6, 7]) {
     await readOn(record(ID(number)).transcript = newTranscript(at(`claude/projects/p/${ID(number)}.jsonl`)), () => {})
 }
 applySettings({ buttons: true })
-setHierarchy({ managers: new Map(), teamOf: new Map(), unread: [] })
+setHierarchy({ parents: new Map(), managers: new Map(), teamOf: new Map(), unread: [] })
 
 async function agree(number) {
     const list = await wipeList(ID(number)), { delete: found, keep, formerSessions, ...more } = list
