@@ -8,10 +8,11 @@ const { callText, lastSentence, sendSeenPicture } = await import("../server/seen
 const { sessionOfId } = await import("../server/sessions.js")
 const { start } = await import("../server/watch.js")
 
-const PNG = png()
+const picture = (words, width, height) => png(width, height, words)
+const PNG = picture("x")
 const clock = (day, time) => new Date(`2026-12-${day}T${time}:00`).getTime()
 const file = number => at(`claude/projects/p/${ID(number)}.jsonl`)
-const image = (data, media_type = "image/png") => ({ type: "image", source: { type: "base64", media_type, data: Buffer.from(data).toString("base64") } })
+const image = (data, media_type = "image/png") => ({ type: "image", source: { type: "base64", media_type, data: picture(data).toString("base64") } })
 const entry = (number, more) => ({ sessionId: ID(number), timestamp: new Date().toISOString(), cwd: at("w"), ...more })
 const said = (number, stop_reason, ...content) => entry(number, { type: "assistant", message: { model: "m", stop_reason, content } })
 const asked = (number, content, more) => entry(number, { type: "user", message: { role: "user", content }, ...more })
@@ -27,7 +28,7 @@ async function until(isSo, what) {
 async function pictureOf(number, address = show(number).picture.address) {
     const [, id, place] = address.match(/^\/picture\/([\w-]{36})\/(\d+-\d+)$/), response = { writeHead: (status, headers) => Object.assign(response, { status, headers }), end: body => response.body = body }
     await sendSeenPicture(null, response, [null, id, place])
-    return [response.headers["content-type"], response.body.toString()]
+    return [response.headers["content-type"], response.body.toString("latin1", 33, response.body.length - 8)]
 }
 
 test("a time of the day is the next one, or one that has just passed", () => {
@@ -53,9 +54,13 @@ test("what it does is named by its own words, or by the tool and what it works o
     assert.equal(callText("Bash", { command: "secret", description: "Run the tests" }), "Run the tests")
     assert.equal(callText("Bash", { command: "secret" }), null)
     assert.equal(callText("Edit", { file_path: "/a/b.js" }), "Edit b.js")
+    for (const input of [null, undefined, "x", { file_path: ["/a"] }, { file_path: 5, description: {} }]) assert.equal(callText("Other", input), null)
     assert.equal(callText("mcp__browser__shoot", {}), "browser: shoot")
     assert.equal(lastSentence("Done.\n\n- **All** of `x.js` passes. See [the log](http://x). Nothing is left.\n\n```\ncode here\n```\n\n| a | b |"), "Nothing is left.")
     assert.equal(lastSentence("```\nonly code"), null)
+    const before = Date.now()
+    lastSentence(`x ${"[".repeat(1e6)}`)
+    assert.ok(Date.now() - before < 500)
 })
 
 test("a box shows the newest picture its session has seen, and its own status above all", async () => {
@@ -64,7 +69,7 @@ test("a box shows the newest picture its session has seen, and its own status ab
     put(`claude/projects/p/${ID(1)}.jsonl`, "")
     write(1, asked(1, "Do it"), said(1, "tool_use", { type: "text", text: "I look." }, { type: "tool_use", id: "r", name: "Read", input: { file_path: "/x/one.png" } }))
     write(2, asked(2, "x"), result(2, "a", image("of another", "image/jpeg")), said(2, "end_turn", { type: "text", text: "All done. Good." }))
-    write(3, asked(3, "x"), result(3, "a", image("script", "image/svg+xml")), asked(3, [image("pasted")]), { ...result(3, "a", image("theirs")), sessionId: ID(2) }, { ...result(3, "a", image("sub")), isSidechain: true })
+    write(3, asked(3, "x"), result(3, "a", image("script", "image/svg+xml")), asked(3, [image("pasted")]), result(3, "a", { type: "image", source: { type: "base64", media_type: "image/png", data: picture("large", 30_000, 30_000).toString("base64") } }, { type: "image", source: { type: "base64", media_type: "image/png" } }), { ...result(3, "a", image("theirs")), sessionId: ID(2) }, { ...result(3, "a", image("sub")), isSidechain: true })
     await start()
     assert.deepEqual({ ...show(1), picture: null }, { eta: null, text: "Read one.png", bad: false, own: "found", picture: null, problem: null })
     assert.deepEqual([show(2).text, show(3).picture, await pictureOf(2)], ["Good.", null, ["image/jpeg", "of another"]])
@@ -80,6 +85,10 @@ test("a box shows the newest picture its session has seen, and its own status ab
     await new Promise(resolve => setTimeout(resolve, 5))
     write(1, said(1, "end_turn", { type: "text", text: "Seen." }), asked(1, "The next task", { isMeta: true, origin: { kind: "peer" } }))
     await until(() => show(1).picture.before, "older than the task")
+    // Its process was killed while a command ran; the next task finds the call unanswered.
+    write(2, said(2, "tool_use", { type: "tool_use", id: "old", name: "Bash", input: { description: "Old command" } }), asked(2, "The next task"))
+    write(2, said(2, "tool_use", { type: "tool_use", id: "new", name: "Bash", input: { description: "New command" } }), result(2, "new"))
+    await until(() => show(2).picture.before && show(2).text === "Good.", "nothing of the killed turn")
 
     const status = said => {
         put(`home/backgrounds/new`, typeof said === "string" ? said : JSON.stringify(said))

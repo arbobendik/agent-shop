@@ -3,12 +3,14 @@
 import { constants, open } from "node:fs/promises"
 import { basename } from "node:path"
 import { PORT } from "./config.js"
+import { sizeTroubleOf } from "./measure.js"
 import { COMMON_HEADERS, Refusal } from "./requests.js"
 import { transcriptOf } from "./sessions.js"
 import { parse } from "./tail.js"
 
 export const PICTURES = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"]
 const LONGEST_LINE = 200
+const LONGEST_SENTENCE = 2000
 const PICTURE_HEADERS = { ...COMMON_HEADERS, "content-security-policy": `sandbox; default-src 'none'; frame-ancestors http://127.0.0.1:${PORT}` }
 const SENTENCES = new Intl.Segmenter("en", { granularity: "sentence" })
 
@@ -19,7 +21,8 @@ export const oneLine = text => Buffer.from(text.replace(/\s+/g, " ").trim().slic
 function picturesIn({ type, isMeta, isSidechain, message }) {
     if (type !== "user" || isSidechain || !Array.isArray(message.content)) return []
     const parts = message.content.flatMap(part => part.type === "tool_result" && Array.isArray(part.content) ? part.content : isMeta ? [part] : [])
-    return parts.filter(({ type, source }) => type === "image" && source?.type === "base64" && PICTURES.includes(source.media_type))
+    return parts.filter(({ type, source }) => type === "image" && source?.type === "base64" && PICTURES.includes(source.media_type)
+        && typeof source.data === "string" && !sizeTroubleOf(source.data))
 }
 // The place of the newest picture in an entry of this session that stands at `position` in the file, or null.
 export function pictureIn(entry, position, id) {
@@ -47,16 +50,17 @@ export async function sendSeenPicture(request, response, [, id, place]) {
 }
 
 // A tool call in few words: the session's own, or the tool's name and what it works on. null when only the name is known.
-export function callText(tool, input = {}) {
-    const file = input.file_path ?? input.notebook_path
-    const about = file ? basename(file) : input.pattern ?? input.query ?? input.url ?? input.skill
+export function callText(tool, input) {
+    // Every tool names its input as it likes; only texts count.
+    const said = name => typeof input?.[name] === "string" && input[name].trim() ? input[name] : null
+    const file = said("file_path") ?? said("notebook_path"), about = file ? basename(file) : said("pattern") ?? said("query") ?? said("url") ?? said("skill")
     const name = tool.replace(/^mcp__(.+?)__/, "$1: ")
-    return about || name !== tool || input.description ? oneLine(String(input.description ?? [name, about].filter(Boolean).join(" "))) : null
+    return said("description") ? oneLine(input.description) : about || name !== tool ? oneLine([name, about].filter(Boolean).join(" ")) : null
 }
 
 // The last sentence of what it said, without the signs of Markdown; code and tables are no sentences.
 export function lastSentence(text) {
     const lines = text.replace(/^```[^]*?(?:^```|$(?![^]))/gm, "").split("\n").filter(line => /\p{L}/u.test(line) && !/^\s*\|/.test(line))
-    const plain = (lines.at(-1) ?? "").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*(?:#+|[-*+>]|\d+\.)\s+/, "").replace(/\*\*|__|`/g, "")
+    const plain = (lines.at(-1) ?? "").slice(-LONGEST_SENTENCE).replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*(?:#+|[-*+>]|\d+\.)\s+/, "").replace(/\*\*|__|`/g, "")
     return oneLine([...SENTENCES.segment(plain.trim())].at(-1)?.segment ?? "")
 }
