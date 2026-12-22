@@ -1,32 +1,39 @@
 import { element, icon } from "/box.js";
 
-const BEST_SIDE = 460;
-const NARROWEST = 340;
-// Below these a tile would lose its name or its conversation; then the tiles scroll instead.
-const LEAST_WIDTH = 300;
+const GAP = 8;
+// The graph keeps this much beside the chats.
+const GRAPH_LEAST = 340;
+// Below these a chat is no longer usable: then a new row begins, and at last the rows scroll.
+const LEAST_WIDTH = 266;
 const LEAST_HEIGHT = 336;
+// A chat on its own takes this share of the window, within these limits.
+const SHARE = 0.27;
+const COMFORTABLE = [460, 640];
 const KEY_STEP = 40;
-const WIDTH_KEY = "tiles-width";
+const WIDTH_KEY = "chats-width";
 
 const MAIN = document.querySelector("main");
 const TILES = document.querySelector("#tiles");
 const BORDER = document.querySelector("#border");
 
 const order = [];
-let width = Number(localStorage.getItem(WIDTH_KEY)) || Math.round(innerWidth * 0.4);
+// The width he gave the chats with the border; 0 while they take what they need.
+let own = Number(localStorage.getItem(WIDTH_KEY));
 
-// Equal tiles, as close to a comfortable square as the space allows; the last row fills its whole width.
+const most = () => Math.max(LEAST_WIDTH + GAP, MAIN.clientWidth - BORDER.offsetWidth - GRAPH_LEAST);
+const limited = (wanted) => Math.min(most(), Math.max(LEAST_WIDTH + GAP, wanted));
+
+// Side by side first: every further chat takes its width from the graph, then from the others. A new row begins only when
+// no further one fits beside them. The last row fills its whole width.
 function arrange() {
   const count = order.length;
   TILES.hidden = BORDER.hidden = !count;
   if (!count) return;
-  const widest = Math.max(NARROWEST, MAIN.clientWidth - NARROWEST);
-  const shownWidth = Math.min(widest, Math.max(NARROWEST, width));
-  TILES.style.width = `${shownWidth}px`;
-  BORDER.setAttribute("aria-valuenow", Math.round((100 * shownWidth) / MAIN.clientWidth));
-  const size = (columns) => Math.min(shownWidth / columns, MAIN.clientHeight / Math.ceil(count / columns), BEST_SIDE);
-  const possible = order.map((_, index) => index + 1).filter((columns) => columns === 1 || shownWidth / columns >= LEAST_WIDTH);
-  const columns = possible.reduce((best, next) => (size(next) > size(best) ? next : best));
+  const comfortable = Math.min(COMFORTABLE[1], Math.max(COMFORTABLE[0], innerWidth * SHARE));
+  const width = limited(own || count * (comfortable + GAP));
+  TILES.style.width = `${width}px`;
+  BORDER.setAttribute("aria-valuenow", Math.round((100 * width) / MAIN.clientWidth));
+  const columns = Math.min(count, Math.floor(width / (LEAST_WIDTH + GAP)));
   const last = count % columns || columns;
   TILES.style.gridTemplateColumns = `repeat(${columns * last}, minmax(0, 1fr))`;
   TILES.style.gridAutoRows = `minmax(${LEAST_HEIGHT}px, 1fr)`;
@@ -73,20 +80,26 @@ export function goOn(backwards, focusGraph, from = order.find(({ node }) => node
 }
 
 function setWidth(wanted) {
-  width = Math.min(MAIN.clientWidth - NARROWEST, Math.max(NARROWEST, wanted));
-  localStorage.setItem(WIDTH_KEY, width);
+  own = wanted && limited(wanted);
+  if (own) localStorage.setItem(WIDTH_KEY, own);
+  else localStorage.removeItem(WIDTH_KEY);
   arrange();
 }
 
 BORDER.addEventListener("keydown", ({ key }) => {
-  if (key === "ArrowLeft") setWidth(width + KEY_STEP);
-  if (key === "ArrowRight") setWidth(width - KEY_STEP);
+  const step = { ArrowLeft: KEY_STEP, ArrowRight: -KEY_STEP }[key];
+  if (step) setWidth(TILES.offsetWidth + step);
+  if (key === "Home") setWidth(0);
 });
+BORDER.addEventListener("dblclick", () => setWidth(0));
+// A click without a movement gives no width.
+let from = 0;
 BORDER.addEventListener("pointerdown", (event) => {
   event.preventDefault();
+  from = event.clientX;
   BORDER.setPointerCapture(event.pointerId);
 });
 BORDER.addEventListener("pointermove", ({ clientX, pointerId }) => {
-  if (BORDER.hasPointerCapture(pointerId)) setWidth(MAIN.clientWidth - clientX - BORDER.offsetWidth / 2);
+  if (BORDER.hasPointerCapture(pointerId) && (own || clientX !== from)) setWidth(MAIN.clientWidth - clientX - BORDER.offsetWidth / 2);
 });
 new ResizeObserver(arrange).observe(MAIN);
