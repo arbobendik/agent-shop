@@ -1,0 +1,80 @@
+// The background process of one folder: runs the installed extension's background part against our replacement.
+// Started by panels.js as a unit of its own, so that it outlives a restart of the service; both talk over a socket.
+import fs, { mkdirSync, readFileSync } from "node:fs"
+import { createRequire } from "node:module"
+import Module from "node:module"
+import { dirname, join } from "node:path"
+import { Uri } from "./basics.js"
+import { Memory } from "./memory.js"
+import { missingCalls } from "./missing.js"
+import { remember } from "./probe.js"
+import { Settings } from "./settings.js"
+import { createVscode } from "./vscode.js"
+
+const { folder, extension, home, editorSettings, socketFile, key } = JSON.parse(process.argv[2])
+const START_PROGRAM = join(import.meta.dirname, "start")
+const EXTENSION_FILE = join(extension, "extension.js")
+const EDITOR_LOCK = /\/ide\/\d+\.lock$/
+
+const send = () => {}
+const log = (level, text) => console.log(`${level}: ${text}`)
+const manifest = JSON.parse(readFileSync(join(extension, "package.json"), "utf8"))
+const storage = join(home, "panel")
+mkdirSync(storage, { recursive: true, mode: 0o700 })
+
+const settings = new Settings({
+    editorFile: editorSettings,
+    ownFile: join(storage, "settings.json"),
+    manifest,
+    forced: { "claudeCode.claudeProcessWrapper": START_PROGRAM, "claudeCode.preferredLocation": "panel" },
+})
+// start runs his own wrapper program inside ours.
+const passWrapper = () => {
+    process.env.AGENT_SHOP_INNER_WRAPPER = settings.editor["claudeCode.claudeProcessWrapper"] ?? ""
+}
+passWrapper()
+settings.changed.event(passWrapper)
+process.env.AGENT_SHOP_HOME = home
+
+const globalState = new Memory(join(storage, "state.json"))
+const workspaceState = new Memory(join(storage, `state-${key}.json`))
+const noteSaid = message => remember(home, folder, message)
+const webUri = uri => uri.with({ scheme: "http", authority: "", path: uri.path.replace(dirname(extension), "/extension") }).path
+const { api, window, documents, commands } = createVscode({ folder, settings, memory: globalState, noteSaid, send, log, webUri })
+await globalState.update("machineId", api.env.machineId)
+
+const missing = missingCalls(readFileSync(EXTENSION_FILE, "utf8"), api)
+
+// The extension announces itself in ~/.claude/ide as an editor that sessions in a terminal can use. The page is none.
+const extensionFs = {
+    ...fs,
+    writeFileSync: (file, ...rest) => (EDITOR_LOCK.test(file) ? undefined : fs.writeFileSync(file, ...rest)),
+}
+const load = Module._load
+Module._load = (request, parent, isMain) => {
+    if (request === "vscode") return api
+    if (request === "fs" && parent?.filename === EXTENSION_FILE) return extensionFs
+    return load(request, parent, isMain)
+}
+
+// The editor writes such errors of an extension into its log and goes on; so do we.
+for (const kind of ["uncaughtException", "unhandledRejection"]) process.on(kind, error => log("error", `${kind}: ${error?.stack ?? error}`))
+
+const variables = new Map()
+const context = {
+    subscriptions: [],
+    globalState,
+    workspaceState,
+    extensionMode: api.ExtensionMode.Production,
+    extensionPath: extension,
+    extensionUri: Uri.file(extension),
+    extension: { id: `${manifest.publisher}.${manifest.name}`, packageJSON: manifest, extensionPath: extension },
+    globalStorageUri: Uri.file(join(storage, "storage")),
+    asAbsolutePath: path => join(extension, path),
+    environmentVariableCollection: {
+        get: name => variables.get(name),
+        replace: (name, value) => variables.set(name, { value }),
+    },
+}
+const { activate, deactivate } = createRequire(EXTENSION_FILE)(EXTENSION_FILE)
+await activate(context)
