@@ -1,4 +1,4 @@
-import { bestShape, layout } from "/layout.js";
+import { bestShape, layout, linesOf } from "/layout.js";
 import { createActions } from "/actions.js";
 import { createBox, updateBox } from "/box.js";
 
@@ -12,7 +12,6 @@ const REARRANGE_GAIN = 1.25;
 const DRAG_START = 4;
 const PAGE_PART = 0.8;
 const SETTLE_MS = 150;
-const LINES_MS = 450;
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 const FIT = document.querySelector("#fit");
@@ -79,32 +78,32 @@ function showAll() {
   settle();
 }
 
-function arrange(sessions) {
-  placed = layout(sessions, shape);
+// Everything moves at once, boxes and lines together.
+function showPlaces() {
   for (const [id, spot] of placed.boxes) put(boxes.get(id).node, spot);
-  const lines = placed.lines.join("");
-  // New lines appear when the boxes have reached their new places.
-  if (lines !== LINES[0].getAttribute("d")) LINES[0].parentNode.animate({ opacity: [0, 0, 1] }, LINES_MS);
+  const lines = linesOf(placed);
   for (const path of LINES) path.setAttribute("d", lines);
-  ALONE.hidden = !placed.alone;
-  if (!placed.alone) return;
-  put(ALONE, placed.alone);
-  ALONE.style.setProperty("--w", placed.alone.width);
-  ALONE.style.setProperty("--h", placed.alone.height);
+  ALONE.hidden = !placed.area;
+  if (!placed.area) return;
+  put(ALONE, placed.area);
+  ALONE.style.setProperty("--w", placed.area.width);
+  ALONE.style.setProperty("--h", placed.area.height);
 }
 
 export function fit(sessions, everything = !view.smallest) {
   view.smallest = everything ? 0 : READABLE;
   FIT.setAttribute("aria-pressed", String(everything));
   shape = best(sessions).shape;
-  arrange(sessions);
+  placed = layout(sessions, shape);
+  showPlaces();
   showAll();
 }
 
-// The arrangement stays unless another one would show the boxes clearly larger.
+// Another size of the window: the arrangement stays unless a different one would suit it clearly better.
 function refit() {
   showAll();
-  if (best(current).size > view.side * REARRANGE_GAIN) fit(current);
+  const { width, height } = room();
+  if (best(current).fits > Math.min(width / placed.width, height / placed.height) * REARRANGE_GAIN) fit(current);
 }
 
 // Shows exactly these sessions.
@@ -127,9 +126,7 @@ export function showSessions(sessions) {
   for (const session of sessions) showSession(session, names.get(session.manager) ?? "");
   if (!WORLD.querySelector('.open[tabindex="0"]')) WORLD.querySelector(".open")?.setAttribute("tabindex", "0");
   current = sessions;
-  if (!shape) return fit(sessions);
-  arrange(sessions);
-  if (view.fitted) refit();
+  fit(sessions);
 }
 
 let actionsOn = false;

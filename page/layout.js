@@ -1,4 +1,5 @@
-// Places the sessions in the order given. One unit is the side of a box; the graph multiplies by its zoom.
+// Places the sessions. An arrangement stands as long as it can: who comes takes a free cell or one at an edge where
+// nothing lies, who goes leaves a free one, and nobody else moves. One unit is the side of a box; the graph multiplies by its zoom.
 const GAP = 0.15;
 const LEVEL_GAP = 0.3;
 const GROUP_GAP = 0.34;
@@ -6,6 +7,7 @@ const AREA_HEAD = 0.24;
 const AREA_PAD = 0.12;
 const MOST_ROWS = 12;
 const MOST_COLUMNS = 40;
+const STEP = 1 + GAP;
 
 // Managers of each other in a circle would have no top and never be shown: each of them stands for itself.
 function inCircle(session, byId) {
@@ -25,57 +27,57 @@ function treesOf(sessions) {
   return { trees: roots.filter((node) => node.children.length), alone: roots.filter((node) => !node.children.length) };
 }
 
-// Workers of one manager as a block of at most `rows` rows, a line above every row and one between two columns.
-function placeBlock(nodes, rows, x, y, out) {
-  const columns = Math.ceil(nodes.length / rows);
-  const step = 1 + GAP;
-  const trunk = x + Math.floor(columns / 2) * step - GAP / 2;
-  nodes.forEach((node, index) => {
-    const left = x + (index % columns) * step;
-    const top = y + Math.floor(index / columns) * step;
-    out.boxes.set(node.id, { x: left, y: top });
-    out.lines.push(`M${trunk} ${y - GAP / 2}V${top - GAP / 2}H${left + 0.5}V${top}`);
-  });
-  return { width: columns * step - GAP, bottom: y + Math.ceil(nodes.length / columns) * step - GAP, joint: trunk };
+// Where a session belongs: {parent, kind}. A "head" has people, one "in" a block or "alone" has none.
+function homesOf({ trees, alone }) {
+  const homes = new Map(alone.map(({ id }) => [id, { kind: "alone", parent: null }]));
+  const walk = (node, parent) => {
+    homes.set(node.id, { kind: node.children.length ? "head" : "in", parent });
+    node.children.forEach((child) => walk(child, node.id));
+  };
+  trees.forEach((tree) => walk(tree, null));
+  return homes;
 }
+
+// The cells of a block, or of the sessions without a manager: row by row downwards. Those beside the topmost box have
+// their people below them, so they go on to the right instead.
+function cell({ x, y, columns, rows }, index) {
+  const beyond = rows ? index - rows * columns : -1;
+  const column = beyond < 0 ? index % columns : columns + Math.floor(beyond / rows);
+  const row = beyond < 0 ? Math.floor(index / columns) : beyond % rows;
+  return { x: x + column * STEP, y: y + row * STEP };
+}
+
+const fill = (nodes, block, out) => nodes.forEach(({ id }, index) => out.boxes.set(id, cell(block, index)));
 
 function placeTree(node, rows, x, y, out) {
-  const childTop = y + 1 + LEVEL_GAP;
-  const joints = [];
   let left = x;
   let bottom = y + 1;
-  const add = (placed) => {
-    joints.push(placed.joint);
+  const top = y + 1 + LEVEL_GAP;
+  for (const child of node.children.filter(({ children }) => children.length)) {
+    const placed = placeTree(child, rows, left, top, out);
     left += placed.width + GROUP_GAP;
     bottom = Math.max(bottom, placed.bottom);
-  };
-  for (const child of node.children.filter((child) => child.children.length)) {
-    const placed = placeTree(child, rows, left, childTop, out);
-    out.lines.push(`M${placed.joint} ${childTop - GAP / 2}V${childTop}`);
-    add(placed);
   }
-  const workers = node.children.filter((child) => !child.children.length);
-  if (workers.length) add(placeBlock(workers, rows, left, childTop, out));
+  const workers = node.children.filter(({ children }) => !children.length);
+  if (workers.length) {
+    const block = { x: left, y: top, columns: Math.ceil(workers.length / rows) };
+    out.blocks.set(node.id, block);
+    fill(workers, block, out);
+    left += block.columns * STEP - GAP + GROUP_GAP;
+    bottom = Math.max(bottom, top + Math.ceil(workers.length / block.columns) * STEP - GAP);
+  }
   const width = Math.max(1, left - GROUP_GAP - x);
-  const centre = x + width / 2;
-  out.boxes.set(node.id, { x: centre - 0.5, y });
-  for (const joint of joints) out.lines.push(`M${centre} ${y + 1}V${childTop - GAP / 2}H${joint}`);
-  return { width, bottom, joint: centre };
-}
-
-function placeAlone(nodes, columns, x, y, out) {
-  const step = 1 + GAP;
-  const width = Math.min(columns, nodes.length) * step - GAP;
-  const height = Math.ceil(nodes.length / columns) * step - GAP;
-  nodes.forEach((node, index) => out.boxes.set(node.id, { x: x + (index % columns) * step, y: y + Math.floor(index / columns) * step }));
-  out.alone = { x: x - AREA_PAD, y: y - AREA_HEAD, width: width + 2 * AREA_PAD, height: height + AREA_HEAD + AREA_PAD };
+  out.boxes.set(node.id, { x: x + width / 2 - 0.5, y });
+  return { width, bottom };
 }
 
 // `beside` puts the sessions without a manager next to the topmost box, otherwise they stand below everything.
-function place({ trees, alone }, { rows, columns, beside }) {
-  const out = { boxes: new Map(), lines: [], alone: null };
-  const aloneHeight = AREA_HEAD + Math.ceil(alone.length / columns) * (1 + GAP) - GAP + AREA_PAD;
-  const top = alone.length && beside ? Math.max(0, aloneHeight - 1 - LEVEL_GAP / 2) : 0;
+function place(groups, { rows, columns, beside }) {
+  const { trees, alone } = groups;
+  const out = { boxes: new Map(), blocks: new Map(), alone: null, homes: homesOf(groups) };
+  const height = Math.ceil(alone.length / columns) * STEP - GAP;
+  // Room for the heading of that area is always there, for the first one that comes later.
+  const top = Math.max(AREA_HEAD, alone.length && beside ? AREA_HEAD + height + AREA_PAD - 1 - LEVEL_GAP / 2 : 0);
   let left = 0;
   let bottom = top;
   for (const tree of trees) {
@@ -83,15 +85,44 @@ function place({ trees, alone }, { rows, columns, beside }) {
     left += placed.width + 2 * GROUP_GAP;
     bottom = Math.max(bottom, placed.bottom);
   }
-  if (alone.length && beside) {
-    const last = trees.length ? out.boxes.get(trees.at(-1).id).x + 1 + 2 * GROUP_GAP : AREA_PAD;
-    placeAlone(alone, columns, last, AREA_HEAD, out);
-  }
-  if (alone.length && !beside) placeAlone(alone, columns, AREA_PAD, bottom + GROUP_GAP + AREA_HEAD, out);
-  const edges = [...out.boxes.values()];
-  out.width = Math.max(1, ...edges.map((box) => box.x + 1), out.alone ? out.alone.x + out.alone.width : 0);
-  out.height = Math.max(1, ...edges.map((box) => box.y + 1), out.alone ? out.alone.y + out.alone.height : 0);
+  if (!alone.length) return measured(out);
+  const last = trees.length && out.boxes.get(trees.at(-1).id).x + 1 + 2 * GROUP_GAP;
+  out.alone = beside && trees.length
+    ? { x: last, y: AREA_HEAD, columns, rows: Math.ceil(alone.length / columns) }
+    : { x: AREA_PAD, y: (trees.length ? bottom + GROUP_GAP : 0) + AREA_HEAD, columns };
+  fill(alone, out.alone, out);
+  return measured(out);
+}
+
+const boxesAt = ({ boxes, homes }, kind) => [...boxes].filter(([id]) => (homes.get(id).kind === "alone") === (kind === "alone")).map(([, box]) => box);
+const right = (boxes) => Math.max(0, ...boxes.map(({ x }) => x + 1));
+const below = (boxes) => Math.max(0, ...boxes.map(({ y }) => y + 1));
+
+function measured(out) {
+  const alone = boxesAt(out, "alone");
+  const { x, y } = out.alone ?? {};
+  out.area = alone.length
+    ? { x: x - AREA_PAD, y: y - AREA_HEAD, width: right(alone) - x + 2 * AREA_PAD, height: below(alone) - y + AREA_HEAD + AREA_PAD }
+    : null;
+  const boxes = [...out.boxes.values()];
+  out.width = Math.max(1, right(boxes), out.area ? out.area.x + out.area.width : 0);
+  out.height = Math.max(1, below(boxes), out.area ? out.area.y + out.area.height : 0);
   return out;
+}
+
+// The lines from every manager to its people, above every row and between two columns.
+export function linesOf({ boxes, blocks, homes }) {
+  const lines = [];
+  for (const [id, { kind, parent }] of homes) {
+    const box = boxes.get(id);
+    const boss = boxes.get(parent);
+    if (!boss) continue;
+    const bar = boss.y + 1 + LEVEL_GAP - GAP / 2;
+    const block = kind === "in" && blocks.get(parent);
+    const trunk = block ? block.x + Math.floor(block.columns / 2) * STEP - GAP / 2 : box.x + 0.5;
+    lines.push(`M${boss.x + 0.5} ${boss.y + 1}V${bar}H${trunk}V${box.y - GAP / 2}H${box.x + 0.5}V${box.y}`);
+  }
+  return lines.join("");
 }
 
 // The arrangement that shows the boxes largest in a window of this shape, but never smaller than `smallest`: what is
@@ -105,7 +136,7 @@ export function bestShape(sessions, windowWidth, windowHeight, smallest) {
         const shape = { rows, columns, beside };
         const { width, height } = place(groups, shape);
         const size = Math.min(windowWidth / width, Math.max(windowHeight / height, smallest));
-        if (size > best.size || (size === best.size && height < best.height)) best = { size, height, shape };
+        if (size > best.size || (size === best.size && height < best.height)) best = { size, height, shape, fits: Math.min(windowWidth / width, windowHeight / height) };
       }
     }
   }
