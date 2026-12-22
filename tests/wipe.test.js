@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { execFileSync, spawn } from "node:child_process"
+import { execFileSync } from "node:child_process"
 import { chmodSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
@@ -7,7 +7,7 @@ import { at, ID, living, put, root, session, there } from "./world.js"
 
 put("home/hierarchy.json", "{}")
 const { newTranscript, readOn } = await import("../server/transcript.js"), { agentRules, wipeList } = await import("../server/wipe-list.js")
-const { wipe } = await import("../server/wipe.js"), { applySettings, record, setHierarchy } = await import("../server/sessions.js"), { newJob, jobKind } = await import("../server/jobs.js")
+const { wipe } = await import("../server/wipe.js"), { allowed, applySettings, record, setHierarchy } = await import("../server/sessions.js"), { newJob, jobKind } = await import("../server/jobs.js")
 for (const number of [1, 2, 3, 4, 5, 6, 7]) {
     session(number, at(`W${number}`))
     put(`W${number}/.agent/deep/file`)
@@ -79,11 +79,15 @@ test("a project folder that can't be listed is named", async () => {
 })
 
 test("a program that goes on writing never leaves a failure without a transcript to click on", async () => {
-    const agreed = await agree(7), writer = spawn("sh", ["-c", `while mkdir -p '${at("W7/.agent")}'; do echo x > '${at("W7/.agent/late")}'; sleep .002; done`])
+    const agreed = await agree(7)
+    // It writes whenever .agent is gone at a look at the switch, so the last time just before the transcript goes.
+    const { buttons } = allowed, write = () => there("W7/.agent") || put("W7/.agent/late")
+    Object.defineProperty(allowed, "buttons", { configurable: true, get: () => { write(); return buttons } })
     const { more, error } = await wipe(agreed.what).then(more => ({ more }), error => ({ error }))
-    writer.kill()
-    assert.equal(Boolean(error), there(`claude/projects/p/${ID(7)}.jsonl`))
-    if (more) assert.ok(more.some(({ path }) => path === at("W7/.agent")) || !there("W7/.agent"))
+    Object.defineProperty(allowed, "buttons", { value: buttons, writable: true })
+    assert.equal(error, undefined)
+    assert.deepEqual(more, [{ path: at("W7/.agent"), reason: "Something was written there again." }])
+    assert.ok(there("W7/.agent/late") && !there(`claude/projects/p/${ID(7)}.jsonl`))
 })
 
 test("switched off means stop, and the next click has a new list", async () => {

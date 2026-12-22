@@ -26,6 +26,8 @@ async function removeOne({ path, kind }, { id, folder, projects, successor }) {
     const isAgent = kind === "agent" && isAbsolute(folder) && folder === normalize(folder) && path === join(folder, ".agent")
     if (!isAgent && !isOwnPlace(path, id)) throw new Error(`${path} isn't a place of this session; nothing there is touched.`)
     const doubt = isAgent && await folderDoubt(id, folder, projects)
+    // The transcript goes last, so all has gone once; what somebody wrote anew stays, and the end tells it.
+    if (doubt?.gone) return
     if (doubt) throw new Error(`${path} isn't touched: ${doubt.reason}`)
     await sweep(path, { act: mayGoOn, ...isAgent ? await agentRules(folder, successor) : {} })
 }
