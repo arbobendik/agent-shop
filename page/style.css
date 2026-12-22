@@ -51,6 +51,9 @@ header button, header input { --corner: 12px; height: 32px; border: 0; padding: 
 header button:is(:hover, [aria-pressed="true"]) { background: var(--empty); }
 header input { flex: 0 1 230px; min-width: 120px; }
 header button { flex: none; }
+/* Nothing but a symbol, whose distance to the edges is whole pixels of the screen. */
+.sign.squircle { --size: round(28px, var(--dot)); --around: round(6px, var(--dot)); flex: none; width: var(--size); height: var(--size); padding: var(--around); }
+.sign svg { display: block; width: 100%; height: 100%; }
 header :is(button, input):focus-visible { outline: 0; background: var(--focus); color: var(--page); }
 header input:focus-visible::placeholder { color: inherit; }
 
@@ -210,8 +213,8 @@ dialog select:focus-visible { outline: 2px solid var(--focus); }
 #border:is(:hover, :focus-visible) { outline: 0; background: linear-gradient(var(--focus), var(--focus)) center / 3px 100% no-repeat; }
 #tiles { flex: none; display: grid; gap: 8px; padding: 0 8px 8px 0; overflow: hidden auto; }
 #tiles[hidden], #border[hidden] { display: none; }
-.tile { container-type: inline-size; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--card); --corner: 22px; }
-.tile > header { background: none; min-height: 40px; flex-wrap: nowrap; padding: 6px 8px 6px 16px; border-bottom: 1px solid var(--area); }
+.tile { container-type: inline-size; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--card); --outer: 32px; --corner: var(--outer); }
+.tile > header { background: none; min-height: 40px; height: auto; flex-wrap: nowrap; padding: 6px 6px 6px 16px; border-bottom: 1px solid var(--area); }
 .tile h2 { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
 .tile .about { flex: 1 1 0; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile .facts { flex: none; gap: 10px; margin: 0; }
@@ -220,7 +223,7 @@ dialog select:focus-visible { outline: 2px solid var(--focus); }
 @container (width < 560px) { .tile .about { display: none; } .tile h2 { flex: 1 1 0; } .tile :is(.word, .facts li:nth-child(4)) { display: none; } }
 @container (width < 440px) { .tile .facts { display: none; } }
 @container (width < 340px) { .tile .shared { display: none; } }
-.tile .close.squircle { flex: none; margin-left: auto; width: 28px; min-height: 28px; padding: 0; display: grid; place-items: center; }
+.tile .close.squircle { --size: round(28px, var(--dot)); --around: round(6px, var(--dot)); --tr: 1; --away: 6px; margin-left: auto; }
 .tile .body { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
 .tile iframe { flex: 1; width: 100%; border: 0; }
 .tile iframe.waiting { position: absolute; inset: 0; height: 100%; visibility: hidden; }
@@ -291,6 +294,6 @@ dialog select:focus-visible { outline: 2px solid var(--focus); }
 .reader form p:empty { display: none; }
 .reader .full { grid-column: 1 / -1; justify-self: start; }
 .reader .full[hidden] { display: none; }
-.squircle:is(.down, .close, .tile .body button) { --corner: 12px; border: 0; background: var(--area); color: inherit; font: inherit; min-height: 32px; padding: 0 13px; }
-.squircle:is(.down, .close, .tile .body button):hover { background: var(--empty); }
-.squircle:is(.down, .close, .tile .body button):focus-visible, .down.squircle { outline: 0; background: var(--focus); color: var(--page); }
+.squircle:is(.down, .tile .body button) { --corner: 12px; border: 0; background: var(--area); color: inherit; font: inherit; min-height: 32px; padding: 0 13px; }
+.squircle:is(.down, .tile .body button):hover { background: var(--empty); }
+.squircle:is(.down, .tile .body button):focus-visible, .down.squircle { outline: 0; background: var(--focus); color: var(--page); }
