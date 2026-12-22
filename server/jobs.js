@@ -20,6 +20,9 @@ export const mayGoOn = () => {
     if (!allowed.buttons) throw new Stopped(`Stopped: "buttons" is switched off.`)
 }
 
+// Neither done, called off nor failed.
+export const isOpen = job => open.get(job.session) === job && job.step !== "failed"
+
 const fileOf = ({ id }) => join(JOBS, `${id}.json`)
 // Texts that agents write for a job.
 export const folderOf = id => join(JOBS, id)
