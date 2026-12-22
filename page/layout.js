@@ -133,7 +133,7 @@ function freeCell(block, taken) {
 }
 
 // The same arrangement for the sessions there are now, or null if it can't hold them: it is empty, or one has
-// got its first people.
+// got its first people or has gone with them to another manager.
 export function extend(before, sessions) {
   if (!before.boxes.size) return null;
   const homes = homesOf(treesOf(sessions));
@@ -144,7 +144,10 @@ export function extend(before, sessions) {
     // One whose last people have gone keeps its place.
     if (was?.kind === "head" && was.parent === home.parent) home.kind = "head";
     if (home.kind === "head" && was?.kind !== "head" || home.kind === "in" && !before.blocks.has(home.parent)) return null;
-    if (was && was.kind === home.kind && was.parent === home.parent) out.boxes.set(id, before.boxes.get(id));
+    // A manager whose own manager has gone stays with its people; under a new one everything is arranged anew.
+    const stays = was?.parent === home.parent || home.kind === "head" && home.parent === null;
+    if (home.kind === "head" && !stays) return null;
+    if (was?.kind === home.kind && stays) out.boxes.set(id, before.boxes.get(id));
     else newcomers.push([id, home]);
   }
   for (const [id, { kind, parent }] of newcomers) {
