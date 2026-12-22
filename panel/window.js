@@ -83,6 +83,10 @@ export class Window {
         if (tile.id) this.tiles.set(tile.id, event)
         this.send(event)
     }
+    // For a view that is loaded anew.
+    showTilesAgain(panel) {
+        for (const event of this.tiles.values()) if (event.panel === panel) this.send(event)
+    }
     changeTile(id, change) {
         const { panel, tile } = this.tiles.get(id)
         if (change.kind === "close") this.tiles.delete(id)
@@ -96,7 +100,9 @@ export class Window {
             this.tile({ kind: "question", id, ...question })
         })
     }
+    // Answered already, perhaps in another window of the page: the first answer counts.
     answer(id, value) {
+        if (!this.questions.has(id)) return
         this.questions.get(id)(value ?? undefined)
         this.questions.delete(id)
         this.changeTile(id, { kind: "close" })

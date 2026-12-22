@@ -61,6 +61,7 @@ export class WebviewPanel {
             const waiting = this.waiting ?? []
             this.waiting = null
             waiting.forEach(held => this.show(held))
+            this.window.showTilesAgain(this.id)
         }
         if (type === "panel") this.conversation.fromView(message)
     }

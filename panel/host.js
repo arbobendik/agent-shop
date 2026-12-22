@@ -89,7 +89,6 @@ const describe = ({ id, title, viewType, conversation }) => ({
     title,
     viewType,
     session: conversation.channels.values().next().value?.session,
-    tiles: [...window.tiles.values()].filter(event => event.panel === id).map(event => event.tile),
 })
 const hello = () => ({
     type: "hello",

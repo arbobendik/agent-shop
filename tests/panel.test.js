@@ -9,6 +9,7 @@ import { Conversation } from "../panel/conversation.js"
 import { talk } from "../panel/lines.js"
 import { missingCalls } from "../panel/missing.js"
 import { Settings } from "../panel/settings.js"
+import { Window } from "../panel/window.js"
 
 const START = { type: "launch_claude", channelId: "a" }
 const SAY = { type: "io_message", message: { type: "user" } }
@@ -93,4 +94,19 @@ test("what is said to a background process before it listens reaches it, a late 
     await assert.rejects(one.view("new"), { status: 503, message: /ended/ })
     assert.deepEqual(events.map(event => event.type ?? event), ["hello", "gone", "The background process of this chat ended."])
     close()
+})
+
+test("a question stands until it is answered, the first answer counts", async () => {
+    const sent = [], window = new Window({ send: event => sent.push(event) })
+    window.speaker = "p"
+    const answer = window.message("warning", "Really?", ["Yes", "No"])
+    const { tile } = sent.at(-1)
+    window.showTilesAgain("p")
+    assert.deepEqual(sent.at(-1).tile, tile)
+    window.answer(tile.id, "No")
+    window.answer(tile.id, "Yes")
+    assert.equal(await answer, "No")
+    assert.equal(sent.at(-1).tile.kind, "close")
+    window.showTilesAgain("p")
+    assert.equal(sent.length, 3)
 })
