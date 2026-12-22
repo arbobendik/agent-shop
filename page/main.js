@@ -1,5 +1,6 @@
 import "/squircle.js";
 import { showAsks } from "/asks.js";
+import { followPicture, openBoxPicture } from "/box-picture.js";
 import { closeAnswered } from "/dialog.js";
 import { element, icon, look, STATES, TROUBLE } from "/box.js";
 import { fit, focusBox, markFound, onMenu, onOpen, settleAction, showBox, showSession, showSessions, switchActions, zoomStep } from "/graph.js";
@@ -114,7 +115,10 @@ const EVENTS = {
       sessions.delete(id);
       shown.delete(id);
     }
-    for (const session of event.sessions.sort(byOrder)) sessions.set(session.id, session);
+    for (const session of event.sessions.sort(byOrder)) {
+      sessions.set(session.id, session);
+      followPicture(session);
+    }
     chat = event.chat === true;
     buttons = event.buttons === true;
     switchActions(buttons);
@@ -124,6 +128,7 @@ const EVENTS = {
   session({ session }) {
     const before = sessions.get(session.id);
     sessions.set(session.id, session);
+    followPicture(session);
     const wasShown = shown.has(session.id);
     if (isShown(session)) shown.add(session.id);
     if (!shown.has(session.id)) return showHeader();
@@ -170,11 +175,13 @@ function openChat(id) {
   openSession(sessions.get(id));
   showOpen(sessions, chat);
 }
-onOpen(openChat);
+const openPicture = (id) => openBoxPicture(sessions.get(id));
+onOpen(openChat, openPicture);
 onMenu((id, x, y) => {
   const session = sessions.get(id);
   openMenu(session.name, {
     "Open the chat": () => openChat(id),
+    ...(session.show.picture && { "Open its picture": () => openPicture(id) }),
     ...(chat && session.folder && { "New conversation in its folder": () => openNew(session.folder).then((error) => error && showNews(error)) }),
     ...(buttons && { "Choose its manager": () => chooseManager(session, shownSessions().filter((other) => other !== session)) }),
   }, x, y);

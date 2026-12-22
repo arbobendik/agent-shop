@@ -34,7 +34,7 @@ export function pictureView(name) {
     top = held(top, picture.height * scale, ground.clientHeight);
     picture.node.style.transform = `translate(${left}px, ${top}px) scale(${scale})`;
     picture.node.classList.toggle("points", scale * devicePixelRatio >= 2);
-    facts.textContent = `${picture.width} × ${picture.height} pixels, ${sizeOf(bytes)}, at ${Math.round(100 * scale * devicePixelRatio)} %`;
+    facts.textContent = [`${picture.width} × ${picture.height} pixels`, bytes && sizeOf(bytes), `at ${Math.round(100 * scale * devicePixelRatio)} %`].filter(Boolean).join(", ");
   }
   // The point of the picture at x, y stays there.
   function zoom(wanted, x = ground.clientWidth / 2, y = ground.clientHeight / 2) {

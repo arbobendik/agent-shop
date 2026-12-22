@@ -44,7 +44,7 @@ export function look({ state, trouble, manager, job }) {
 }
 
 function fact(name, value, label, tone, detail = "") {
-  const node = element("li", { class: tone }, icon(name), String(value), element("span", { class: "label" }, ` ${label}`));
+  const node = element("li", { class: `${name} ${tone}` }, icon(name), String(value), element("span", { class: "label" }, ` ${label}`));
   node.title = `${value} ${label}${detail}`;
   return node;
 }
