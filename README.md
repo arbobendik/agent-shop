@@ -21,6 +21,10 @@ Log: `journalctl --user -u agent-shop`. Remove it, keeping its data:
 
 A living session gets a message from a short-lived real session of Claude Code, the messenger, which the service starts for this one message and which has no other tool than `SendMessage`; the text is put in by a hook, word for word, and never passes through the model. An ended session is started again with the message, with its folder, model, effort and permission mode. The service calls a message delivered only when it stands in the session's transcript. The session sees it as a message from another session, not as typed by its user; a session that asks for permissions holds it back, and the page says so.
 
+## Deleting a session
+
+The popup lists every path that goes and everything that stays, with its reason. Confirmed, the service ends exactly that process, deletes only what stood in the list, looks whether all is gone, and tells the session's manager. If the list has changed since, nothing happens and the new one is shown. Its lines in `~/.claude/history.jsonl` are emptied in place. `FOLDER/.agent` goes when no other running session and none of a team works in that folder; if ended sessions used it as well, the popup asks; git checkouts inside it and what git tracks stay, links go as links. Programs that the session left running aren't ended.
+
 ## Limits
 
 - VSCodium itself doesn't check whether a session is already running elsewhere, so opening a running one there can still make two processes.
