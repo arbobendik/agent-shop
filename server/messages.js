@@ -1,0 +1,99 @@
+// Bendik's words to a session: by the messenger to a living one, as the prompt of a new start to an ended one.
+// Delivered means that the text stands in the session's own transcript, not that somebody said so.
+import { startSession } from "./gate.js"
+import { sendThroughMessenger } from "./messenger.js"
+import { startOf, waitForEnd } from "./processes.js"
+import { readHolders } from "./registry.js"
+import { Refusal, sendJson } from "./requests.js"
+import { environment, tell, transcriptOf } from "./sessions.js"
+import { readAgain } from "./watch.js"
+
+const TEXTS = { warning: "FINAL WARNING BEFORE PERMANENT DELETION FOR YOUR ACTIONS", praise: "Good job, continue :)" }
+const SUMMARY = "Message from the owner"
+const LONGEST_TEXT = 100_000
+const TAKEN_WITHIN = 8000 // after the messenger has ended; the text usually stands there before
+const READ_WITHIN = 5000 // then the page hears that it waits
+const STARTED_WITHIN = 60_000
+const ENVELOPE = /<cross-session-message[^>]*>\n([^]*)\n<\/cross-session-message>/
+const COMMAND = /<command-name>([^<]*)<\/command-name>[^]*?<command-args>([^]*?)<\/command-args>/
+
+const underway = new Map() // session: {text, taken, read}, each of the two a function to call
+
+const plain = content => typeof content === "string" ? content : (content ?? []).map(part => part.text ?? "").join("\n")
+
+// The text a transcript entry brings from outside, as it was sent.
+export function broughtText(entry) {
+    const content = plain(entry.type === "queue-operation" ? entry.content : entry.type === "attachment" ? entry.attachment.prompt : entry.message?.content)
+    const [, name, args] = content.match(COMMAND) ?? []
+    // Claude Code writes the end of its own envelope with a backslash when it stands inside a message.
+    return (name ? `${name} ${args}` : content.match(ENVELOPE)?.[1].replaceAll("<\\/cross-session-message", "</cross-session-message") ?? content).trim()
+}
+
+export function noticeMessage(id, entry) {
+    const message = underway.get(id)
+    const isQueued = entry.type === "queue-operation" && entry.operation === "enqueue"
+    const isRead = entry.type === "user" || entry.type === "attachment" && entry.attachment.type === "queued_command"
+    if (!message || !isQueued && !isRead || broughtText(entry) !== message.text) return
+    message.taken()
+    if (isRead) message.read(Date.now())
+}
+
+const within = (promise, time) => Promise.race([promise, new Promise(resolve => setTimeout(resolve, time, null))])
+
+// When the message was read, or null if the process ended before.
+async function readOrOver(id, pid, read) {
+    const { over, stop } = waitForEnd(pid), at = await Promise.race([read, over])
+    stop()
+    if (at) return at
+    await readAgain(id)
+    return Promise.race([read, null])
+}
+
+async function toLiving(holder, text, taken) {
+    if (!holder.socket) throw new Refusal(409, "This session's process has no way to take messages.")
+    const { failed, said } = await sendThroughMessenger(holder.socket, text, SUMMARY)
+    if (failed) throw new Refusal(502, `The message wasn't sent: ${said ?? "the messenger ended without sending it"}`)
+    if (await within(taken, TAKEN_WITHIN) !== null) return
+    if (await startOf(holder.pid) !== holder.start) throw new Refusal(409, "The session ended before it took the message. Send it again to wake it up.")
+    throw new Refusal(504, "The session hasn't taken the message. Sessions that ask for permissions hold such messages back. It isn't sent again.")
+}
+
+async function toEnded(id, text, read) {
+    if (!transcriptOf(id)) throw new Refusal(404, "This session isn't known.")
+    const { folder, model, effort, skipsPermissions, fromEditor, ownPrompt } = transcriptOf(id)
+    if (!folder || !model || !effort) throw new Refusal(409, "The folder, model or effort of this session isn't known, so it can't be started again.")
+    const started = await startSession({ id, folder, model, effort, skipsPermissions, wrapped: fromEditor && !ownPrompt, prompt: text, resume: true, environment })
+    if (!started.ok) throw new Refusal(409, `Process ${started.held.pid} just took this session. Send the message again.`)
+    const at = await within(readOrOver(id, started.pid, read), STARTED_WITHIN)
+    if (at === null) throw new Refusal(504, `The session was started, but the message doesn't stand in its transcript. ${started.log} may say why.`)
+}
+
+// {delivered: true, at} or {delivered: false, waiting: sentence}, otherwise a Refusal with the reason.
+export async function deliver(id, given) {
+    const text = given.trim()
+    if (!text || text.length > LONGEST_TEXT) throw new Refusal(400, `A message has between 1 and ${LONGEST_TEXT} characters.`)
+    if (underway.has(id)) throw new Refusal(409, "The message before this one hasn't been read yet.")
+    const message = { text }, taken = new Promise(resolve => { message.taken = () => resolve(true) }), read = new Promise(resolve => { message.read = resolve })
+    underway.set(id, message)
+    const holder = (await readHolders()).findLast(holder => holder.id === id)
+    const failure = await (holder ? toLiving(holder, text, taken) : toEnded(id, text, read)).then(() => null, error => error)
+    if (failure) underway.delete(id)
+    if (failure) throw failure
+    // A waiting message is lost when the process ends before it has read it.
+    readOrOver(id, holder?.pid, read).then(at => {
+        underway.delete(id)
+        tell(at ? { type: "delivered", id, text, at } : { type: "undelivered", id, text })
+    })
+    const at = await within(read, READ_WITHIN)
+    return at ? { delivered: true, at } : { delivered: false, waiting: "It stands in the session's inbox and is read after the running step." }
+}
+
+export async function sendFixedText(request, response, [, id], { kind }) {
+    if (!Object.hasOwn(TEXTS, kind ?? "")) throw new Refusal(400, "The message must be a warning or a praise.")
+    sendJson(response, 200, await deliver(id, TEXTS[kind]))
+}
+
+export async function sendHisText(request, response, [, id], { text }) {
+    if (typeof text !== "string") throw new Refusal(400, "The text is missing.")
+    sendJson(response, 200, await deliver(id, text))
+}

@@ -1,13 +1,14 @@
 // Keeps the sessions up to date by file notifications.
 import { watch } from "node:fs"
 import { lstat, mkdir, readdir, readFile } from "node:fs/promises"
-import { join } from "node:path"
+import { basename, join } from "node:path"
 import { BACKGROUNDS } from "./backgrounds.js"
-import { CLAUDE_HOME, SHOP_HOME } from "./config.js"
+import { CLAUDE_HOME, MESSENGER_FOLDER, SHOP_HOME } from "./config.js"
 import { readHierarchy } from "./hierarchy.js"
+import { noticeMessage } from "./messages.js"
 import { attempt, inTurn, soon } from "./queue.js"
 import { REGISTRY, readHolders, tellNewHolders, watchForDeath } from "./registry.js"
-import { applySettings, known, publish, publishAll, record, sessionIds, setHierarchy } from "./sessions.js"
+import { applySettings, known, publish, publishAll, record, sessionIds, setHierarchy, transcriptOf } from "./sessions.js"
 import { tellViewers } from "./streams.js"
 import { parse } from "./tail.js"
 import { newTranscript, readOn } from "./transcript.js"
@@ -23,12 +24,18 @@ async function readTranscript(id, file) {
     const entry = record(id), wasKnown = known(id)
     if (entry.transcript?.file !== file) entry.transcript = newTranscript(file)
     const unreadable = Math.max(0, entry.transcript.unreadable)
-    if (!await readOn(entry.transcript, (read, at) => tellViewers(id, read, at))) entry.transcript = null
+    if (!await readOn(entry.transcript, (read, at) => {
+        noticeMessage(id, read)
+        tellViewers(id, read, at)
+    })) entry.transcript = null
     if (entry.transcript?.unreadable > unreadable) console.error(`${file}: ${entry.transcript.unreadable} lines couldn't be read`)
     entry.subagents = (await ifThere(readdir(join(file.slice(0, -".jsonl".length), "subagents"))) ?? []).filter(name => name.endsWith(".jsonl")).length
     // Others may have this one as their manager.
     known(id) === wasKnown ? publish(id) : publishAll()
 }
+
+// What stands in the transcript now, without waiting for a notification.
+export const readAgain = id => inTurn(() => readTranscript(id, transcriptOf(id).file))
 
 async function watchFolder(name) {
     const folder = join(PROJECTS, name)
@@ -50,7 +57,9 @@ async function watchFolder(name) {
 }
 
 async function readRegistry() {
-    const holders = await readHolders(), held = new Map(holders.map(holder => [holder.id, holder]))
+    // The messenger is a tool of ours, no session of his.
+    const holders = (await readHolders()).filter(({ folder }) => basename(folder) !== basename(MESSENGER_FOLDER))
+    const held = new Map(holders.map(holder => [holder.id, holder]))
     watchForDeath(holders, () => soon(REGISTRY, readRegistry))
     for (const id of new Set([...sessionIds(), ...held.keys()])) record(id).holder = held.get(id) ?? null
     publishAll()
