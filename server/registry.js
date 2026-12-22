@@ -4,7 +4,7 @@ import { readdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { CLAUDE_HOME } from "./config.js"
 import { readLock } from "./locks.js"
-import { kindOfProcess, readIfThere, startOf } from "./processes.js"
+import { argumentsOf, kindOfProcess, readIfThere, startOf, takesMore } from "./processes.js"
 import { parse } from "./tail.js"
 
 export const REGISTRY = join(CLAUDE_HOME, "sessions")
@@ -16,10 +16,12 @@ async function readHolder(name) {
     const text = await readIfThere(join(REGISTRY, name)).catch(() => null)
     const entry = text && await parse(text).then(value => value, () => null)
     if (!SESSION_ID.test(entry?.sessionId) || await startOf(entry.pid) !== entry.procStart) return null
-    const lock = await readLock(entry.sessionId)
+    const lock = await readLock(entry.sessionId), isOurs = lock?.pid === entry.pid, kind = isOurs ? lock.kind : await kindOfProcess(entry.pid)
     return {
         id: entry.sessionId, pid: entry.pid, start: entry.procStart, startedAt: entry.startedAt, name: entry.name, folder: entry.cwd,
-        kind: lock?.pid === entry.pid ? lock.kind : await kindOfProcess(entry.pid), socket: entry.messagingSocketPath,
+        kind, socket: entry.messagingSocketPath,
+        // One that the service started gets its one message from a file, whatever its start line says.
+        endsWithTurn: kind === "headless" && (isOurs || !takesMore(await argumentsOf(entry.pid))),
         state: entry.status ?? "busy", stateSince: entry.statusUpdatedAt ?? entry.startedAt,
     }
 }

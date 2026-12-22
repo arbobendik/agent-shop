@@ -55,7 +55,7 @@ export async function keepText(id, given) {
     const text = checkedText(given), session = sessionOfId(id)
     if (!session) throw new Refusal(404, "This session isn't known.")
     if (session.state === "ended") throw new Refusal(409, "The session has ended already; send the message normally, it wakes it up.")
-    if (!session.canKeep) throw new Refusal(409, "The session is held open by another program, so nobody knows when it is over.")
+    if (!session.canKeep) throw new Refusal(409, "The session is held open by another program, so its process doesn't end with its turn.")
     if (texts.has(id)) throw new Refusal(409, "A message is waiting for the end of this session's turn already.")
     if (session.job && session.job.step !== "failed") throw new Refusal(409, `A ${session.job.kind} of this session is running.`)
     reached.delete(id)

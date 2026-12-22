@@ -10,7 +10,7 @@ async function known(number, kind) {
     session(number, at(`K${number}`))
     const process = await living(number, at(`K${number}`)), entry = record(ID(number))
     await readOn(entry.transcript = newTranscript(at(`claude/projects/p/${ID(number)}.jsonl`)), () => {})
-    entry.holder = { ...(await readHolders()).find(({ id }) => id === ID(number)), kind }
+    entry.holder = { ...(await readHolders()).find(({ id }) => id === ID(number)), kind, endsWithTurn: kind === "headless" }
     return process
 }
 const answer = async number => {
@@ -19,7 +19,7 @@ const answer = async number => {
     return body
 }
 
-test("only a headless session that runs can have a message for the end of its turn, and only one", async () => {
+test("only a session whose process ends with its turn can have a message for the end of its turn, and only one", async () => {
     applySettings({ chat: true })
     await known(1, "headless")
     await known(2, "editor")
