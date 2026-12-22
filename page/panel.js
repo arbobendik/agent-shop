@@ -6,6 +6,8 @@ import { call } from "/stream.js";
 const FOR_THE_SERVICE = ["panel", "frameReady", "state", "draft"];
 
 const panels = new Map();
+// Where he reads in each chat, for its next window; also over a reload of the page.
+const placeOf = (panel) => `place ${panel}`;
 
 // The full view of a session in a frame of the other origin. It has no secret: what it says goes through this page.
 export function createPanel({ panel, url }, { place, onReady, onLoaded, onLost, onLeave }) {
@@ -18,7 +20,12 @@ export function createPanel({ panel, url }, { place, onReady, onLoaded, onLost, 
     // One after the other, so that they arrive in the order in which the frame sent them.
     if (FOR_THE_SERVICE.includes(data.type)) sending = sending.then(() => call("POST", `/api/panels/${panel}/message`, data));
     view = data.view ?? view;
-    if (data.type === "frameReady") onReady();
+    if (data.type === "frameReady") {
+      const place = JSON.parse(sessionStorage.getItem(placeOf(panel)));
+      frame.contentWindow.postMessage({ type: "place", view, place }, FRAMES);
+      onReady();
+    }
+    if (data.type === "place") sessionStorage.setItem(placeOf(panel), JSON.stringify(data.place));
     if (data.type === "loaded") onLoaded();
     if (data.type === "link" && /^https?:\/\//.test(data.url)) window.open(data.url, "_blank", "noopener");
     if (data.type === "leave") onLeave();
@@ -44,7 +51,10 @@ export function createPanel({ panel, url }, { place, onReady, onLoaded, onLost, 
     tile: (tile) => showAside(asides, tile, answer),
     clipboard: (text) => navigator.clipboard.writeText(text).then(() => {}, () => showAside(asides, { kind: "copy", text })),
     reveal: () => frame.animate({ opacity: [0.3, 1] }, 600),
-    close: () => call("DELETE", `/api/panels/${panel}`),
+    close() {
+      sessionStorage.removeItem(placeOf(panel));
+      return call("DELETE", `/api/panels/${panel}`);
+    },
   };
   place.append(asides, frame);
   panels.set(panel, self);
