@@ -4,26 +4,38 @@ A local service that shows all Claude Code sessions on this machine and how they
 
 ## Install
 
-`./install.sh [HIERARCHY_FILE]` copies the checked-out commit to `~/.local/share/agent-shop/app` and runs it as the user service `agent-shop`, from now on at every login. Run it again to update. The page is at http://127.0.0.1:9000; reload it after an update. It needs Node 26, git, curl, systemd and `waitpid` (util-linux).
+`./install.sh [HIERARCHY_FILE]` copies the checked-out commit to `~/.local/share/agent-shop/app` and runs it as the user service `agent-shop`, from now on at every login. Run it again to update. The page is at http://127.0.0.1:9000 and loads itself anew after an update. Sessions go on meanwhile. It needs Claude Code in `/opt/claude-code`, Node 26, git, curl, systemd and `waitpid` (util-linux); for the full view of a chat also Claude Code's extension in VSCodium. Without the extension a chat shows the conversation in a simpler view.
 
 In `~/.local/share/agent-shop`:
 
-- `settings.json`: `{"chat": false, "buttons": false}`. `chat` allows writing in chat windows, `buttons` the five buttons; what is false or missing, the service refuses.
-  `"environment": {NAME: VALUE}` there is given to every session the service starts, also one that a message wakes up. Model, effort and permission mode are always those the session had; its effort outranks the one in Claude Code's own settings.
+- `settings.json`: `{"chat": false, "buttons": false}`. `chat` allows writing in chat windows, `buttons` the five buttons and choosing a manager; what is false or missing, the service refuses. A change counts at once, without a restart. Switched off, `buttons` stops a copy, swap or deletion at its next step, and `chat` keeps a waiting message from being sent.
+  `"environment": {NAME: VALUE}` there is given to every session the service starts, also one that a message wakes up. Such a session also compacts its context at 700,000 tokens. Model, effort and permission mode are always those the session had; its effort outranks the one in Claude Code's own settings.
 - `hierarchy.json`: `{"teamsFolder": FOLDER, "teams": {FILE: MANAGER-ID}, "parents": {SESSION-ID: MANAGER-ID or null}}`. A team file has lines of the form `workspace session-id`; `parents` outranks the team files.
 - `backgrounds/SESSION-ID.html`: what a session shows as its background, up to 256 KB, without scripts and network.
+
+- `jobs`, `kept`, `locks`, `panel`, `starts`: what the service itself remembers, such as unfinished copies, messages that wait, and drafts in chats.
 
 Log: `journalctl --user -u agent-shop`. Remove it, keeping its data:
 
     systemctl --user disable --now agent-shop; rm -r ~/.config/systemd/user/agent-shop.service ~/.local/share/agent-shop/app; systemctl --user daemon-reload
 
+Sessions that run in a chat of the page go on after that, each folder in a background process of its own; `systemctl --user stop 'agent-shop-panel-*'` ends them, their conversations stay. `rm -r ~/.local/share/agent-shop` removes the data, too. Claude Code's own files aren't touched by any of this.
+
+## The page
+
+Every session is a box below its manager. The rim shows its state: working, idle, needs an answer, stopped in the middle of a turn, ended. The card on it has the title and four numbers the service reads itself: errors, failed tests, the age of the background, the time since the last activity. Ended sessions without a manager are hidden behind a button above.
+
+A click on a box opens its chat at the side, as many as wanted; the border between can be moved. A chat is only a window: opening, closing or reloading it, or closing the browser, changes nothing about the session. The right mouse button on a box chooses its manager. By keyboard: arrows go from box to box, `+` and `-` zoom, F6 goes round between the graph and the chats.
+
+The five buttons: delete the session (below), a last warning, praise, copy, swap (below). The texts of the warning and the praise are fixed.
+
 ## Messages
 
-A living session gets a message from a short-lived real session of Claude Code, the messenger, which the service starts for this one message and which has no other tool than `SendMessage`; the text is put in by a hook, word for word, and never passes through the model. An ended session is started again with the message, with its folder, model, effort and permission mode. The service calls a message delivered only when it stands in the session's transcript. A living session sees it as a message from another session, not as typed by its user; a session that asks for permissions holds it back, and the page says so. A message can also wait for the end of a headless session's turn: when its process has ended, the session is started again with it, so that it is the user's own input.
+A living session gets a message from a short-lived real session of Claude Code, the messenger, which the service starts for this one message and which has no other tool than `SendMessage`; the text is put in by a hook, word for word, and never passes through the model. An ended session is started again with the message, with its folder, model, effort and permission mode. The service calls a message delivered only when it stands in the session's transcript. A living session sees it as a message from another session, not as typed by its user; a session that asks for permissions holds it back, and the page says so. "Send as mine when its turn ends" below the chat of a headless session keeps a message until its process has ended and then starts the session again with it, so that it is the user's own input. Until then it stands there and can be taken back or sent at once.
 
 ## Deleting a session
 
-The popup lists every path that goes and everything that stays, with its reason. Confirmed, the service ends exactly that process, deletes only what stood in the list, looks whether all is gone, and tells the session's manager. If the list has changed since, nothing happens and the new one is shown. Its lines in `~/.claude/history.jsonl` are emptied in place. `FOLDER/.agent` goes when no other running session and none of a team works in that folder; if ended sessions used it as well, the popup asks; git checkouts inside it and what git tracks stay, links go as links. Programs that the session left running aren't ended.
+The popup lists every path that goes and everything that stays, with its reason. Confirmed, the service ends exactly that process, deletes only what stood in the list, looks whether all is gone, and tells the session's manager. If the list has changed since, nothing happens and the new one is shown. It deletes the conversation with its subagents, its file history and temporary files, its background and its entries in Claude Code's own lists; its lines in `~/.claude/history.jsonl` are emptied in place. `FOLDER/.agent` goes when no other running session and none of a team works in that folder; if ended sessions used it as well, the popup asks; git checkouts inside it and what git tracks stay, links go as links and never what they lead to. Always left: everything in the folder outside `.agent`, the folder's `memory` in Claude Code, its line in a team file, what VSCodium remembers of it, and programs that the session left running.
 
 ## Copy and swap
 
