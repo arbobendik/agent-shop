@@ -10,13 +10,14 @@ import { attempt, inTurn, soon } from "./queue.js"
 import { REGISTRY, readHolders, tellNewHolders, watchForDeath } from "./registry.js"
 import { applySettings, known, managerOf, publish, publishAll, record, sessionIds, setHierarchy, transcriptOf } from "./sessions.js"
 import { noteStarters, readStarters } from "./starters.js"
+import { statusOf } from "./status.js"
 import { tellViewers } from "./streams.js"
 import { parse } from "./tail.js"
 import { newTranscript, readOn } from "./transcript.js"
 
 const PROJECTS = join(CLAUDE_HOME, "projects")
 const TRANSCRIPT = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$/
-const BACKGROUND = /^([0-9a-f-]{36})\.html$/
+const BACKGROUND = /^([0-9a-f-]{36})\.(html|json)$/
 const folders = new Map() // project folder: its watcher
 
 const ifThere = promise => promise.then(value => value, error => ["ENOENT", "ENOTDIR"].includes(error.code) ? null : Promise.reject(error))
@@ -77,6 +78,21 @@ async function readBackground(id) {
     publish(id)
 }
 
+async function readStatus(id) {
+    record(id).status = await statusOf(id, picture => {
+        const { status } = record(id)
+        if (status) status.picture = picture
+        publish(id)
+    })
+    publish(id)
+}
+
+// What a session has put there for its box.
+const readOwn = name => {
+    const [, id, kind] = name.match(BACKGROUND)
+    return kind === "html" ? readBackground(id) : readStatus(id)
+}
+
 async function readSettings() {
     const text = await ifThere(readFile(join(SHOP_HOME, "settings.json"), "utf8"))
     applySettings(text === null ? {} : await parse(text))
@@ -97,7 +113,7 @@ async function readAll() {
     for (const name of await readdir(PROJECTS)) await attempt(name, () => watchFolder(name))
     isAllRead = true
     await attempt(REGISTRY, readRegistry)
-    for (const name of await readdir(BACKGROUNDS)) if (BACKGROUND.test(name)) await readBackground(name.slice(0, -".html".length))
+    for (const name of await readdir(BACKGROUNDS)) if (BACKGROUND.test(name)) await readOwn(name)
 }
 
 export async function start() {
@@ -110,8 +126,7 @@ export async function start() {
         if (name === "settings.json") soon("settings", readSettings)
     })
     watch(BACKGROUNDS, (_, name) => {
-        const id = name?.match(BACKGROUND)?.[1]
-        if (id) soon(name, () => readBackground(id))
+        if (BACKGROUND.test(name)) soon(name, () => readOwn(name))
     })
     watch(REGISTRY, () => soon(REGISTRY, readRegistry))
     watch(PROJECTS, (_, name) => name && soon(join(PROJECTS, name), () => watchFolder(name)))
