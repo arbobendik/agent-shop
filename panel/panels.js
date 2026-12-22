@@ -8,12 +8,14 @@ import { installedExtension } from "./extension.js"
 import { parentOf } from "./process.js"
 import { SOCKETS, startUnit } from "./unit.js"
 import { FRAMES_PORT } from "../server/config.js"
+import { deliver } from "../server/messages.js"
 
 const keyOf = folder => createHash("sha256").update(folder).digest("hex").slice(0, 16)
 const urlOf = panel => `http://127.0.0.1:${FRAMES_PORT}/panel/${panel}`
 
 export class Panels {
     backgrounds = new Map() // key of the folder: Background
+    holders = new Map() // session: {pid, kind, state} of the process that runs it
     actions = false
     // emit puts an event of the contract on the stream.
     constructor(emit) {
@@ -35,6 +37,7 @@ export class Panels {
             },
         })
         background.send({ type: "actions", allowed: this.actions })
+        for (const [session, holder] of this.holders) background.send({ type: "holder", session, holder })
         this.backgrounds.set(key, background)
         return background
     }
@@ -49,19 +52,35 @@ export class Panels {
         return background
     }
 
-    // {panel, url}, or {held} when a process that isn't ours has the session. A session with a panel keeps that one.
-    async open({ session, folder, held }) {
+    // Who runs a session, or null; every background process hears of it.
+    noteHolder(session, holder) {
+        if (JSON.stringify(this.holders.get(session) ?? null) === JSON.stringify(holder)) return
+        if (holder) this.holders.set(session, holder)
+        else this.holders.delete(session)
+        this.tellAll({ type: "holder", session, holder })
+    }
+
+    // {panel, url}. A session with a panel keeps that one.
+    async open({ session, folder }) {
         const key = keyOf(folder)
-        if (held) await this.backgrounds.get(key)?.listens()
-        const owner = held && [...this.backgrounds.values()].find(({ pid }) => pid && pid === parentOf(held.pid))
-        if (held && !owner) return { held }
+        const holder = this.holders.get(session)
+        if (holder?.kind === "panel") await this.backgrounds.get(key)?.listens()
+        const owner = holder && [...this.backgrounds.values()].find(({ pid }) => pid && pid === parentOf(holder.pid))
         const background = owner ?? this.backgrounds.get(key) ?? this.start(folder)
         const panel = await background.open(session)
         return { panel, url: urlOf(panel) }
     }
+    async say({ request, session, text }, from) {
+        const outcome = await deliver(session, text).then(
+            result => result,
+            error => ({ error: `Not delivered: ${error.message}` }),
+        )
+        from.send({ type: "said", request, outcome })
+    }
 
     RECEIVE = {
         hello: () => {},
+        say: (message, from) => this.say(message, from),
         opened: ({ panel, title, beside }) => this.emit({ type: "opened", panel, url: urlOf(panel), title, beside }),
         gone: message => this.emit({ ...message, type: "closed" }),
         // Its socket closes in a moment; a chat that is opened now gets a new process.

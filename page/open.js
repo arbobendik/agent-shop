@@ -70,10 +70,9 @@ async function askForPanel(id) {
   if (answer.panel && views.get(id) === view && !view.panel) showPanel(view, answer);
 }
 
-// Where no other process holds the session, the full view can have it. Asking for it starts nothing.
-function offerPanel(id, view, { state, kind }, chat) {
-  const may = chat && (state === "ended" || kind === "panel");
-  if (!may) view.askAt = 0;
+// Every session has the full view, whoever runs it. Asking for it starts nothing.
+function offerPanel(id, view, chat) {
+  if (!chat) view.askAt = 0;
   else if (!view.panel && Date.now() >= view.askAt) askForPanel(id);
 }
 
@@ -140,7 +139,7 @@ export function showOpen(sessions, chat) {
     tile.symbols.replaceChildren(...symbols(session));
     tile.facts.replaceChildren(...factItems(session));
     reader.show(session, chat);
-    offerPanel(id, view, session, chat);
+    offerPanel(id, view, chat);
   }
 }
 

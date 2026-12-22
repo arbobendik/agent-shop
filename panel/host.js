@@ -140,15 +140,25 @@ const RECEIVE = {
     },
     visible: ({ panel: id, visible }) => panel(id).setVisible(visible),
     answer: ({ id, value }) => window.answer(id, value),
-    // Another process took one of our sessions: ours ends at once.
-    taken: ({ session, held }) => {
-        if (parentOf(held.pid) === process.pid) return
-        for (const unseen of window.panels.values()) if (unseen.conversation.release(session)) unseen.dispose({ reason: "held", held })
+    // Who runs a session now, or null. One that another process took is no longer ours: our process ends at once.
+    holder: ({ session, holder }) => {
+        const other = holder && parentOf(holder.pid) !== process.pid
+        if (other) window.holders.set(session, holder)
+        else window.holders.delete(session)
+        for (const { conversation } of window.panels.values()) {
+            if (other) conversation.release(session)
+            conversation.noteHolder(session)
+        }
+    },
+    said: message => window.said(message),
+    // A message that had to wait is lost: its process ended before it read it.
+    undelivered: ({ session }) => {
+        for (const { conversation } of window.panels.values()) conversation.lost(session)
     },
     deleted: ({ session }) => {
         for (const its of window.panels.values())
             if (its.session === session) {
-                its.conversation.release(session)
+                its.conversation.end()
                 its.dispose({ reason: "This session was deleted." })
             }
     },

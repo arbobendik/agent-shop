@@ -6,10 +6,8 @@ import { viewFile } from "./extension.js"
 import { draftsFile, Memory } from "./memory.js"
 import { Panels } from "./panels.js"
 import { PORT, SHOP_HOME } from "../server/config.js"
-import { mayStart } from "../server/gate.js"
-import { onHolder } from "../server/registry.js"
 import { COMMON_HEADERS, Refusal, sendJson } from "../server/requests.js"
-import { allowed, everything, onChange, tell } from "../server/sessions.js"
+import { allowed, everything, onChange, tell, transcriptOf } from "../server/sessions.js"
 
 // A pasted picture or document goes to the background process in one message.
 const LARGEST_MESSAGE = 48 << 20
@@ -41,10 +39,16 @@ function forget(session) {
     if (DRAFTS.get(session)) DRAFTS.update(session, undefined)
 }
 
+// mode: the permission mode in the view's words, where it is known.
+const holderOf = ({ id, pid, kind, state }) =>
+    pid ? { pid, kind, state, mode: transcriptOf(id)?.skipsPermissions ? "bypassPermissions" : "default" } : null
+
 export function startPanels() {
-    onHolder(({ session, ...held }) => panels.tellAll({ type: "taken", session, held }))
-    onChange(({ type, id }) => {
+    onChange(({ type, id, session, sessions }) => {
+        if (type === "session") panels.noteHolder(session.id, holderOf(session))
+        if (type === "sessions") for (const one of sessions) panels.noteHolder(one.id, holderOf(one))
         if (type === "sessions") panels.allow(allowed.chat)
+        if (type === "undelivered") panels.tellAll({ type, session: id })
         if (type === "gone") forget(id)
     })
 }
@@ -62,9 +66,7 @@ const attribute = value =>
 async function openPanel(request, response, match, { session, folder }) {
     const place = session ? everything().sessions.find(({ id }) => id === session)?.folder : folder
     if (!place || !existsSync(place)) throw new Refusal(404, "The folder of this session doesn't exist any more.")
-    const { held } = session ? await mayStart(session) : {}
-    // {held}: another process has this session; its conversation is shown without one of ours.
-    sendJson(response, 200, await panels.open({ session, folder: place, held }))
+    sendJson(response, 200, await panels.open({ session, folder: place }))
 }
 
 async function sendFrame(request, response, [, panel]) {
