@@ -1,14 +1,14 @@
 import assert from "node:assert/strict"
 import { appendFileSync, renameSync, unlinkSync } from "node:fs"
 import { test } from "node:test"
-import { at, ID, living, put } from "./world.js"
+import { at, ID, living, png, put } from "./world.js"
 
 const { momentOf, readStatus } = await import("../server/status.js")
 const { callText, lastSentence, sendSeenPicture } = await import("../server/seen.js")
 const { sessionOfId } = await import("../server/sessions.js")
 const { start } = await import("../server/watch.js")
 
-const PNG = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(40), Buffer.from("IEND....")])
+const PNG = png()
 const clock = (day, time) => new Date(`2026-12-${day}T${time}:00`).getTime()
 const file = number => at(`claude/projects/p/${ID(number)}.jsonl`)
 const image = (data, media_type = "image/png") => ({ type: "image", source: { type: "base64", media_type, data: Buffer.from(data).toString("base64") } })

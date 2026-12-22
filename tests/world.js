@@ -41,3 +41,10 @@ export async function living(number, folder, starter = null) {
     if (number) put(`claude/sessions/${child.pid}.json`, JSON.stringify({ pid: child.pid, procStart: startOf(child.pid), sessionId: ID(number), cwd: folder, startedAt: 1, name: `live-${number}` }))
     return child
 }
+// The head and the end of a PNG that says it has this size, with some words in between instead of points.
+export function png(width = 4, height = 3, words = "") {
+    const head = Buffer.from("89504e470d0a1a0a0000000d4948445200000000000000000800000000", "hex")
+    head.writeUInt32BE(width, 16)
+    head.writeUInt32BE(height, 20)
+    return Buffer.concat([head, Buffer.alloc(4), Buffer.from(words), Buffer.from("IEND....")])
+}
