@@ -1,0 +1,109 @@
+import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { mkdirSync, renameSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs"
+import { createServer } from "node:http"
+import { after, test } from "node:test"
+import { at, put } from "./world.js"
+
+const { ShownFile, sendShownFile } = await import("../server/shown-files.js")
+const PICTURE = "<svg xmlns='http://www.w3.org/2000/svg'/>"
+
+const server = createServer((request, response) => sendShownFile(request, response, request.url.match(/\/file\/(.+)/))
+    .catch(({ status, message }) => response.writeHead(status).end(message)))
+await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
+const open = []
+after(() => {
+    open.forEach(file => file.close())
+    server.closeAllConnections()
+    server.close()
+})
+const fetched = ({ id }, headers) => fetch(`http://127.0.0.1:${server.address().port}/file/${id}`, { headers })
+
+// Opens a file as a page does; `next` waits for what is told next about it.
+function shown(name) {
+    const told = [], waiting = []
+    const file = new ShownFile(at(name), event => waiting.length ? waiting.shift()(event) : told.push(event))
+    open.push(file)
+    return { file, told, next: () => told.length ? Promise.resolve(told.shift()) : new Promise(resolve => waiting.push(resolve)) }
+}
+const pause = () => new Promise(resolve => setTimeout(resolve, 400))
+
+test("a picture comes with its exact type and without any rights", async () => {
+    put("a/one.PNG", "picture")
+    const { file, next } = shown("a/one.PNG")
+    assert.deepEqual([(await next()).size, file.error], [7, undefined])
+    const answer = await fetched(file)
+    assert.deepEqual([answer.status, await answer.text()], [200, "picture"])
+    assert.deepEqual(["content-type", "x-content-type-options", "content-security-policy"].map(name => answer.headers.get(name)),
+        ["image/png", "nosniff", "sandbox; default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"])
+    file.close()
+    assert.equal((await fetched(file)).status, 404)
+})
+
+test("SVG is given as a picture only, never as a page", async () => {
+    put("a/two.svg", PICTURE)
+    const { file, next } = shown("a/two.svg")
+    await next()
+    assert.equal((await fetched(file)).status, 403)
+    assert.equal((await fetched(file, { "sec-fetch-dest": "document" })).status, 403)
+})
+
+test("what isn't a picture says why in a sentence, and nothing of it is read", async () => {
+    put("a/key.txt", "secret")
+    put("a/empty.png", "")
+    put("a/huge.png", "x")
+    truncateSync(at("a/huge.png"), (100 << 20) + 1)
+    mkdirSync(at("a/folder.png"))
+    execFileSync("mkfifo", [at("a/pipe.png")])
+    symlinkSync("round.png", at("a/round.png"))
+    const why = { "key.txt": "This kind of file can't be shown.", "empty.png": "This file is empty.", "huge.png": "This picture is larger than 100 MB, so it isn't shown.",
+        "folder.png": "This is a folder.", "pipe.png": "This isn't a regular file, so it isn't opened.", "round.png": "This link leads to itself.", "none.png": "This file isn't there." }
+    for (const [name, sentence] of Object.entries(why)) {
+        const { file, next } = shown(`a/${name}`)
+        assert.equal((await next()).error, sentence)
+        assert.deepEqual([(await fetched(file)).status, file.error], [404, sentence])
+    }
+})
+
+test("a new version is told: written in place, moved over it, or after its folder was made anew", async () => {
+    put("b/deep/one.png", "1")
+    const one = shown("b/deep/one.png"), first = await one.next()
+    put("b/deep/one.png", "22")
+    const second = await one.next()
+    assert.deepEqual([second.size, second.version === first.version], [2, false])
+    put("b/deep/other.png", "333")
+    await pause()
+    assert.deepEqual(one.told, [])
+    renameSync(at("b/deep/other.png"), at("b/deep/one.png"))
+    assert.equal((await one.next()).size, 3)
+    rmSync(at("b"), { recursive: true })
+    assert.equal((await one.next()).error, "This file isn't there.")
+    put("b/deep/one.png", "4444")
+    assert.equal((await one.next()).size, 4)
+})
+
+test("a link shows its true path, and follows when it or its aim changes", async () => {
+    put("c/run-1/plot.png", "1")
+    put("c/run-2/plot.png", "22")
+    symlinkSync("run-1/plot.png", at("c/latest.png"))
+    const link = shown("c/latest.png")
+    assert.equal((await link.next()).real, at("c/run-1/plot.png"))
+    writeFileSync(at("c/run-1/plot.png"), "333")
+    assert.equal((await link.next()).size, 3)
+    symlinkSync("run-2/plot.png", at("c/new"))
+    renameSync(at("c/new"), at("c/latest.png"))
+    const now = await link.next()
+    assert.deepEqual([now.real, now.size], [at("c/run-2/plot.png"), 2])
+    assert.equal(await (await fetched(link.file)).text(), "22")
+})
+
+test("a file replaced by a link after it was looked at isn't followed", async () => {
+    put("d/one.png", "1")
+    put("d/secret", "secret")
+    const { file, next } = shown("d/one.png")
+    await next()
+    rmSync(at("d/one.png"))
+    symlinkSync("secret", at("d/one.png"))
+    const answer = await fetched(file)
+    assert.deepEqual([answer.status, (await answer.text()).includes("secret")], [404, false])
+})
