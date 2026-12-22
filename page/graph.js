@@ -208,7 +208,10 @@ export function showBox(id) {
   bringIntoView(placed.boxes.get(id));
 }
 export const focusGraph = () => WORLD.querySelector('.open[tabindex="0"]')?.focus({ preventScroll: true });
-export const onOpen = (open) => WORLD.addEventListener("click", ({ target }) => target.closest(".box") && !target.closest(".actions") && open(target.closest(".box").dataset.id));
+export const onOpen = (open, openPicture) => WORLD.addEventListener("click", ({ target }) => {
+  const box = target.closest(".box");
+  if (box && !target.closest(".actions")) (target.closest(".has-picture .background") ? openPicture : open)(box.dataset.id);
+});
 
 // The menu of a box: the right mouse button, the menu key or Shift+F10. With the keyboard it opens at the box.
 export const onMenu = (open) => WORLD.addEventListener("contextmenu", (event) => {
