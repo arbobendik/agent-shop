@@ -3,8 +3,9 @@ import { sizeOf } from "/dialog.js";
 import { pdfView } from "/pdf.js";
 import { pictureView } from "/picture.js";
 import { call } from "/stream.js";
+import { openedTextView } from "/whole-text.js";
 
-// Neither a text nor a picture nor a PDF: what it is, and nothing of its content.
+// None of the kinds below: what it is, and nothing of its content.
 function plainView(name, button) {
   const facts = element("p", {});
   const place = element("p", { class: "place" });
@@ -16,30 +17,35 @@ function plainView(name, button) {
   }
   return { node: element("div", { class: "plain", tabindex: "0" }, element("h3", {}, name), facts, place, copy, said), below: [], show };
 }
-const viewFor = (kind) => (kind === "application/pdf" ? pdfView : kind ? pictureView : plainView);
+const VIEWS = { "application/pdf": pdfView, "text/plain": openedTextView, undefined: plainView };
 
-// A file that the service looks after. `show` gets what the service tells of it; the first time decides how it is shown.
-export function openedView({ title }, edit, button) {
+// A file that the service looks after. `show` gets what the service tells of it, first of all what kind it is.
+export function openedView({ title, line }, edit, button) {
   const node = element("div", { class: "opened" });
   const lines = element("div", { class: "lines" });
   const trouble = element("p", { class: "note", role: "status" });
   let view = null;
   let id = null;
   let version = null;
-  // On his desktop, only by this button; the service looks anew whether the file is one to be opened.
-  const program = button("", async () => (trouble.textContent = (await call("POST", `/api/files/${id}/open`, { version })).error ?? ""));
-  program.hidden = true;
+  let kind = null;
+  // On his desktop, only by these buttons; the service looks anew whether the file is still what he sees, and one to be opened.
+  const open = async (more) => (trouble.textContent = (await call("POST", `/api/files/${id}/open`, { version, ...more })).error ?? "");
+  const program = button("", () => open({}));
+  const editor = button("Open in VSCodium", () => open({ editor: true, line }));
+  program.hidden = editor.hidden = true;
   function show(told) {
     id = told.id;
     version = told.version;
     program.hidden = !told.program;
     program.textContent = `Open in ${told.program}`;
-    if (!view) {
-      view = viewFor(told.kind)(title, button);
+    editor.hidden = !told.edits;
+    if (!view || (!told.error && told.kind !== kind)) {
+      kind = told.kind;
+      view = (VIEWS[kind] ?? pictureView)(title, button, line);
       node.replaceChildren(view.node);
       lines.replaceChildren(...view.below);
     }
     view.show({ ...told, url: `${FRAMES}/file/${id}?${told.version}` });
   }
-  return { node, below: [lines, trouble, program], show, focus: () => view?.node.focus() };
+  return { node, below: [lines, trouble, program, editor], show, focus: () => (view?.focus ?? (() => view?.node.focus()))() };
 }

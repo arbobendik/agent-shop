@@ -2,6 +2,7 @@ import { element } from "/box.js";
 import { compare } from "/compare.js";
 import { openedView } from "/opened.js";
 import { openTile, removeTile } from "/tiles.js";
+import { textView } from "/whole-text.js";
 
 const KEPT = 3;
 // The files that a chat shows beside itself, by their id: {tile, panel, show}.
@@ -12,7 +13,6 @@ const button = (label, act) => {
   node.addEventListener("click", act);
   return node;
 };
-const numbers = (count) => element("pre", { class: "numbers", "aria-hidden": "true" }, Array.from({ length: count }, (_, index) => index + 1).join("\n"));
 
 // Only the changed places with a few lines around them.
 function changesOf({ before, after }) {
@@ -24,20 +24,6 @@ function changesOf({ before, after }) {
   ]);
 }
 
-// Shows a whole text; `selection` marks its lines and brings them into view.
-function textView({ text }) {
-  const lines = element("pre", {}, text);
-  const node = element("div", { class: "file", tabindex: "0" }, numbers(text.split("\n").length), lines);
-  function select({ start, end }) {
-    const all = text.split("\n");
-    const mark = element("mark", {}, all.slice(start.line, end.line + 1).join("\n"));
-    const part = (from, to) => all.slice(from, to).map((line) => `${line}\n`).join("");
-    lines.replaceChildren(part(0, start.line), mark, `\n${part(end.line + 1)}`);
-    mark.scrollIntoView({ block: "center" });
-  }
-  return { node, select };
-}
-
 const changesView = ({ files: all }, edit) => ({
   node: element("div", { class: "changes", tabindex: "0" }, ...all.map((file, index) =>
     element("section", {}, element("h3", {}, file.path), button("Open in VSCodium", () => edit(index)), element("pre", {}, ...changesOf(file))))),
@@ -47,13 +33,21 @@ const VIEWS = { text: textView, changes: changesView, file: openedView };
 
 // The files that the service looks after: it tells what each one is, now and whenever it changes.
 const followed = () => [...files.values()].filter(({ told }) => told.kind === "file");
-export const pathsShown = () => followed().map(({ told }) => told.path);
+export const pathsShown = () => [...new Set(followed().map(({ told }) => told.path))];
 
 export function fileTold(event) {
-  const shown = followed().find(({ told }) => told.path === event.path);
-  if (!shown) return;
-  if (event.real) shown.tile.about.textContent = shown.tile.about.title = event.real;
-  shown.view.show(event);
+  for (const shown of followed()) if (shown.told.path === event.path) {
+    shown.heard = event;
+    if (event.real) shown.tile.about.textContent = shown.tile.about.title = event.real;
+    shown.view.show(event);
+  }
+}
+
+// A path he clicked in the simpler view of a chat. `owner`: with whom the tile goes; `closed` is called when he closes it.
+export function openPath(owner, path, line, beside, closed) {
+  const known = followed().find(({ told }) => told.path === path);
+  if (known) return known.tile.node.animate({ opacity: [0.3, 1] }, 600);
+  showFile(owner, { kind: "file", id: `path ${path}`, path, line, title: path.split("/").at(-1) }, beside, closed);
 }
 
 // A file or a set of changes beside the chat that wants to show it. `answer` tells the chat's process what he does.
@@ -76,14 +70,16 @@ export function showFile(panel, tile, beside, answer) {
       line = selection.start.line + 1;
       select(selection);
     };
-    const isOnDisk = told.kind === "file" || told.scheme === "file";
-    const below = [...(shown.view.below ?? []), ...(isOnDisk ? [button("Open in VSCodium", () => answer({ id, action: "edit", value: line }))] : [])];
+    const below = [...(shown.view.below ?? []), ...(told.scheme === "file" ? [button("Open in VSCodium", () => answer({ id, action: "edit", value: line }))] : [])];
     shown.tile.body.replaceChildren(shown.view.node, ...(below.length ? [element("footer", {}, ...below)] : []));
   };
+  const same = followed().find(({ told }) => told.path === path);
   files.set(id, shown);
   shown.tile.about.textContent = shown.tile.about.title = path;
   shown.show(tile);
   if (tile.selection) shown.view.select(tile.selection);
+  // Opened from both views of a chat, or from two chats: the service tells of each file only once.
+  if (tile.kind === "file" && same?.heard) fileTold(same.heard);
 }
 
 function forget(id) {
