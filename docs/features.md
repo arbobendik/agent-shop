@@ -60,6 +60,7 @@ Attach file, mention file, clear, rewind, bookmarks, export, model and effort ar
 | PDFs he clicks | A tile with Firefox's own viewer: pages, zoom, search. Scripts in it reach nothing, a click on a link does nothing; a middle click opens the link in a new tab. A new version waits for a click, because it starts at its first page. At most 100 MB. Chromium can't keep a link in a PDF from replacing the whole page, so it shows a sentence instead | yes; print and save in the viewer: no |
 | Other files he clicks (data, archives, texts over 5 MB, a pipe) | A tile with name, size, path and "Copy its path", or a sentence why not | yes |
 | Open a file in its program | A button with the program's name, only for pictures, PDF, sound, video, archives and office documents without macros, known by ending and content; not for svg, fonts, 3D and Blender files, or anything that could be run | the button yes, the programs themselves no |
+| Paths in the simpler view | A path in a message, a code mark, a tool's step or a result is a link and opens the same tiles; one that isn't whole counts from the session's folder. A text follows its file there and stands at its line | yes |
 | Files he clicks, changes of a turn | Tiles beside the chat, read only, with "Open in VSCodium" | the tiles yes, VSCodium itself no |
 | Notices, questions and choices of the extension | Above the chat | yes |
 | Commands Claude wants to run in a terminal | The command stands there; it runs in Konsole only when he clicks | the tile yes, Konsole itself no |
