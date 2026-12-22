@@ -39,3 +39,14 @@ export async function startedOn(id) {
     const found = await Promise.all(pids.map(async pid => ({ pid: Number(pid), args: await argumentsOf(pid) })))
     return found.filter(({ args }) => sessionOf(args) === id).map(({ pid, args }) => ({ pid, kind: kindOf(args) }))
 }
+
+// All processes below one, the nearest first.
+export async function childrenOf(pid) {
+    const parents = await Promise.all((await readdir("/proc")).filter(name => /^\d+$/.test(name)).map(async name => {
+        const stat = await readIfThere(`/proc/${name}/stat`)
+        return [Number(name), Number(stat?.slice(stat.lastIndexOf(")") + 2).split(" ")[1])]
+    }))
+    const found = [pid]
+    for (const parent of found) found.push(...parents.filter(([, above]) => above === parent).map(([child]) => child))
+    return found.slice(1)
+}
