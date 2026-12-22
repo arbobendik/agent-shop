@@ -38,11 +38,13 @@ function confirmNew(session, job) {
 }
 
 const showNewList = (session, job) => confirmWithList(session, {
-  title: `More to delete of ${session.name}`, doIt: "Delete for good", path: `/api/jobs/${job.id}/list`, first: job.list,
+  title: `More to delete of ${session.name}`, doIt: "Delete for good", path: `/api/jobs/${job.id}/list`, first: job.list, heir: true,
   intro: [element("p", {}, "Something has come into the list since you saw it.")],
 });
 
-const openChat = (session, job) => document.dispatchEvent(new CustomEvent("open-session", { detail: job.newSession }));
+function openChat(session, job) {
+  document.dispatchEvent(new CustomEvent("open-session", { detail: job.newSession }));
+}
 
 // What a job asks him: the words in the box and the buttons below them.
 const NEEDS = {
