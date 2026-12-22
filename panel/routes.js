@@ -13,7 +13,7 @@ import { allowed, everything, onChange, tell } from "../server/sessions.js"
 // A pasted picture or document goes to the background process in one message.
 const LARGEST_MESSAGE = 48 << 20
 const PANEL = "([0-9a-f-]{36})"
-const FROM_FRAME = ["panel", "frameReady", "state"]
+const FROM_FRAME = ["panel", "frameReady", "state", "draft"]
 // What he does with something shown above or beside the chat.
 const TILE_ACTIONS = ["answer"]
 const FRAME_FILES = ["frame.js", "frame.css"]
@@ -58,8 +58,8 @@ async function openPanel(request, response, match, { session, folder }) {
 }
 
 async function sendFrame(request, response, [, panel]) {
-    const { html, view, state } = await panels.of(here(panel)).view(panel)
-    const script = `<script nonce="${NONCE.exec(html)[1]}" src="/panel-files/frame.js" data-view='${view}' data-state='${attribute(state)}'></script>`
+    const { html, view, state, draft } = await panels.of(here(panel)).view(panel)
+    const script = `<script nonce="${NONCE.exec(html)[1]}" src="/panel-files/frame.js" data-view='${view}' data-state='${attribute(state)}' data-draft='${attribute(draft)}'></script>`
     response.writeHead(200, FRAME_HEADERS)
     response.end(html.replace("<head>", '<head><link rel="stylesheet" href="/panel-files/frame.css">').replace("<body>", "<body>" + script))
 }

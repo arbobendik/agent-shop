@@ -33,8 +33,10 @@ export class Window {
     selectionChanged = new EventEmitter()
     editors = new Map()
     mayAct = false
-    constructor({ send, log, webUri, documents, noteSaid }) {
-        Object.assign(this, { send, log, webUri, documents, noteSaid })
+    // The session a panel is being opened for.
+    opening = undefined
+    constructor({ send, log, webUri, documents, noteSaid, drafts }) {
+        Object.assign(this, { send, log, webUri, documents, noteSaid, drafts })
         const window = this
         this.group = {
             viewColumn: 1,
@@ -70,7 +72,7 @@ export class Window {
         this.tabsChanged.fire({ opened: [], closed: [tab], changed: [] })
     }
     createWebviewPanel(viewType, title) {
-        const panel = new WebviewPanel(this, viewType, title)
+        const panel = new WebviewPanel(this, viewType, title, this.opening)
         this.panels.set(panel.id, panel)
         panel.tab = this.openTab(title, new TabInputWebview(`mainThreadWebview-${viewType}`), () => panel.dispose())
         // The extension sets the view's HTML right after this call.
