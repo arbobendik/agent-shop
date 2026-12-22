@@ -3,10 +3,7 @@ import { execFileSync } from "node:child_process"
 import { chmodSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { after, test } from "node:test"
-import { at, ID as numbered, living, put } from "./world.js"
-
-// Other tests look for processes on their sessions while these start some.
-const ID = number => numbered(9000 + number)
+import { at, ID, living, put } from "./world.js"
 
 // Instead of systemd: the start line is written down, and the process is a living one.
 put("bin/systemd-run", `#!/bin/sh\nfor part; do printf '%s\\n' "$part"; done > ${at("line")}\n`)
