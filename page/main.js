@@ -1,6 +1,7 @@
 import "/squircle.js";
 import { element, icon, look, STATES, TROUBLE } from "/box.js";
-import { fit, focusBox, markFound, onOpen, settleAction, showSession, showSessions, switchActions, zoomStep } from "/graph.js";
+import { fit, focusBox, markFound, onMenu, onOpen, settleAction, showSession, showSessions, switchActions, zoomStep } from "/graph.js";
+import { chooseManager, openMenu } from "/menu.js";
 import { addEntry, openSession, PANEL_EVENTS, reconnect, settleMessage, showOpen } from "/open.js";
 import { listen } from "/stream.js";
 
@@ -133,14 +134,19 @@ SEARCH.addEventListener("keydown", (event) => {
 find("fit").addEventListener("click", ({ target }) => fit(shownSessions(), target.getAttribute("aria-pressed") === "false"));
 find("zoom-in").addEventListener("click", () => zoomStep(1));
 find("zoom-out").addEventListener("click", () => zoomStep(-1));
-onOpen((id) => {
+function openChat(id) {
   openSession(sessions.get(id));
   showOpen(sessions, chat);
+}
+onOpen(openChat);
+onMenu((id, x, y) => {
+  const session = sessions.get(id);
+  openMenu(session.name, {
+    "Open the chat": () => openChat(id),
+    "Choose its manager": () => chooseManager(session, shownSessions().filter((other) => other !== session)),
+  }, x, y);
 });
-document.addEventListener("open-session", ({ detail }) => {
-  openSession(sessions.get(detail));
-  showOpen(sessions, chat);
-});
+document.addEventListener("open-session", ({ detail }) => openChat(detail));
 setInterval(() => {
   shownSessions().forEach((session) => showSession(session, managerName(session)));
   showOpen(sessions, chat);
