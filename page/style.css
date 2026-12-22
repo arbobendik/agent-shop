@@ -92,7 +92,27 @@ main { flex: 1; min-height: 0; display: flex; }
 .field { inset: var(--rim); --radius: calc(var(--round) - var(--rim)); background: var(--empty); }
 :is([data-look="waiting"], [data-look="stopped"]) { --rim: round(max(3px, 3cqw), var(--dot)); }
 .field iframe { position: absolute; border: 0; width: 320px; height: 320px; transform-origin: 0 0; transform: scale(calc(var(--side) / 320)); }
-[data-look="ended"] .field iframe { filter: grayscale(1); opacity: .4; }
+[data-look="ended"] :is(.frames, .picture) { filter: grayscale(1); opacity: .4; }
+.frames, .picture, .picture canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.picture.old { filter: grayscale(.6) brightness(.6); }
+
+/* What the eye is to meet first: when it is done. Then a line; behind both, dark towards the bottom, the newest picture. */
+.words-shown { position: absolute; inset: auto 0 0; padding: 0 5.5cqw calc(var(--press) + var(--inset) - var(--rim) + 2.6cqw); color: var(--ink); }
+.words-shown.over-picture { padding-top: 9cqw; background: linear-gradient(#0000, #0008 32%, #000c 62%, #000d); color: #fff; text-shadow: 0 0 .25em #000b; }
+.words-shown.small-sign { inset: 39cqw 5.5cqw auto auto; padding: .1em .5em; border-radius: 4px; background: #000a; color: #fff; }
+.eta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 2.5cqw; line-height: 1.05; }
+.eta strong { font-size: 16cqw; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.eta small { font-size: clamp(9.5px, calc(4.5cqw + 4px), 20px); font-weight: 600; white-space: nowrap; }
+.eta strong:empty { display: none; }
+.eta strong:empty + small { font-weight: 500; opacity: .75; }
+.late .eta { color: var(--stopped); }
+.over-picture.late .eta, .over-picture .what.bad { color: #ff9a9d; }
+.what { font-size: clamp(9.5px, calc(3.6cqw + 4.5px), 17px); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.what.bad { color: var(--stopped); font-weight: 700; }
+.what.found { font-style: italic; opacity: .8; }
+.age { position: absolute; right: 5.5cqw; top: 39cqw; padding: .1em .5em; border-radius: 4px; background: #000a; color: #fff; font-size: clamp(9px, calc(3cqw + 4px), 15px); }
+.age:empty { display: none; }
+.box:has(.line:not([hidden])) .words-shown { visibility: hidden; }
 
 /* Closed on all sides in the colour of the state: no background can make its own drawing look like part of the card. */
 .edge { position: absolute; inset: var(--inset) var(--inset) auto; padding: var(--thin); }
@@ -110,14 +130,12 @@ main { flex: 1; min-height: 0; display: flex; }
 .facts .bad { color: var(--stopped); font-weight: 700; }
 .facts .old { color: var(--waiting); font-weight: 700; }
 .word, .title, .label { display: none; }
-.bare .title { white-space: normal; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .box:is(:hover, :focus-within) .title { display: block; }
-.box.bare .title { display: -webkit-box; }
 @container (width >= 250px) { .title { display: block; } }
 @container (width >= 270px) { .word { display: inline; } }
 @container (width < 140px) { .card { line-height: round(1.14em, var(--dot)); padding-block: round(1.8cqw, var(--dot)); } .facts li { gap: .1em; } .facts svg { width: 1em; height: 1em; } }
 /* Below this size a name in two lines would reach into the part that belongs to the agents. */
-@container (width < 125px) { .shared { display: none; } .box:not(.bare) h3 { -webkit-line-clamp: 1; } }
+@container (width < 125px) { .shared { display: none; } h3 { -webkit-line-clamp: 1; } }
 @container (width < 115px) { .facts li:nth-child(4) { display: none; } }
 @container (width < 90px) { .facts li:nth-child(3) { display: none; } }
 dialog { --radius: calc(var(--small) + 2 * var(--near)); margin: auto; width: min(760px, 92vw); max-height: 88vh; padding: 22px calc(2 * var(--near)) calc(2 * var(--near)); border: 0; background: var(--card); color: var(--ink); }
