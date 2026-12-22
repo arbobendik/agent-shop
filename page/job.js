@@ -26,7 +26,7 @@ function confirmNew(session, job) {
 }
 
 const showNewList = (session, job) => confirmWithList(session, {
-  title: `More to delete of ${session.name}`, doIt: "Delete for good", path: `/api/jobs/${job.id}/list`, job, heir: true,
+  title: `More to delete of ${session.name}`, doIt: "Delete for good", path: `/api/jobs/${job.id}/list`, job, heir: true, firstChoice: job.takesAgent,
   intro: [element("p", {}, "Something has come into the list since you saw it.")],
 });
 

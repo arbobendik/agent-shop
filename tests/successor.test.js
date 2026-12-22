@@ -97,6 +97,18 @@ test("another folder, not ticked: he is asked before the old .agent goes", async
     assert.ok(!there("T60/.agent"))
 })
 
+test("another folder, not ticked, and he says no again: .agent stays", async () => {
+    const job = await onDisk(80, { takesAgent: false, agreed: [file(80)], seen: [file(80)] }, "T81")
+    await resumeJobs()
+    await until(() => asked(job) === "confirm")
+    assert.equal(sessionOfId(job.session).job.takesAgent, false)
+    await giveAnswer(job.id, "confirm", true)
+    await until(() => asked(job) === "list")
+    await giveAnswer(job.id, "list", { digest: sessionOfId(job.session).job.list.digest, sharedAgentFolder: false })
+    await until(() => isGone(job))
+    assert.ok(has(80, "HANDOVER.md"))
+})
+
 test("the click carries the choice, and without one .agent stays", async () => {
     answers(70, at("T70"))
     put("T70/.agent/HANDOVER.md")

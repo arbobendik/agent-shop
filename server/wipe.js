@@ -86,11 +86,12 @@ jobKind("wipe", async job => {
     await finishJob(job, `${name} is deleted. ${manager.name} ${told}.${job.more}`)
 })
 
-// The paths he agreed to. Whether an .agent that ended sessions used, too, goes as well is a choice he has to make.
+// The paths he agreed to. Whether an .agent that ended sessions used, too, goes as well is a choice he has to make; without
+// them it goes unless he says no.
 export function agreedPaths(list, sharedAgentFolder) {
     const shared = list.formerSessions.length > 0 && list.delete.some(({ kind }) => kind === "agent")
     if (shared && typeof sharedAgentFolder !== "boolean") throw new Refusal(400, "Say whether the .agent folder shared with ended sessions goes, too.")
-    return list.delete.filter(({ kind }) => kind !== "agent" || !shared || sharedAgentFolder).map(({ path }) => path)
+    return list.delete.filter(({ kind }) => kind !== "agent" || sharedAgentFolder !== false).map(({ path }) => path)
 }
 
 // What he has seen in a list, for the comparison with what lies there later.
