@@ -1,8 +1,8 @@
 // Keeps the sessions up to date by file notifications.
 import { watch } from "node:fs"
-import { lstat, mkdir, readdir, readFile } from "node:fs/promises"
+import { mkdir, readdir, readFile } from "node:fs/promises"
 import { basename, join } from "node:path"
-import { BACKGROUNDS } from "./backgrounds.js"
+import { backgroundOf, BACKGROUNDS } from "./backgrounds.js"
 import { CLAUDE_HOME, MESSENGER_FOLDER, SHOP_HOME } from "./config.js"
 import { readHierarchy } from "./hierarchy.js"
 import { noticeMessage } from "./messages.js"
@@ -73,8 +73,8 @@ async function readRegistry() {
 }
 
 async function readBackground(id) {
-    const file = await ifThere(lstat(join(BACKGROUNDS, `${id}.html`)))
-    record(id).background = file?.isFile() ? { at: Math.round(file.mtimeMs) } : null
+    const { at, problem } = await backgroundOf(id) ?? {}
+    record(id).background = at ? { at, problem } : null
     publish(id)
 }
 
