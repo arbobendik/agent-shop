@@ -11,7 +11,7 @@ after(() => void setTimeout(process.exit, 500).unref())
 put("home/hierarchy.json", "{}")
 put("home/settings.json", '{"buttons":true}')
 await import("../server/copy.js")
-const { resumeJobs } = await import("../server/jobs.js"), { startSwap } = await import("../server/job-requests.js")
+const { askManagerToConfirm } = await import("../server/copy-texts.js"), { resumeJobs } = await import("../server/jobs.js"), { startSwap } = await import("../server/job-requests.js")
 const { applySettings, onChange, sessionOfId } = await import("../server/sessions.js"), { giveAnswer } = await import("../server/waiting.js"), { start } = await import("../server/watch.js")
 const { wipeList } = await import("../server/wipe-list.js"), { seenIn } = await import("../server/wipe.js")
 await start()
@@ -56,6 +56,7 @@ test("under way since before the choice: .agent stays whole, and nobody is asked
     await until(() => sessionOfId(ID(29)))
     await resumeJobs()
     await until(() => asked(plain) === "confirm" && asked(grown) === "confirm")
+    assert.equal(sessionOfId(plain.session).job.keepsAgent, true)
     for (const { id } of [plain, grown]) await giveAnswer(id, "confirm", true)
     await until(() => [plain, grown, cut].every(isGone))
     for (const number of [10, 20, 30]) assert.ok(has(number, "HANDOVER.md") && has(number, "new.md") && there(`claude/projects/p/${ID(number + 1)}.jsonl`))
@@ -110,4 +111,13 @@ test("the click carries the choice, and without one .agent stays", async () => {
         assert.deepEqual([job.takesAgent, ...["agreed", "seen"].map(key => job[key].includes(at("T70/.agent")))], [takes, takes, takes])
         await until(() => sessionOfId(ID(70)).job.step === "failed")
     }
+})
+
+test("the manager reads which of the folder stays", () => {
+    const folder = at("T10"), agent = `${folder}/.agent`, job = { kind: "swap", session: ID(10), name: "old", folder, newFolder: folder, newSession: ID(11), newTranscript: "x", agreed: [agent] }
+    const said = more => askManagerToConfirm({ ...job, ...more }, null, "/p")
+    assert.match(said({}), /Nothing in its folder is deleted: .*\.agent"? stays whole, because the new session goes on working there\./)
+    assert.match(said({ takesAgent: true }), /\.agent"? is deleted, too, as the owner chose; what was made or changed there since the new session's start stays\./)
+    assert.match(said({ newFolder: at("T61") }), /\.agent"? is deleted, too, as the owner chose\. Everything else/)
+    assert.match(said({ newFolder: at("T61"), agreed: [] }), /without a further question to the owner/)
 })
