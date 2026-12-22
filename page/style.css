@@ -224,6 +224,8 @@ dialog select:focus-visible { outline: 2px solid var(--focus); }
 :is(.file, .changes) pre { font: 12px/1.5 ui-monospace, monospace; tab-size: 4; padding: 10px 12px; }
 .file .numbers { position: sticky; left: 0; flex: none; padding-right: 8px; background: var(--card); color: var(--soft); text-align: right; user-select: none; }
 .ground { flex: 1; min-height: 0; position: relative; overflow: clip; touch-action: none; cursor: zoom-in; user-select: none; background: repeating-conic-gradient(light-dark(#ffffff, #2b2b30) 0 25%, light-dark(#e2e0da, #212125) 0 50%) 0 0 / 20px 20px; }
+.pdf { flex: 1; min-height: 0; display: flex; }
+.tile footer button[hidden] { display: none; }
 .ground.moving { cursor: grabbing; }
 .ground:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .ground img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; }
