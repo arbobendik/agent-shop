@@ -21,6 +21,7 @@ const ROUNDS = 3 // Jobs the session left running can still write while its fold
 const PAUSE = 500
 const SHOWN = 3
 const UNITS = ["bytes", "kB", "MB", "GB", "TB"]
+const SAVE_EVERY = 200
 const WRITTEN_AGAIN = "Something was written there again."
 
 const sizeOf = bytes => {
@@ -28,10 +29,10 @@ const sizeOf = bytes => {
     const step = bytes < 1000 ? 0 : Math.min(UNITS.length - 1, Math.floor(Math.log10(bytes) / 3))
     return `${(bytes / 1000 ** step).toFixed(step ? 1 : 0)} ${UNITS[step]}`
 }
-const amount = ({ entries, bytes }) => `${entries === 1 ? "1 file" : `${entries.toLocaleString("en")} files and folders`}, ${sizeOf(bytes)}`
+const amount = ({ entries, bytes, isLeast }) => `${isLeast ? "at least " : ""}${entries === 1 ? "1 file" : `${entries.toLocaleString("en")} files and folders`}, ${sizeOf(bytes)}`
 const few = (list, word) => `${list.slice(0, SHOWN).join(" ")}${list.length > SHOWN ? ` And ${(list.length - SHOWN).toLocaleString("en")} ${word}.` : ""}`
 
-async function removeOne({ path, kind }, { id, folder, projects, successor }) {
+async function removeOne({ path, kind }, { id, folder, projects, successor, act }) {
     mayGoOn()
     if (kind === "lines") return eraseHistory(id, HISTORY)
     if (kind === "entry") return path === STARTERS_FILE ? forgetStarter(id) : setParent(id, undefined)
@@ -41,13 +42,15 @@ async function removeOne({ path, kind }, { id, folder, projects, successor }) {
     // The transcript goes last, so all has gone once; what somebody wrote anew stays, and the end tells it.
     if (doubt?.gone) return
     if (doubt) throw new Error(`${path} isn't touched: ${doubt.reason}`)
-    return sweep(path, { act: mayGoOn, ...isAgent ? await agentRules(folder, successor) : {} })
+    return sweep(path, { act, ...isAgent ? await agentRules(folder, successor) : {} })
 }
 
 // what: {id, folder, process, projects, agreed: the paths he saw, former: the ended sessions he saw, kept: the paths of which he
-// saw that they stay, successor: {id, since, keepsAgent} after a swap, gone: how much went before a restart, counted on here}.
+// saw that they stay, successor: {id, since, keepsAgent} after a swap, gone: how much went before a restart, counted on
+// here, save: called several times a second to keep that}.
 // Nothing goes that isn't agreed. Answers what else stayed: [{path, reason}].
-export async function wipe({ id, folder, process, projects, agreed, former = [], kept = [], successor = null, gone = { entries: 0, bytes: 0 } }) {
+export async function wipe({ id, folder, process, projects, agreed, former = [], kept = [], successor = null, gone = { entries: 0, bytes: 0 }, save = () => {} }) {
+    let savedAt = Date.now()
     let refused = new Map() // path: why it couldn't go in the last round
     const surprises = new Set() // the same of every round: no list had said it, so he sees it before the conversation goes
     const lock = join(SHOP_HOME, "locks", id), isAgent = path => path === join(folder ?? "", ".agent"), isTranscript = path => basename(path) === `${id}.jsonl`
@@ -57,9 +60,16 @@ export async function wipe({ id, folder, process, projects, agreed, former = [],
         return { left, stays, more: keep.filter(entry => !stays.includes(entry) && !kept.includes(entry.path)) }
     }
     const remove = async entry => {
-        const done = await removeOne(entry, { id, folder, projects, successor })
-        gone.entries += done?.entries ?? 0
-        gone.bytes += done?.bytes ?? 0
+        const before = { ...gone }, count = ({ entries, bytes }) => Object.assign(gone, { entries: before.entries + entries, bytes: before.bytes + bytes })
+        const act = found => {
+            count(found)
+            mayGoOn()
+            if (Date.now() - savedAt < SAVE_EVERY) return
+            savedAt = Date.now()
+            save()
+        }
+        const done = await removeOne(entry, { id, folder, projects, successor, act })
+        if (done) count(done)
         for (const { path, reason } of done?.kept ?? []) if (!kept.includes(path)) refused.set(path, reason)
         for (const path of refused.keys()) surprises.add(path)
     }
@@ -102,6 +112,15 @@ export async function wipe({ id, folder, process, projects, agreed, former = [],
     return more
 }
 
+// The deletion of a job. What went between the last saving and a restart isn't known, so from then on the number is the least.
+export async function wipeFor(job, successor = null) {
+    job.gone = job.gone ? { ...job.gone, isLeast: true } : { entries: 0, bytes: 0 }
+    // On a full disk the deletion goes on all the same; only the count isn't kept.
+    const save = () => saveJob(job).catch(error => console.error(`The count of ${job.name} isn't saved: ${error.message}`))
+    await save()
+    return wipe({ ...job, id: job.session, successor, save })
+}
+
 export const alsoStays = more => more.length ? ` What the list didn't say: ${few(more.map(({ path, reason }) => `${path} stays. ${reason}`), "more")}` : ""
 
 export const notice = ({ name, session, folder }) => `Your session ${quoted(name)} (${session}, folder ${quoted(folder)}) was permanently deleted by the owner in agent-shop, with its logs and its .agent folder where no other session needs it.`
@@ -109,9 +128,8 @@ export const notice = ({ name, session, folder }) => `Your session ${quoted(name
 jobKind("wipe", async job => {
     const { name, manager } = job
     if (job.step === "new") await saveJob(job, { step: "deleting", text: "Deleting" })
-    job.gone ??= { entries: 0, bytes: 0 }
     if (job.step === "deleting") {
-        const more = await wipe({ ...job, id: job.session })
+        const more = await wipeFor(job)
         await saveJob(job, { more: alsoStays(more), step: "telling", text: manager ? `Telling ${manager.name}` : "" })
     }
     // A notice that a restart cut off isn't sent twice; the page says that it may be missing.
