@@ -6,7 +6,7 @@ import { promisify } from "node:util"
 import { CLAUDE_PROGRAM, SHOP_HOME } from "./config.js"
 import { readEditorSettings } from "./editor.js"
 import { alone, readLock, writeLock } from "./locks.js"
-import { startedOn, startOf, waitForEnd } from "./processes.js"
+import { readIfThere, startedOn, startOf, waitForEnd } from "./processes.js"
 import { readHolders, unreadHolders } from "./registry.js"
 
 const STARTS = join(SHOP_HOME, "starts")
@@ -33,6 +33,10 @@ export const claim = (id, { pid = process.pid, kind = "panel" } = {}) => alone(a
     return answer(held)
 })
 
+// Whether a session runs through the wrapper program of VSCodium's settings. One that we started that way has no sign of
+// VSCodium in its transcript.
+export const isWrapped = async (id, { fromEditor, ownPrompt }) => !ownPrompt && (fromEditor || await readIfThere(join(STARTS, `${id}.wrapped`)) !== null)
+
 const unitArguments = (unit, folder, environment, files) => [
     "--user", "--quiet", "--collect", "--slice=agents.slice", `--unit=${unit}`, `--working-directory=${folder}`,
     // What the session leaves running in the background outlives it, as when it is started by hand.
@@ -54,6 +58,7 @@ export const startSession = ({ id, folder, model, effort, skipsPermissions, wrap
     // The wrapper expects lines of JSON, as the extension sends them.
     const line = JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "text", text: prompt }] }, parent_tool_use_id: null, session_id: "" })
     await writeFile(`${files}.prompt`, wrapped ? `${line}\n` : prompt, { mode: 0o600 })
+    if (wrapped) await writeFile(`${files}.wrapped`, "", { mode: 0o600 })
     const variables = { CLAUDE_CODE_AUTO_COMPACT_WINDOW: COMPACT_AT, CLAUDE_CODE_EFFORT_LEVEL: effort }
     await run("systemd-run", [
         ...unitArguments(unit, folder, wrapped ? { ...variables, ...environment, ...editor.environment } : environment, files),
