@@ -1,7 +1,7 @@
 import "/squircle.js";
 import { element, icon, look, STATES, TROUBLE } from "/box.js";
 import { fit, focusBox, markFound, onOpen, showSession, showSessions, zoomStep } from "/graph.js";
-import { addEntry, openSession, reconnect, settleMessage, showOpen } from "/open.js";
+import { addEntry, openSession, PANEL_EVENTS, reconnect, settleMessage, showOpen } from "/open.js";
 import { listen } from "/stream.js";
 
 const CLOCK_MS = 15_000;
@@ -62,6 +62,7 @@ const byOrder = (a, b) => isEnded(a) - isEnded(b)
   || (isEnded(a) ? b.lastActivity - a.lastActivity : a.name.localeCompare(b.name, "en", { numeric: true }));
 
 const EVENTS = {
+  ...PANEL_EVENTS,
   entry: addEntry,
   delivered: settleMessage,
   undelivered: settleMessage,
