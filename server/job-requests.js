@@ -4,7 +4,7 @@ import { Refusal, sendJson } from "./requests.js"
 import { sessionOfId, transcriptOf } from "./sessions.js"
 import { giveAnswer } from "./waiting.js"
 import { wipeList } from "./wipe-list.js"
-import { agreedPaths, seenIn } from "./wipe.js"
+import { seenIn } from "./wipe.js"
 
 const LONGEST_PROMPT = 200_000
 
@@ -22,7 +22,9 @@ export async function startSwap(request, response, [, id], { digest, sharedAgent
     const list = await wipeList(id)
     if (!list) throw new Refusal(404, "This session isn't known.")
     if (list.digest !== digest) return sendJson(response, 409, { error: "What would be deleted has changed. Look at the new list.", ...list })
-    const job = await start("swap", id, { agreed: agreedPaths(list, sharedAgentFolder), ...seenIn(list) })
+    // Its successor will work in the folder, so .agent goes only if he said so. If the text names another folder, he is asked about it.
+    const takesAgent = sharedAgentFolder === true, goes = list.delete.filter(({ kind }) => kind !== "agent" || takesAgent), seen = seenIn({ ...list, delete: goes })
+    const job = await start("swap", id, { takesAgent, agreed: seen.seen, ...seen })
     sendJson(response, 200, { job: job.id })
 }
 
