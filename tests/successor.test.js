@@ -56,7 +56,12 @@ test("under way since before the choice: .agent stays whole, and nobody is asked
     await until(() => sessionOfId(ID(29)))
     await resumeJobs()
     await until(() => asked(plain) === "confirm" && asked(grown) === "confirm")
-    assert.equal(sessionOfId(plain.session).job.keepsAgent, true)
+    // What will really go stands in the record before anybody confirms, for him in the page, too; what he agreed to stays as it was.
+    for (const { id, session, folder, agreed } of [plain, grown]) {
+        const { willDelete, willStay, ...job } = JSON.parse(readFileSync(at(`home/jobs/${id}.json`), "utf8")), shown = sessionOfId(session).job
+        assert.deepEqual([willDelete.map(({ path }) => path), willStay[0]], [agreed.filter(path => path !== `${folder}/.agent`), { path: `${folder}/.agent`, reason: "Its successor goes on working there." }])
+        assert.deepEqual([shown.willDelete, shown.willStay, job.agreed], [willDelete, willStay, agreed])
+    }
     for (const { id } of [plain, grown]) await giveAnswer(id, "confirm", true)
     await until(() => [plain, grown, cut].every(isGone))
     for (const number of [10, 20, 30]) assert.ok(has(number, "HANDOVER.md") && has(number, "new.md") && there(`claude/projects/p/${ID(number + 1)}.jsonl`))
@@ -68,6 +73,7 @@ test("'I have looked myself' after a manager that didn't confirm follows the sam
     const job = await onDisk(40, { manager: { id: ID(49), name: "boss" }, confirmed: { hash: "x", from: 0, since: Date.now() }, step: "confirming" })
     await resumeJobs()
     await until(() => asked(job) === "missing")
+    assert.ok(sessionOfId(job.session).job.willStay.some(({ path }) => path === at("T40/.agent")))
     // The manager would be told of the deletion by a real process.
     onChange(({ type, job }) => type === "job" && job.step === "telling" && applySettings({ buttons: false }))
     await giveAnswer(job.id, "missing", { choice: "write" })
@@ -89,6 +95,7 @@ test("another folder, not ticked: he is asked before the old .agent goes", async
     const job = await onDisk(60, { takesAgent: false, agreed: [file(60)], seen: [file(60)] }, "T61")
     await resumeJobs()
     await until(() => asked(job) === "confirm")
+    assert.match(sessionOfId(job.session).job.willStay.find(({ path }) => path === at("T60/.agent")).reason, /only if the owner says so/)
     await giveAnswer(job.id, "confirm", true)
     await until(() => asked(job) === "list")
     assert.ok(has(60, "HANDOVER.md") && !isGone(job))
@@ -126,10 +133,10 @@ test("the click carries the choice, and without one .agent stays", async () => {
 })
 
 test("the manager reads which of the folder stays", () => {
-    const folder = at("T10"), agent = `${folder}/.agent`, job = { kind: "swap", session: ID(10), name: "old", folder, newFolder: folder, newSession: ID(11), newTranscript: "x", agreed: [agent] }
+    const folder = at("T10"), agent = `${folder}/.agent`, job = { id: "J", kind: "swap", session: ID(10), name: "old", folder, newFolder: folder, newSession: ID(11), newTranscript: "x", willDelete: [{ path: agent }, { path: "/log" }] }
     const said = more => askManagerToConfirm({ ...job, ...more }, null, "/p")
-    assert.match(said({}), /Nothing in its folder is deleted: .*\.agent"? stays whole, because the new session goes on working there\./)
+    assert.match(said({}), /Nothing in its folder is deleted: .*\.agent"? stays whole, because the new session goes on working there\. Exactly what goes \(2 entries\) and what stays stands in .*home\/jobs\/J\.json under willDelete and willStay;/)
     assert.match(said({ takesAgent: true }), /\.agent"? is deleted, too, as the owner chose; what was made or changed there since the new session's start stays\./)
     assert.match(said({ newFolder: at("T61") }), /\.agent"? is deleted, too, as the owner chose\. Everything else/)
-    assert.match(said({ newFolder: at("T61"), agreed: [] }), /without a further question to the owner/)
+    assert.match(said({ newFolder: at("T61"), willDelete: [] }), /without a further question to the owner/)
 })

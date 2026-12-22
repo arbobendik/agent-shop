@@ -23,6 +23,11 @@ function kept(entries) {
 
 const section = (title, ...parts) => element("section", {}, element("h3", {}, title), ...parts);
 
+// What a swap deletes once the new session is confirmed, as the service has it in the job's record.
+export const whatGoes = ({ willDelete: goes, willStay: stays }) => (goes
+  ? [section(`Goes once the new session is confirmed, ${sizeOf(sum(goes))} in all`, pathList(goes, stays)), ...(stays.length ? [section("Stays", ...kept(stays))] : [])]
+  : [element("p", {}, "The list of what goes is being made. Open this again in a moment.")]);
+
 // The list as the service gives it: everything that goes, what stays and why, and whom it concerns. Answers the parts
 // and what he chose about an .agent folder that ended sessions used, too, or that its successor needs, or that he was asked about before.
 function describe({ process, manager, people, jobs, formerSessions, delete: all, keep }, { ticked, heir, isNeeded, isChoice }) {
