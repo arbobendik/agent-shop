@@ -191,7 +191,9 @@ export class Window {
         const label = uri.path.split("/").at(-1)
         // A text that is no file yet, such as an exported conversation: he saves it with the browser.
         if (document.isUntitled) return this.tile({ id: randomUUID(), kind: "save", name: label, text: document.getText() })
-        const tile = { kind: "text", path: uri.fsPath, scheme: uri.scheme, text: document.getText() }
+        // Of a link the page shows where it leads.
+        const real = uri.scheme === "file" ? await realpath(uri.fsPath) : undefined
+        const tile = { kind: "text", path: uri.fsPath, real, scheme: uri.scheme, text: document.getText() }
         return this.showEditor(uri.toString(), document, label, new TabInputText(uri), tile)
     }
     async showDiff(original, modified, title) {

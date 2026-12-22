@@ -15,7 +15,6 @@ const TORN = "The end of this PDF is missing: the file is damaged or not finishe
 export function pdfView(name, button) {
   const node = element("div", { class: "pdf", tabindex: "0" });
   const note = element("p", { class: "note", role: "status" });
-  const link = element("p", { class: "note" });
   const facts = element("p", { class: "size" });
   const renew = button("Show the new version", () => load(told));
   renew.hidden = true;
@@ -36,11 +35,10 @@ export function pdfView(name, button) {
   }
   function show(file) {
     told = file;
-    link.textContent = file.real && file.real !== file.path ? `A link to ${file.real}` : "";
     // In a torn one there is nothing that he could be reading.
     const waits = shown && !shown.isTorn;
     if (CAN_SHOW && !file.error && !waits && file.version !== shown?.version) load(file);
     else say();
   }
-  return { node, below: [note, renew, link, facts], show };
+  return { node, below: [note, renew, facts], show };
 }

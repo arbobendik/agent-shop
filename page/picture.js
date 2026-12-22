@@ -18,7 +18,6 @@ export function pictureView(name) {
   const note = element("p", { class: "note", role: "status" });
   const ground = element("div", { class: "ground", tabindex: "0", role: "group", "aria-label": name });
   const facts = element("p", { class: "size" });
-  const link = element("p", { class: "note" });
   let told = {};
   let picture = null;
   let bytes = 0;
@@ -71,7 +70,6 @@ export function pictureView(name) {
   function show(file) {
     const isNew = file.version !== told.version;
     told = file;
-    link.textContent = file.real && file.real !== file.path ? `A link to ${file.real}` : "";
     if (file.error) note.textContent = file.error;
     else if (isNew) load(file);
   }
@@ -116,5 +114,5 @@ export function pictureView(name) {
     KEYS[event.key]();
   });
   new ResizeObserver(draw).observe(ground);
-  return { node: ground, below: [note, link, facts], show };
+  return { node: ground, below: [note, facts], show };
 }

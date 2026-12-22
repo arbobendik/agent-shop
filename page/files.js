@@ -1,6 +1,6 @@
 import { element } from "/box.js";
 import { compare } from "/compare.js";
-import { openedView } from "/opened.js";
+import { openedView, placeLine, showPlace } from "/opened.js";
 import { openTile, removeTile } from "/tiles.js";
 import { textView } from "/whole-text.js";
 
@@ -70,12 +70,14 @@ export function showFile(panel, tile, beside, answer) {
       line = selection.start.line + 1;
       select(selection);
     };
-    const below = [...(shown.view.below ?? []), ...(told.scheme === "file" ? [button("Open in VSCodium", () => answer({ id, action: "edit", value: line }))] : [])];
+    const place = placeLine();
+    if (told.scheme === "file") showPlace(place, told);
+    const below = [...(shown.view.below ?? []), ...(told.scheme === "file" ? [place, button("Open in VSCodium", () => answer({ id, action: "edit", value: line }))] : [])];
     shown.tile.body.replaceChildren(shown.view.node, ...(below.length ? [element("footer", {}, ...below)] : []));
   };
   const same = followed().find(({ told }) => told.path === path);
   files.set(id, shown);
-  shown.tile.about.textContent = shown.tile.about.title = path;
+  shown.tile.about.textContent = shown.tile.about.title = tile.real ?? path;
   shown.show(tile);
   if (tile.selection) shown.view.select(tile.selection);
   // Opened from both views of a chat, or from two chats: the service tells of each file only once.
