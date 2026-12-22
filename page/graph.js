@@ -3,24 +3,26 @@ import { createBox, updateBox } from "/box.js";
 
 const MARGIN = 20;
 const LARGEST = 480;
-const SMALLEST_FIT = 84;
+const READABLE = 130;
 const LARGEST_FIT = 300;
-const SMALLEST_VIEW = 60;
 const ZOOM_STEP = 1.25;
 const WHEEL_SPEED = 0.0015;
 const REARRANGE_GAIN = 1.25;
 const DRAG_START = 4;
+const PAGE_PART = 0.8;
 const SETTLE_MS = 150;
 const LINES_MS = 450;
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
+const FIT = document.querySelector("#fit");
 const GRAPH = document.querySelector("#graph");
 const WORLD = document.querySelector("#world");
 const LINES = document.querySelectorAll("#lines path");
 const ALONE = document.querySelector("#alone");
 
 const boxes = new Map();
-const view = { side: 100, left: 0, top: 0, fitted: true };
+// smallest: the size below which boxes rather go on beyond the window; none when he wants to see everything.
+const view = { side: 100, left: 0, top: 0, fitted: true, smallest: READABLE };
 let drawnSide = 100;
 let settling = 0;
 let shape = null;
@@ -35,6 +37,25 @@ function put(node, { x, y }) {
 // While the wheel turns, the drawn picture is only stretched; the boxes are laid out for their new size once it rests.
 function showView() {
   WORLD.style.transform = `translate(${Math.round(view.left)}px, ${Math.round(view.top)}px) scale(${view.side / drawnSide})`;
+  showBeyond();
+}
+
+// How many boxes lie beyond each edge; a click goes there.
+const BEYOND = {
+  left: { is: ({ x }) => view.left + (x + 0.5) * view.side < 0, go: [1, 0] },
+  right: { is: ({ x }) => view.left + (x + 0.5) * view.side > GRAPH.clientWidth, go: [-1, 0] },
+  top: { is: ({ y }) => view.top + (y + 0.5) * view.side < 0, go: [0, 1] },
+  bottom: { is: ({ y }) => view.top + (y + 0.5) * view.side > GRAPH.clientHeight, go: [0, -1] },
+};
+
+function showBeyond() {
+  const spots = [...placed.boxes.values()];
+  for (const [edge, { is }] of Object.entries(BEYOND)) {
+    const button = document.querySelector(`#beyond-${edge}`);
+    const count = spots.filter(is).length;
+    button.hidden = !count;
+    button.textContent = `${count} more`;
+  }
 }
 
 function settle() {
@@ -46,12 +67,11 @@ function settle() {
 
 const room = () => ({ width: GRAPH.clientWidth - 2 * MARGIN, height: GRAPH.clientHeight - 2 * MARGIN });
 
-const best = (sessions) => bestShape(sessions, room().width, room().height, SMALLEST_FIT);
+const best = (sessions) => bestShape(sessions, room().width, room().height, view.smallest);
 
 function showAll() {
   const { width, height } = room();
-  const side = Math.min(LARGEST_FIT, width / placed.width, height / placed.height);
-  view.side = side < SMALLEST_VIEW ? SMALLEST_FIT : side;
+  view.side = Math.max(view.smallest, Math.min(LARGEST_FIT, width / placed.width, height / placed.height));
   view.left = Math.max(MARGIN, (GRAPH.clientWidth - placed.width * view.side) / 2);
   view.top = Math.max(MARGIN, (GRAPH.clientHeight - placed.height * view.side) / 2);
   view.fitted = true;
@@ -72,7 +92,9 @@ function arrange(sessions) {
   ALONE.style.setProperty("--h", placed.alone.height);
 }
 
-export function fit(sessions) {
+export function fit(sessions, everything = !view.smallest) {
+  view.smallest = everything ? 0 : READABLE;
+  FIT.setAttribute("aria-pressed", String(everything));
   shape = best(sessions).shape;
   arrange(sessions);
   showAll();
@@ -115,7 +137,7 @@ export function markFound(found) {
 
 function zoomTo(wanted, x, y) {
   const { width, height } = room();
-  const smallest = Math.min(SMALLEST_FIT, width / placed.width, height / placed.height);
+  const smallest = Math.min(READABLE, width / placed.width, height / placed.height);
   const side = Math.min(LARGEST, Math.max(smallest, wanted));
   view.left = x - ((x - view.left) * side) / view.side;
   view.top = y - ((y - view.top) * side) / view.side;
@@ -159,7 +181,16 @@ function neighbour(id, [right, down]) {
   return best.id;
 }
 
-GRAPH.addEventListener("focusin", ({ target }) => {
+for (const [edge, { go: [right, down] }] of Object.entries(BEYOND)) {
+  document.querySelector(`#beyond-${edge}`).addEventListener("click", () => {
+    view.left += right * GRAPH.clientWidth * PAGE_PART;
+    view.top += down * GRAPH.clientHeight * PAGE_PART;
+    view.fitted = false;
+    showView();
+  });
+}
+
+WORLD.addEventListener("focusin", ({ target }) => {
   const { node, open } = boxes.get(target.closest(".box").dataset.id);
   WORLD.querySelector('.open[tabindex="0"]')?.setAttribute("tabindex", "-1");
   open.setAttribute("tabindex", "0");
