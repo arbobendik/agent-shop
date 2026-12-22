@@ -14,6 +14,8 @@ import { allowed, everything, onChange, tell } from "../server/sessions.js"
 const LARGEST_MESSAGE = 48 << 20
 const PANEL = "([0-9a-f-]{36})"
 const FROM_FRAME = ["panel", "frameReady", "state"]
+// What he does with something shown above or beside the chat.
+const TILE_ACTIONS = ["answer"]
 const FRAME_FILES = ["frame.js", "frame.css"]
 const TYPES = {
     ".js": "text/javascript; charset=utf-8",
@@ -83,6 +85,15 @@ export const PANEL_API = [
             sendJson(response, 200, {})
         },
         { largest: LARGEST_MESSAGE },
+    ],
+    [
+        "POST",
+        new RegExp(`^/api/panels/${PANEL}/tile$`),
+        (request, response, [, panel], { id, action, value }) => {
+            if (typeof id !== "string" || !TILE_ACTIONS.includes(action)) throw new Refusal(400, "This can't be done with a tile.")
+            panels.tell(here(panel), { type: action, id, value })
+            sendJson(response, 200, {})
+        },
     ],
     [
         "DELETE",
