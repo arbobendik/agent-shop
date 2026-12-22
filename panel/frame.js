@@ -54,7 +54,8 @@ window.addEventListener("message", event => {
     const { type, view, message, superseded, restore } = event.data
     if (event.origin !== PAGE || type !== "panel" || view !== VIEW) return
     if (superseded) return document.querySelector("dialog[open]") || showSuperseded()
-    if (restore !== undefined) return watched && !draft && fill(restore)
+    // What came back stands above what he has begun to write since.
+    if (restore !== undefined) return watched && fill([restore, draft].filter(Boolean).join("\n\n"))
     window.dispatchEvent(new MessageEvent("message", { data: message }))
 })
 

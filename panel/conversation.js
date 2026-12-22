@@ -175,7 +175,8 @@ export class Conversation {
         const waited = channel.asleep
         channel.asleep = null
         channel.unheard = [message]
-        for (const next of [...waited, message]) this.toExtension(next)
+        // The view goes on calling it by the name it chose; the extension knows only the present one.
+        for (const next of [...waited, message]) this.toExtension({ ...next, channelId: channel.id })
     }
 
     forget(channel) {
