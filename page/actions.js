@@ -1,4 +1,5 @@
 import { element, icon, timeOfDay } from "/box.js";
+import { copy, swap } from "/copy.js";
 import { call } from "/stream.js";
 import { wipe } from "/wipe.js";
 
@@ -14,17 +15,20 @@ const send = (kind) => async (session, show) => {
   else show(`Delivered ${timeOfDay(answer.at)}`, "done");
 };
 
-// The buttons of a box, in the order in which they stand there. run(session, show) says how it went with show(text, state).
+// The buttons of a box, in the order in which they stand there. run(session, show, manager) says how it went with show(text, state).
 const ACTIONS = [
   { name: "wipe", symbol: "close", label: "Delete for good", run: wipe },
   { name: "warning", symbol: "stopped", label: "Final warning before deletion", run: send("warning") },
   { name: "praise", symbol: "up", label: "Good job, continue", run: send("praise") },
+  { name: "copy", symbol: "copy", label: "Copy into a new session", run: copy },
+  { name: "swap", symbol: "swap", label: "Swap for a new session, then delete", run: swap },
 ];
 
 // Buttons and the line above them that says what became of a click. They belong to the page: nothing of an agent's
 // background can lie on them, and clicks on the background don't reach them.
 export function createActions() {
   let session = null;
+  let manager = "";
   let state = "";
   let fading = 0;
   // Whether a message still waits to be read: what becomes of it is said even after a later click.
@@ -43,7 +47,7 @@ export function createActions() {
   }
   const buttons = ACTIONS.map(({ name, symbol, label, run }) => {
     const button = element("button", { class: `${name} squircle`, tabindex: "-1", title: label }, element("span", { class: "face squircle" }, icon(symbol)));
-    button.addEventListener("click", () => !OCCUPIED.includes(state) && run(session, show));
+    button.addEventListener("click", () => !OCCUPIED.includes(state) && run(session, show, manager));
     return button;
   });
   // A longer work on this session: its present step, for as long as it runs or until he has read that it failed.
@@ -58,8 +62,9 @@ export function createActions() {
   return {
     node,
     buttons,
-    update(next, switchedOn) {
+    update(next, switchedOn, managerName) {
       session = next;
+      manager = managerName;
       node.hidden = !switchedOn;
       showJob(next.job);
       ACTIONS.forEach(({ label }, index) => buttons[index].setAttribute("aria-label", `${label}: ${next.name}`));
