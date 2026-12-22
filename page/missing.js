@@ -3,6 +3,8 @@ import { openDialog, waysToGoOn } from "/dialog.js";
 import { goalFields } from "/goal.js";
 import { newChatButton } from "/new-chat.js";
 
+export const leftToHeir = ({ folder }, { keepsAgent }) => (keepsAgent ? ` ${folder}/.agent stays: the new session goes on working there.` : "");
+
 // An agent or a manager was asked for a text, or whether the new session works, and ended its turn without it. He sees what
 // it said last and decides how it goes on; `send(body)` answers what went wrong, if anything.
 export function askWhatNow(session, job, send) {
@@ -27,7 +29,7 @@ export function askWhatNow(session, job, send) {
   dialog.fill(
     element("p", {}, confirms && answer ? "So nothing is deleted. Perhaps it had a reason:" : `${job.text}.`),
     ...(answer ? [element("section", {}, element("h3", {}, "It said last"), element("blockquote", {}, answer))] : []),
-    ...(confirms ? [newChatButton(job, dialog.close)] : []),
+    ...(confirms ? [...(job.keepsAgent ? [element("p", {}, leftToHeir(session, job))] : []), newChatButton(job, dialog.close)] : []),
     node,
     fields,
   );
