@@ -19,7 +19,7 @@ async function readHolder(name) {
     const lock = await readLock(entry.sessionId), isOurs = lock?.pid === entry.pid, kind = isOurs ? lock.kind : await kindOfProcess(entry.pid)
     return {
         id: entry.sessionId, pid: entry.pid, start: entry.procStart, startedAt: entry.startedAt, name: entry.name, folder: entry.cwd,
-        kind, socket: entry.messagingSocketPath,
+        kind, isOurs, socket: entry.messagingSocketPath,
         // One that the service started gets its one message from a file, whatever its start line says.
         endsWithTurn: kind === "headless" && (isOurs || !takesMore(await argumentsOf(entry.pid))),
         state: entry.status ?? "busy", stateSince: entry.statusUpdatedAt ?? entry.startedAt,

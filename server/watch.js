@@ -8,7 +8,8 @@ import { readHierarchy } from "./hierarchy.js"
 import { noticeMessage } from "./messages.js"
 import { attempt, inTurn, soon } from "./queue.js"
 import { REGISTRY, readHolders, tellNewHolders, watchForDeath } from "./registry.js"
-import { applySettings, known, publish, publishAll, record, sessionIds, setHierarchy, transcriptOf } from "./sessions.js"
+import { applySettings, known, managerOf, publish, publishAll, record, sessionIds, setHierarchy, transcriptOf } from "./sessions.js"
+import { noteStarters, readStarters } from "./starters.js"
 import { tellViewers } from "./streams.js"
 import { parse } from "./tail.js"
 import { newTranscript, readOn } from "./transcript.js"
@@ -56,12 +57,16 @@ async function watchFolder(name) {
     }
 }
 
+// Who started whom is noted once all transcripts are read: before that nobody knows who exists.
+let isAllRead = false
+
 async function readRegistry() {
     // The messenger is a tool of ours, no session of his.
     const holders = (await readHolders()).filter(({ folder }) => basename(folder) !== basename(MESSENGER_FOLDER))
     const held = new Map(holders.map(holder => [holder.id, holder]))
     watchForDeath(holders, () => soon(REGISTRY, readRegistry))
     for (const id of new Set([...sessionIds(), ...held.keys()])) record(id).holder = held.get(id) ?? null
+    if (isAllRead) await noteStarters(holders, { exists: known, managerOf })
     publishAll()
     tellNewHolders(holders)
 }
@@ -90,11 +95,14 @@ async function readTeams() {
 async function readAll() {
     await attempt(REGISTRY, readRegistry)
     for (const name of await readdir(PROJECTS)) await attempt(name, () => watchFolder(name))
+    isAllRead = true
+    await attempt(REGISTRY, readRegistry)
     for (const name of await readdir(BACKGROUNDS)) if (BACKGROUND.test(name)) await readBackground(name.slice(0, -".html".length))
 }
 
 export async function start() {
     await mkdir(BACKGROUNDS, { recursive: true, mode: 0o700 })
+    await attempt("starters.json", readStarters)
     await attempt("hierarchy.json", readTeams)
     await attempt("settings.json", readSettings)
     watch(SHOP_HOME, (_, name) => {
