@@ -14,10 +14,6 @@
   --ended: light-dark(#76736c, #8a8892);
   --focus: light-dark(#2457d6, #8ab0ff);
 }
-@property --x { syntax: "<number>"; inherits: false; initial-value: 0; }
-@property --y { syntax: "<number>"; inherits: false; initial-value: 0; }
-@property --w { syntax: "<number>"; inherits: false; initial-value: 0; }
-@property --h { syntax: "<number>"; inherits: false; initial-value: 0; }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { text-rendering: geometricPrecision; height: 100vh; display: flex; flex-direction: column; overflow: clip; background: var(--page); color: var(--ink); font: 14px/1.3 system-ui, sans-serif; }
@@ -55,9 +51,9 @@ main { flex: 1; min-height: 0; display: flex; }
 /* Below each line runs a wider one in our own ground's colour, so that lines can be seen on any other ground, too. */
 #lines path:first-child { stroke: var(--page); stroke-width: 5px; }
 #alone, .box { position: absolute; left: calc(var(--x) * var(--side) * 1px); top: calc(var(--y) * var(--side) * 1px); }
-#alone { transition: --x .3s, --y .3s, --w .3s, --h .3s; --corner: calc(var(--side) * .3px); width: calc(var(--w) * var(--side) * 1px); height: calc(var(--h) * var(--side) * 1px); padding: calc(var(--side) * .055px) calc(var(--side) * .16px); background: var(--area); color: var(--soft); font-size: clamp(10px, calc(var(--side) * .085px), 16px); }
+#alone { --corner: calc(var(--side) * .3px); width: calc(var(--w) * var(--side) * 1px); height: calc(var(--h) * var(--side) * 1px); padding: calc(var(--side) * .055px) calc(var(--side) * .16px); background: var(--area); color: var(--soft); font-size: clamp(10px, calc(var(--side) * .085px), 16px); }
 
-.box { cursor: pointer; --tone: var(--busy); width: calc(var(--side) * 1px); height: calc(var(--side) * 1px); container-type: size; --corner: 34%; transition: --x .3s, --y .3s, opacity .2s; }
+.box { cursor: pointer; --tone: var(--busy); width: calc(var(--side) * 1px); height: calc(var(--side) * 1px); container-type: size; --corner: 34%; transition: opacity .2s; }
 .open { position: absolute; inset: 0; border: 0; outline: 0; background: none; cursor: inherit; }
 .box.other { opacity: .2; }
 .halo, .rim, .field { position: absolute; inset: 0; }
@@ -101,7 +97,7 @@ main { flex: 1; min-height: 0; display: flex; }
 @container (width < 125px) { .shared { display: none; } .box:not(.bare) h3 { -webkit-line-clamp: 1; } }
 @container (width < 115px) { .facts li:nth-child(4) { display: none; } }
 @container (width < 90px) { .facts li:nth-child(3) { display: none; } }
-@media (prefers-reduced-motion: reduce) { .box, #alone { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .box { transition: none; } }
 
 .actions { position: absolute; left: 5.5cqw; right: 5.5cqw; bottom: 5.5cqw; cursor: default; }
 .actions[hidden], .line[hidden] { display: none; }
