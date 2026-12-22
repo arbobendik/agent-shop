@@ -1,28 +1,34 @@
 import { factItems, symbols } from "/box.js";
 import { focusGraph, markOpen } from "/graph.js";
+import { createPanel, panelOf } from "/panel.js";
 import { createReader } from "/reader.js";
 import { call } from "/stream.js";
 import { goOn, openTile, removeTile, tilesInOrder } from "/tiles.js";
 
 const OPEN_KEY = "open-sessions";
+const ASK_AGAIN_MS = 15_000;
 
-// The chats in the sidebar by session id. Opening and closing one only concerns this page, never the session.
+// The chats in the sidebar by session id: {tile, reader, panel}. Opening and closing one only concerns this page, never
+// the session. A further view that a panel opened has no reader and stands here by its panel.
 const views = new Map();
 let stream = null;
 
 // The service sends new entries of exactly these sessions over this page's stream.
-const follow = () => stream !== null && call("POST", `/api/streams/${stream}/views`, { sessions: [...views.keys()] });
+const follow = () => stream !== null && call("POST", `/api/streams/${stream}/views`, { sessions: [...views.keys()].filter((id) => views.get(id).reader) });
 
 function changed() {
   const shown = tilesInOrder();
-  const ids = [...views].sort(([, a], [, b]) => shown.indexOf(a.tile) - shown.indexOf(b.tile)).map(([id]) => id);
+  const ids = [...views].filter(([, { reader }]) => reader).sort(([, a], [, b]) => shown.indexOf(a.tile) - shown.indexOf(b.tile)).map(([id]) => id);
   localStorage.setItem(OPEN_KEY, JSON.stringify(ids));
   markOpen(new Set(ids));
   return follow();
 }
 
 function close(id) {
-  removeTile(views.get(id).tile);
+  const { tile, panel } = views.get(id);
+  panel?.close();
+  panel?.remove();
+  removeTile(tile);
   views.delete(id);
   changed();
   if (!views.size) focusGraph();
@@ -30,10 +36,74 @@ function close(id) {
 
 function add(id, name) {
   const reader = createReader(id);
-  const tile = openTile({ name, focus: reader.focus, close: () => close(id) });
-  tile.body.append(reader.node);
-  views.set(id, { tile, reader });
+  const view = { reader, panel: null, askAt: 0 };
+  view.tile = openTile({ name, focus: () => focusView(view), close: () => close(id) });
+  view.tile.body.append(reader.node);
+  views.set(id, view);
 }
+
+const focusView = ({ reader, panel }) => (reader && !reader.node.hidden ? reader.focus() : panel.frame.focus());
+
+// The full view replaces the reader when it is ready; the reader stays below it and comes back when the panel closes.
+function showPanel(view, answer) {
+  view.panel = createPanel(answer, {
+    place: view.tile.body,
+    onReady() {
+      if (!view.reader) return;
+      const focused = view.reader.node.contains(document.activeElement);
+      view.reader.node.hidden = true;
+      if (focused) view.panel.frame.focus();
+    },
+    onLeave: () => goOn(false, focusGraph, view.tile),
+  });
+}
+
+async function askForPanel(id) {
+  const view = views.get(id);
+  view.askAt = Infinity;
+  const answer = await call("POST", "/api/panels", { session: id });
+  view.askAt = Date.now() + ASK_AGAIN_MS;
+  if (answer.error) view.reader.say(answer.error);
+  if (answer.panel && views.get(id) === view && !view.panel) showPanel(view, answer);
+}
+
+// Where no other process holds the session, the full view can have it. Asking for it starts nothing.
+function offerPanel(id, view, { state, kind }, chat) {
+  const may = chat && (state === "ended" || kind === "panel");
+  if (!may) view.askAt = 0;
+  else if (!view.panel && Date.now() >= view.askAt) askForPanel(id);
+}
+
+const viewOf = (panel) => [...views].find(([, view]) => view.panel?.panel === panel) ?? [];
+
+export const PANEL_EVENTS = {
+  panel: (event) => panelOf(event.panel)?.receive(event),
+  tile: ({ panel, tile }) => panelOf(panel)?.tile(tile),
+  clipboard: ({ panel, text }) => panelOf(panel)?.clipboard(text),
+  reveal: ({ panel }) => panelOf(panel)?.reveal(),
+  title({ panel, title }) {
+    const [, view] = viewOf(panel);
+    if (view && !view.reader) view.tile.title.textContent = title;
+  },
+  opened(event) {
+    const key = `panel ${event.panel}`;
+    const view = { reader: null, panel: null };
+    view.tile = openTile({ name: event.title, beside: viewOf(event.beside)[1]?.tile, focus: () => focusView(view), close: () => close(key) });
+    views.set(key, view);
+    showPanel(view, event);
+    changed();
+  },
+  closed({ panel, reason, held }) {
+    const [id, view] = viewOf(panel);
+    if (!view) return;
+    view.panel.remove();
+    view.panel = null;
+    view.askAt = Date.now() + ASK_AGAIN_MS;
+    if (!view.reader) return close(id);
+    view.reader.node.hidden = false;
+    if (reason) view.reader.say(held ? `Now held by another process, ${held.pid}` : reason);
+  },
+};
 
 export async function openSession({ id, name }) {
   if (views.has(id)) return views.get(id).tile.focus();
@@ -46,7 +116,8 @@ export async function openSession({ id, name }) {
 
 // Called with every change and with the clock: the bar above each chat shows what the box shows.
 export function showOpen(sessions, chat) {
-  for (const [id, { tile, reader }] of views) {
+  for (const [id, view] of views) {
+    const { tile, reader } = view;
     const session = sessions.get(id);
     if (!session) continue;
     tile.title.textContent = session.name;
@@ -54,6 +125,7 @@ export function showOpen(sessions, chat) {
     tile.symbols.replaceChildren(...symbols(session));
     tile.facts.replaceChildren(...factItems(session));
     reader.show(session, chat);
+    offerPanel(id, view, session, chat);
   }
 }
 
@@ -64,11 +136,11 @@ export async function reconnect(number, sessions) {
   const ids = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]").filter((id) => sessions.has(id));
   if (first) for (const id of ids) add(id, sessions.get(id).name);
   await changed();
-  for (const { reader } of views.values()) first ? reader.earlier() : reader.missed();
+  for (const { reader } of views.values()) first ? reader?.earlier() : reader?.missed();
 }
 
-export const addEntry = ({ id, entry }) => views.get(id)?.reader.add(entry);
-export const settleMessage = (event) => views.get(event.id)?.reader.settled(event);
+export const addEntry = ({ id, entry }) => views.get(id)?.reader?.add(entry);
+export const settleMessage = (event) => views.get(event.id)?.reader?.settled(event);
 
 document.addEventListener("keydown", (event) => {
   if (event.key !== "F6") return;
