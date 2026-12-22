@@ -1,5 +1,5 @@
 import { factItems, nameParts, symbols } from "/box.js";
-import { forgetFiles, showFile } from "/files.js";
+import { fileTold, forgetFiles, pathsShown, showFile } from "/files.js";
 import { focusGraph, markOpen } from "/graph.js";
 import { createLater } from "/later.js";
 import { createPanel, panelOf } from "/panel.js";
@@ -15,8 +15,8 @@ const ASK_AGAIN_MS = 15_000;
 const views = new Map();
 let stream = null;
 
-// The service sends new entries of exactly these sessions over this page's stream.
-const follow = () => stream !== null && call("POST", `/api/streams/${stream}/views`, { sessions: [...views.keys()].filter((id) => views.get(id).reader) });
+// The service sends new entries of exactly these sessions, and changes of these files, over this page's stream.
+const follow = () => stream !== null && call("POST", `/api/streams/${stream}/views`, { sessions: [...views.keys()].filter((id) => views.get(id).reader), files: pathsShown() });
 
 function changed() {
   const shown = tilesInOrder();
@@ -89,6 +89,7 @@ function endPanel(view) {
   view.panel = null;
   view.askAt = Date.now() + ASK_AGAIN_MS;
   view.reader?.stay();
+  follow();
 }
 
 // An empty chat in this folder. No session is there before his first message. Answers what went wrong, if anything.
@@ -107,7 +108,9 @@ export const PANEL_EVENTS = {
     if (!view) return;
     view.panel.tile(tile);
     showFile(panel, tile, view.tile, view.panel.answer);
+    if (["file", "close"].includes(tile.kind)) follow();
   },
+  file: fileTold,
   clipboard: ({ panel, text }) => panelOf(panel)?.clipboard(text),
   reveal: ({ panel }) => panelOf(panel)?.reveal(),
   title({ panel, title }) {
