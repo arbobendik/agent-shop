@@ -50,6 +50,12 @@ const parentOf = async pid => {
     return Number(stat?.slice(stat.lastIndexOf(")") + 2).split(" ")[1])
 }
 
+// The page's own chats run like those of VSCodium, but below the background process of their folder (panel/host.js).
+export async function kindOfProcess(pid) {
+    const kind = kindOf(await argumentsOf(pid))
+    return kind === "editor" && (await argumentsOf(await parentOf(pid))).some(part => part.endsWith("/panel/host.js")) ? "panel" : kind
+}
+
 export async function ancestorsOf(pid) {
     const found = []
     for (let above = await parentOf(pid); above > 1; above = await parentOf(above)) found.push(above)
