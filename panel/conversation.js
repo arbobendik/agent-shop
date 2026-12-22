@@ -4,7 +4,7 @@
 // 2. The extension takes a new view for a fresh start and ends what the old one had open. So a new view gets the
 //    running process under the name (channel) it chose, and hears again what it can't read from the file.
 import { randomUUID } from "node:crypto"
-import { Elsewhere } from "./elsewhere.js"
+import { Elsewhere, written } from "./elsewhere.js"
 import { follow, sizeOf } from "./follow.js"
 
 // What a process says about itself; the newest of each kind counts.
@@ -28,6 +28,9 @@ const LOOKING = /^(get|list|read|refresh)_/
 const NOT_RUNNING = "Only the running session knows this. It runs again with your next message."
 const READ_ONLY = "The service is read-only for now: nothing is sent and nothing starts."
 
+// The gate's sentence in what the extension says about a process that didn't start.
+const SAID_BY_GATE = /session \S+ is held by process .*; not started\./
+
 const kindOf = message => {
     const { type, subtype, uuid, session_id, ...rest } = message
     return [subtype, rest.task_id, ...Object.keys(rest).sort()].join()
@@ -44,6 +47,8 @@ class Channel {
     busy = false
     // While no process runs: what waits for it, the start itself first.
     asleep = null
+    // What was meant for its process, until that says its first word.
+    unheard = null
     stopFollowing = null
     // Set while another process runs the session.
     elsewhere = null
@@ -110,6 +115,7 @@ export class Conversation {
         const channel = this.find(message.channelId)
         if (channel?.asleep) return this.whileAsleep(channel, message)
         if (type === "close_channel") this.channels.delete(channel?.id)
+        channel?.unheard?.push(message)
         this.toExtension(channel ? { ...message, channelId: channel.id } : message)
     }
 
@@ -165,9 +171,10 @@ export class Conversation {
             return this.forget(channel)
         }
         if (holder) return channel.elsewhere.take(message)
-        channel.stopFollowing?.()
+        if (channel.stopFollowing) this.readTo = channel.stopFollowing()
         const waited = channel.asleep
         channel.asleep = null
+        channel.unheard = [message]
         for (const next of [...waited, message]) this.toExtension(next)
     }
 
@@ -189,7 +196,12 @@ export class Conversation {
         const channel = this.channels.get(message?.channelId)
         if (message?.type === "cancel_request") for (const other of this.channels.values()) other.questions.delete(message.targetRequestId)
         if (!channel) return this.toView(envelope)
-        if (message.type === "io_message") channel.note(message.message)
+        if (message.type === "io_message") {
+            channel.unheard = null
+            channel.note(message.message)
+        }
+        if (message.type === "close_channel" && message.error && channel.unheard && channel.session)
+            return this.goOnWithout(channel, SAID_BY_GATE.exec(message.error)?.[0] ?? message.error)
         if (channel.session) this.moved(channel.session)
         // What stands in the file up to here, the view has seen.
         if (message.message?.type === "result") this.readTo = sizeOf(channel.session)
@@ -213,6 +225,11 @@ export class Conversation {
         const channel = [...this.channels.values()].find(other => other.session === session && !other.asleep)
         if (!channel) return
         this.toExtension({ type: "close_channel", channelId: channel.id })
+        this.goOnWithout(channel, "another process has just taken the session.")
+    }
+    // The chat goes on from the session's file. What a process never heard didn't reach the session.
+    goOnWithout(channel, reason) {
+        const { session, unheard } = channel
         this.givenUp.add(channel.id)
         this.channels.delete(channel.id)
         const next = new Channel({ ...channel.start, channelId: randomUUID(), resume: session })
@@ -221,5 +238,12 @@ export class Conversation {
         if (channel.busy)
             this.show(next, { type: "io_message", message: { type: "result", subtype: "success", session_id: session }, done: false })
         this.readAlong(next)
+        const his = (unheard ?? []).filter(({ type, message }) => type === "io_message" && message.type === "user")
+        for (const { type, requestId } of unheard ?? []) if (type === "request") this.refuse(requestId, reason)
+        if (his.length)
+            next.elsewhere.notSent(
+                his.map(({ message }) => written(message)),
+                `Not delivered: ${reason}`,
+            )
     }
 }
