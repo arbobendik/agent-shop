@@ -84,8 +84,8 @@ const card = (session, managerName) => [
 
 export function createBox() {
   const field = element("div", { class: "field squircle", inert: "" });
-  const front = element("div", { class: "card squircle" });
-  const edge = element("div", { class: "edge squircle" }, front);
+  const front = element("div", { class: "card squircle partly" });
+  const edge = element("div", { class: "edge squircle partly" }, front);
   const open = element("button", { class: "open", tabindex: "-1" });
   const node = element("article", { class: "box" },
     element("div", { class: "halo squircle" }), element("div", { class: "rim squircle" }), field, open, edge);

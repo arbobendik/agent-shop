@@ -37,7 +37,7 @@ function put(node, { x, y }) {
 
 // While the wheel turns, the drawn picture is only stretched; the boxes are laid out for their new size once it rests.
 function showView() {
-  WORLD.style.transform = `translate(${Math.round(view.left)}px, ${Math.round(view.top)}px) scale(${view.side / drawnSide})`;
+  WORLD.style.transform = `translate(round(${view.left}px, var(--dot)), round(${view.top}px, var(--dot))) scale(${view.side / drawnSide})`;
   showBeyond();
 }
 

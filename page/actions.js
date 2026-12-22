@@ -46,8 +46,12 @@ export function createActions() {
     for (const button of buttons) button.setAttribute("aria-disabled", String(OCCUPIED.includes(next)));
     if (next === "done") fading = setTimeout(show, OUTCOME_MS, "", "");
   }
-  const buttons = ACTIONS.map(({ name, symbol, label, run }) => {
-    const button = element("button", { class: `${name} squircle`, tabindex: "-1", title: label }, element("span", { class: "face squircle" }, icon(symbol)));
+  const buttons = ACTIONS.map(({ name, symbol, label, run }, place) => {
+    const face = icon(symbol);
+    face.classList.add("face", "squircle");
+    const button = element("button", { class: `${name} squircle`, tabindex: "-1", title: label },
+      element("span", { class: "within squircle partly" }, face));
+    button.style.setProperty("--place", place);
     button.addEventListener("click", () => !OCCUPIED.includes(state) && run(session, show, manager));
     return button;
   });
@@ -62,7 +66,7 @@ export function createActions() {
     show(text, job.step === "failed" ? "failed" : "job");
     line.classList.toggle("asks", Boolean(job.needs));
     if (choices.length) words.replaceChildren(element("span", { class: "words" }, text), element("span", { class: "choices" }, ...choices.map(({ label, press }) => {
-      const button = element("button", { class: "squircle", tabindex: buttons[0].getAttribute("tabindex") }, label);
+      const button = element("button", { class: "squircle partly", tabindex: buttons[0].getAttribute("tabindex") }, label);
       button.addEventListener("click", async () => {
         const problem = await press();
         words.querySelector(".problem")?.remove();
@@ -72,7 +76,7 @@ export function createActions() {
     })));
   }
   line.addEventListener("click", () => state === "failed" && show("", ""));
-  const node = element("div", { class: "actions", role: "group", hidden: "" }, line, element("div", { class: "buttons" }, ...buttons));
+  const node = element("div", { class: "actions", role: "group", hidden: "" }, line, element("div", { class: "buttons squircle partly" }, ...buttons));
   return {
     node,
     buttons,

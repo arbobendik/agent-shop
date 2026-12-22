@@ -17,6 +17,10 @@ const OFF = {
 };
 const CONNECTION = { lost: "Connection to the service lost, trying again", refused: "The service refuses this page, trying again" };
 
+const measureDot = () => document.documentElement.style.setProperty("--dot", `${1 / devicePixelRatio}px`);
+measureDot();
+addEventListener("resize", measureDot);
+
 const find = (id) => document.querySelector(`#${id}`);
 const [COUNTS, NOTICE, FOUND, SEARCH, SHOW_ENDED, NEWS] = ["counts", "notice", "found", "search", "show-ended", "news"].map(find);
 
