@@ -26,15 +26,16 @@ export class Background {
     unsent = [] // what is meant for it before it has said hello
     opening = [] // resolvers, in the order of the requests
     views = new Map() // request id: resolver
-    constructor({ onMessage, onEnd }) {
-        Object.assign(this, { onMessage, onEnd })
+    // takeWhole: see lines.js.
+    constructor({ onMessage, onEnd, takeWhole }) {
+        Object.assign(this, { onMessage, onEnd, takeWhole })
         // Itself as soon as it listens, or the reason why it never will.
         this.ready = new Promise(resolve => (this.settle = resolve))
     }
 
     connect(file) {
         const socket = connect(file)
-        this.write = talk(socket, message => this.receive(message))
+        this.write = talk(socket, message => this.receive(message), this.takeWhole)
         // Always followed by "close".
         socket.on("error", () => {})
         socket.on("close", () => this.fail(ENDED))
