@@ -11,10 +11,16 @@ import { Window } from "./window.js"
 // The version of the editor interface we follow; the extension reads it to decide what it may use.
 const EDITOR_VERSION = "1.106.0"
 const NEVER = new EventEmitter().event
+const NOT_HERE = {
+    "workbench.action.openSettings":
+        "These settings are those of VSCodium. Change them there (Settings, search for claudeCode); they count here at once.",
+    "vscode.openFolder": "Another folder can't be opened here, only in VSCodium.",
+    revealFileInOS: "The page can't open the file manager.",
+}
 
 export function createVscode({ folder, settings, memory, noteSaid, drafts, send, log, webUri }) {
     const documents = new Documents()
-    const window = new Window({ send, log, webUri, documents, noteSaid, drafts })
+    const window = new Window({ folder, send, log, webUri, documents, noteSaid, drafts })
     const commands = new Map()
     const root = { uri: Uri.file(folder), name: folder.split("/").at(-1), index: 0 }
     const isInside = path => path === folder || path.startsWith(folder + "/")
@@ -28,13 +34,14 @@ export function createVscode({ folder, settings, memory, noteSaid, drafts, send,
         "workbench.action.moveEditorToNewWindow": layout,
         "workbench.action.focusFirstEditorGroup": layout,
         "vscode.diff": (original, modified, title) => window.showDiff(original, modified, title),
+        "vscode.changes": (title, changes) => window.showChanges(title, changes),
         "vscode.open": uri => window.showTextDocument(uri),
         "workbench.action.reloadWindow": async () => send({ type: "restart" }),
     }
     const executeCommand = async (id, ...args) => {
         const command = commands.get(id) ?? EDITOR_COMMANDS[id]
         if (!command) {
-            window.message("warning", `Not available here: ${id}`, [])
+            window.message("info", NOT_HERE[id] ?? `Not available here: ${id}`, [])
             return undefined
         }
         return command(...args)
@@ -97,6 +104,7 @@ export function createVscode({ folder, settings, memory, noteSaid, drafts, send,
             },
             createWebviewPanel: (...args) => window.createWebviewPanel(...args),
             createOutputChannel: name => window.createOutputChannel(name),
+            createTerminal: options => window.createTerminal(options ?? {}),
             createStatusBarItem: () => window.createStatusBarItem(),
             createTextEditorDecorationType: () => new Disposable(() => {}),
             setStatusBarMessage: text => window.setStatusBarMessage(text),
@@ -122,8 +130,8 @@ export function createVscode({ folder, settings, memory, noteSaid, drafts, send,
             onDidChangeActiveTextEditor: window.activeEditorChanged.event,
             onDidChangeTextEditorSelection: window.selectionChanged.event,
             onDidChangeVisibleTextEditors: window.visibleEditorsChanged.event,
-            onDidChangeTerminalShellIntegration: NEVER,
-            onDidStartTerminalShellExecution: NEVER,
+            onDidChangeTerminalShellIntegration: window.terminalReady.event,
+            onDidStartTerminalShellExecution: window.terminalStarted.event,
             onDidEndTerminalShellExecution: NEVER,
         },
         workspace: {

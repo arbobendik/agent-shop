@@ -140,6 +140,7 @@ const RECEIVE = {
     },
     visible: ({ panel: id, visible }) => panel(id).setVisible(visible),
     answer: ({ id, value }) => window.answer(id, value),
+    act: ({ id, action, value }) => window.act(id, action, value),
     // Who runs a session now, or null. One that another process took is no longer ours: our process ends at once.
     holder: ({ session, holder }) => {
         const other = holder && parentOf(holder.pid) !== process.pid

@@ -143,3 +143,17 @@ test("what can't reach that process is said, and the turn it didn't start is ove
     assert.match(words[2], /in a terminal \(process 7\).*only there/)
     assert.equal(shown.filter(({ type }) => type === "result").length, 2)
 })
+
+test("a terminal command waits for his click, a file tile closes once", async () => {
+    const sent = [], window = new Window({ folder: "/x", send: event => sent.push(event) })
+    window.speaker = "p"
+    const started = new Promise(resolve => window.terminalStarted.event(resolve))
+    window.terminalReady.event(({ shellIntegration }) => shellIntegration.executeCommand("claude"))
+    const terminal = window.createTerminal({ name: "Claude Code" })
+    assert.equal((await started).terminal, terminal)
+    const { id, ...tile } = sent[0].tile
+    assert.deepEqual(tile, { kind: "terminal", folder: "/x", command: "claude" })
+    await window.act(id, "close")
+    await window.act(id, "close")
+    assert.deepEqual(sent.slice(1).map(({ tile }) => tile), [{ id, kind: "close" }])
+})
