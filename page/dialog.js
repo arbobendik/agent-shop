@@ -2,6 +2,7 @@ import { element } from "/box.js";
 
 export const sizeOf = (bytes) => {
   const units = ["bytes", "kB", "MB", "GB", "TB"];
+  if (bytes === 1) return "1 byte";
   const step = bytes < 1000 ? 0 : Math.floor(Math.log10(bytes) / 3);
   return `${(bytes / 1000 ** step).toFixed(step ? 1 : 0)} ${units[step]}`;
 };
@@ -39,7 +40,23 @@ export function openDialog(title, doIt, act, { tone = "dangerous", leave = "Canc
       go.className = `squircle ${next}`;
     },
     fail: (text) => (trouble.textContent = text),
+    close: () => node.close(),
   };
+}
+
+// Several ways to go on, one of them chosen: {key: {label, doIt, tone}}, the first at the start. `changed(key)` hears of
+// every other choice.
+export function waysToGoOn(ways, changed) {
+  let way = Object.keys(ways)[0];
+  const choices = Object.entries(ways).map(([key, { label }]) => {
+    const input = element("input", { type: "radio", name: "way", ...(key === way && { checked: "" }) });
+    input.addEventListener("change", () => {
+      way = key;
+      changed(key);
+    });
+    return element("label", { class: "choice" }, input, element("span", {}, label));
+  });
+  return { node: element("div", { class: "ways", role: "radiogroup", "aria-label": "What now?" }, ...choices), chosen: () => way };
 }
 
 // A job goes on or asks something else now: its question here is no more.

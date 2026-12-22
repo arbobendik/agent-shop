@@ -61,7 +61,7 @@ export function createActions() {
     const { words: text, buttons: choices } = present(session, job);
     show(text, job.step === "failed" ? "failed" : "job");
     line.classList.toggle("waits", Boolean(job.needs));
-    if (choices.length) words.append(element("span", { class: "choices" }, ...choices.map(({ label, press }) => {
+    if (choices.length) words.replaceChildren(element("span", { class: "words" }, text), element("span", { class: "choices" }, ...choices.map(({ label, press }) => {
       const button = element("button", { class: "squircle", tabindex: buttons[0].getAttribute("tabindex") }, label);
       button.addEventListener("click", async () => {
         const problem = await press();

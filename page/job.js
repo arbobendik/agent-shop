@@ -1,7 +1,8 @@
 import { element } from "/box.js";
-import { openDialog } from "/dialog.js";
+import { openDialog, waysToGoOn } from "/dialog.js";
 import { goalFields } from "/goal.js";
 import { askWhatNow } from "/missing.js";
+import { newChatButton } from "/new-chat.js";
 import { call } from "/stream.js";
 import { confirmWithList } from "/wipe.js";
 
@@ -21,7 +22,7 @@ function checkText(session, job) {
 
 function confirmNew(session, job) {
   const dialog = openDialog("Does the new session work?", `It works, delete ${session.name}`, () => answer(job, "confirm", {}), { leave: "Later", job });
-  dialog.fill(element("p", {}, `${reason(session, job)} ${session.name} is then deleted for good, as you saw it in the list.`));
+  dialog.fill(element("p", {}, `${reason(session, job)} ${session.name} is then deleted for good, as you saw it in the list.`), newChatButton(job, dialog.close));
 }
 
 const showNewList = (session, job) => confirmWithList(session, {
@@ -29,27 +30,38 @@ const showNewList = (session, job) => confirmWithList(session, {
   intro: [element("p", {}, "Something has come into the list since you saw it.")],
 });
 
-function openChat(session, job) {
-  document.dispatchEvent(new CustomEvent("open-session", { detail: job.newSession }));
+function askAfterRestart(session, job) {
+  const ways = {
+    send: { label: "It didn't arrive", doIt: "Send it again", tone: "calm" },
+    arrived: { label: "It arrived, I have looked", doIt: "Go on", tone: "calm" },
+  };
+  const { node, chosen } = waysToGoOn(ways, (way) => dialog.offer(ways[way]));
+  const dialog = openDialog("Did the last message arrive?", ways.send.doIt, () => answer(job, "resend", { send: chosen() === "send" }), { tone: "calm", leave: "Later", job });
+  dialog.fill(element("p", {}, "The service was restarted while it sent a message, and the transcript doesn't show it."), node);
 }
 
-// What a job asks him: the words in the box and the buttons below them.
+const askWhatIsMissing = (session, job) => askWhatNow(session, job, (body) => answer(job, "missing", body));
+
+// What a job asks him: the words in the box, and the button below them with the popup it opens.
 const NEEDS = {
-  missing: { words: ({ missing }) => `${missing.name} didn't write ${missing.what === "confirmation" ? "whether the new session works" : "the text"}`, choices: { "What now?": (session, job) => askWhatNow(session, job, (body) => answer(job, "missing", body)) } },
-  approve: { words: () => "Its text waits for you", choices: { "Check the text": checkText } },
-  confirm: { words: () => "The new session runs", choices: { "Look at it": openChat, "It works": confirmNew } },
-  list: { words: () => "There is more to delete than you saw", choices: { "Look at the list": showNewList } },
-  resend: {
-    words: () => "The service was restarted; perhaps the last message didn't arrive",
-    choices: { "Send it again": (session, job) => answer(job, "resend", { send: true }), "It arrived": (session, job) => answer(job, "resend", { send: false }) },
-  },
+  approve: { words: () => "Its text waits for you", label: "Check it", open: checkText },
+  confirm: { words: () => "The new session runs", label: "Look at it", open: confirmNew },
+  list: { words: () => "There is more to delete than you saw", label: "Look at it", open: showNewList },
+  missing: { words: ({ missing: { name, what } }) => (what === "confirmation" ? `${name} didn't confirm` : `No word from ${name}`), label: "What now?", open: askWhatIsMissing },
+  resend: { words: () => "Did the last message arrive?", label: "What now?", open: askAfterRestart },
 };
 
-const cancel = (session, job) => call("POST", `/api/jobs/${job.id}/cancel`, {}).then(({ error }) => error);
+const cancel = (job) => call("POST", `/api/jobs/${job.id}/cancel`, {}).then(({ error }) => error);
 
 // The words for the present step of a job and its buttons: {label, press}; press answers what went wrong, if anything.
 export function present(session, job) {
-  const { words, choices = {} } = NEEDS[job.needs] ?? {};
-  const all = job.kind === "wipe" || (FIRM.includes(job.step) && !job.needs) ? choices : { ...choices, "Call it off": cancel };
-  return { words: words?.(job) ?? job.error ?? job.text, buttons: Object.entries(all).map(([label, run]) => ({ label, press: () => run(session, job) })) };
+  const question = NEEDS[job.needs];
+  const firm = job.kind === "wipe" || (FIRM.includes(job.step) && !question);
+  return {
+    words: question?.words(job) ?? job.error ?? job.text,
+    buttons: [
+      ...(question ? [{ label: question.label, press: () => question.open(session, job) }] : []),
+      ...(firm ? [] : [{ label: "Call off", press: () => cancel(job) }]),
+    ],
+  };
 }
