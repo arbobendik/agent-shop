@@ -8,6 +8,7 @@ import { setParent } from "./hierarchy.js"
 import { eraseHistory, HISTORY } from "./history.js"
 import { finishJob, jobKind, mayGoOn, newJob, saveJob, Stopped } from "./jobs.js"
 import { deliver } from "./messages.js"
+import { folderDoubt } from "./own-folder.js"
 import { quoted } from "./quoted.js"
 import { Refusal, sendJson } from "./requests.js"
 import { allowed } from "./sessions.js"
@@ -18,12 +19,14 @@ const ROUNDS = 3 // Jobs the session left running can still write while its fold
 const PAUSE = 500
 const SHOWN = 3
 
-async function removeOne({ path, kind }, { id, folder, successor }) {
+async function removeOne({ path, kind }, { id, folder, projects, successor }) {
     mayGoOn()
     if (kind === "lines") return eraseHistory(id, HISTORY)
     if (kind === "entry") return setParent(id, undefined)
     const isAgent = kind === "agent" && isAbsolute(folder) && folder === normalize(folder) && path === join(folder, ".agent")
     if (!isAgent && !isOwnPlace(path, id)) throw new Error(`${path} isn't a place of this session; nothing there is touched.`)
+    const doubt = isAgent && await folderDoubt(id, folder, projects)
+    if (doubt) throw new Error(`${path} isn't touched: ${doubt.reason}`)
     await sweep(path, { act: mayGoOn, ...isAgent ? await agentRules(folder, successor) : {} })
 }
 
@@ -42,19 +45,22 @@ export async function wipe({ id, folder, process, projects, agreed, former = [],
         for (let round = 0; round < ROUNDS; round++) {
             const { left } = await now()
             if (round && left.length) await wait(PAUSE * round)
-            for (const entry of left.filter(({ path }) => !isTranscript(path))) await removeOne(entry, { id, folder, successor })
+            for (const entry of left.filter(({ path }) => !isTranscript(path))) await removeOne(entry, { id, folder, projects, successor })
             // As long as its transcript is there, the session is seen and he can click again.
             const rest = await now()
-            if ([...rest.left, ...rest.stays].every(({ path }) => isTranscript(path))) for (const entry of rest.left) await removeOne(entry, { id, folder, successor })
+            if ([...rest.left, ...rest.stays].every(({ path }) => isTranscript(path))) for (const entry of rest.left) await removeOne(entry, { id, folder, projects, successor })
         }
     }
-    const failure = await work().then(() => null, error => error)
+    const doubt = await folderDoubt(id, folder, projects)
+    if (doubt && !doubt.gone) throw new Error(`Nothing is deleted: ${doubt.reason}`)
+    // The transcript goes last: without one all was done before a restart, and nothing more is touched.
+    const failure = doubt ? null : await work().then(() => null, error => error)
     await rm(lock, { force: true })
     if (failure && !(failure instanceof Stopped)) throw failure
     const { left, stays, more } = await now(), rest = left.length + stays.length
     if (failure) throw new Stopped(`Stopped halfway, because "buttons" was switched off: ${agreed.length - rest} of ${agreed.length} gone. Nothing goes on by itself.`)
     // Without a transcript the session can't be clicked again, so what somebody wrote anew is no failure but told.
-    if (![...left, ...stays].some(({ path }) => isTranscript(path))) return [...more, ...stays, ...left.map(({ path }) => ({ path, reason: "Something was written there again." }))]
+    if (![...left, ...stays].some(({ path }) => isTranscript(path))) return [...more, ...stays, ...left.map(({ path }) => ({ path, reason: doubt?.reason ?? "Something was written there again." }))]
     if (rest) throw new Error(`${agreed.length - rest} of ${agreed.length} gone. Still there: ${[...left.map(({ path }) => path), ...stays.map(({ path, reason }) => `${path} (${reason})`)].join(", ")}`)
     return more
 }

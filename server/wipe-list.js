@@ -10,6 +10,7 @@ import { CLAUDE_HOME, SHOP_HOME } from "./config.js"
 import { HIERARCHY_FILE } from "./hierarchy.js"
 import { HISTORY, historyOf } from "./history.js"
 import { neighbours } from "./neighbours.js"
+import { folderDoubt } from "./own-folder.js"
 import { argumentsOf, childrenOf, startOf } from "./processes.js"
 import { REGISTRY, readHolders } from "./registry.js"
 import { Refusal, sendJson } from "./requests.js"
@@ -132,6 +133,8 @@ export async function wipeList(id, successor = null) {
     const { sessions } = everything(), session = sessions.find(session => session.id === id)
     if (!session) return null
     const holder = (await readHolders()).findLast(holder => holder.id === id) ?? null, unread = [], projects = await projectsOf(id, unread)
+    const doubt = await folderDoubt(id, session.folder, projects)
+    if (doubt) throw new Refusal(409, `Nothing is listed or deleted: ${doubt.reason}`)
     const { found, keep, ended } = await belongings({ id, folder: session.folder, pid: holder?.pid, projects, successor })
     keep.push(...unread)
     for (const project of projects) if ((await list(join(PROJECTS, project), keep)).includes("memory"))
