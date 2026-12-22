@@ -1,4 +1,5 @@
 // What the kernel says about the processes of this machine.
+import { spawn } from "node:child_process"
 import { readdir, readFile } from "node:fs/promises"
 import { basename } from "node:path"
 
@@ -10,6 +11,12 @@ export async function startOf(pid) {
     if (stat === null) return null
     const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ")
     return fields[0] === "Z" ? null : fields[19]
+}
+
+// {over, stop}: over resolves to null once the process has ended. waitpid sleeps in the kernel until then.
+export function waitForEnd(pid) {
+    const waiter = spawn("waitpid", [String(pid)], { stdio: "ignore" })
+    return { over: new Promise(resolve => waiter.once("exit", () => resolve(null))), stop: () => waiter.kill() }
 }
 
 export const argumentsOf = async pid => ((await readIfThere(`/proc/${pid}/cmdline`)) ?? "").split("\0")
