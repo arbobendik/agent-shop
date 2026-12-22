@@ -11,6 +11,7 @@ const WHEEL_SPEED = 0.0015;
 const REARRANGE_GAIN = 1.25;
 const DRAG_START = 4;
 const PAGE_PART = 0.8;
+const BEYOND_PLACES = 40;
 const SETTLE_MS = 150;
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
@@ -58,11 +59,37 @@ function showBeyond() {
   }
 }
 
+// Each of these buttons stands where it covers least of the boxes, as near to the middle of its edge as that allows.
+function placeBeyond() {
+  const { clientWidth, clientHeight } = GRAPH;
+  const spots = [...placed.boxes.values()].map(({ x, y }) => ({ x: view.left + x * view.side, y: view.top + y * view.side }));
+  for (const edge of Object.keys(BEYOND)) {
+    const { style, offsetWidth, offsetHeight } = document.querySelector(`#beyond-${edge}`);
+    const across = edge === "top" || edge === "bottom";
+    const room = across ? clientWidth - offsetWidth : clientHeight - offsetHeight;
+    const covers = (at) => {
+      const x = across ? at : edge === "left" ? 0 : clientWidth - offsetWidth;
+      const y = !across ? at : edge === "top" ? 0 : clientHeight - offsetHeight;
+      const shared = (start, size, other) => Math.max(0, Math.min(start + size, other + view.side) - Math.max(start, other));
+      return spots.reduce((sum, spot) => sum + shared(x, offsetWidth, spot.x) * shared(y, offsetHeight, spot.y), 0) + Math.abs(at - room / 2) / room;
+    };
+    const places = Array.from({ length: BEYOND_PLACES + 1 }, (_, index) => (index / BEYOND_PLACES) * room);
+    const best = places.reduce((least, at) => (covers(at) < covers(least) ? at : least));
+    style.setProperty(across ? "left" : "top", `${Math.round(best)}px`);
+  }
+}
+
+// After a movement, not during it: then the buttons would jump about.
+function showAtRest() {
+  showView();
+  placeBeyond();
+}
+
 function settle() {
   clearTimeout(settling);
   drawnSide = view.side;
   WORLD.style.setProperty("--side", drawnSide);
-  showView();
+  showAtRest();
 }
 
 const room = () => ({ width: GRAPH.clientWidth - 2 * MARGIN, height: GRAPH.clientHeight - 2 * MARGIN });
@@ -131,7 +158,7 @@ export function showSessions(sessions) {
   if (!next) return fit(sessions);
   placed = next;
   showPlaces();
-  showView();
+  showAtRest();
 }
 
 let actionsOn = false;
@@ -171,7 +198,7 @@ function bringIntoView({ x, y }) {
   view.left += across;
   view.top += down;
   view.fitted = false;
-  showView();
+  showAtRest();
 }
 
 export const focusBox = (id) => boxes.get(id).open.focus({ preventScroll: true });
@@ -209,7 +236,7 @@ for (const [edge, { go: [right, down] }] of Object.entries(BEYOND)) {
     view.left += right * GRAPH.clientWidth * PAGE_PART;
     view.top += down * GRAPH.clientHeight * PAGE_PART;
     view.fitted = false;
-    showView();
+    showAtRest();
   });
 }
 
@@ -260,6 +287,7 @@ GRAPH.addEventListener("pointerdown", (event) => {
   };
   const end = () => {
     GRAPH.classList.remove("moving");
+    placeBeyond();
     stop.abort();
   };
   GRAPH.addEventListener("pointermove", move, stop);
