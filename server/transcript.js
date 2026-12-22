@@ -4,11 +4,11 @@ import { eachLine, findStart, openFile, parse } from "./tail.js"
 
 // Facts are counted over the last two hours before the session's last entry.
 const WINDOW = 2 * 3600e3
-const HEAD = 1 << 18
+const HEAD = 1 << 20
 const TITLE_LENGTH = 100
 
 export const newTranscript = file => ({
-    file, offset: 0, since: null, title: null, prompt: null, folder: null, model: null, effort: null, skipsPermissions: null, lastActivity: null,
+    file, offset: 0, since: null, title: null, prompt: null, folder: null, model: null, effort: null, skipsPermissions: null, fromEditor: false, ownPrompt: false, lastActivity: null,
     errors: [], failedTests: [], calls: new Map(), unreadable: 0,
     // Trouble that lasts until the next good outcome of the same kind.
     apiTrouble: null, testTrouble: null, turnOpen: false,
@@ -24,6 +24,10 @@ function describe(transcript, entry) {
     if (entry.type === "custom-title") transcript.title = entry.customTitle
     if (entry.type === "permission-mode") transcript.skipsPermissions = entry.permissionMode === "bypassPermissions"
     if (entry.type === "attachment" && entry.attachment.type === "auto_mode") transcript.skipsPermissions = entry.attachment.bypass === true
+    // Sessions started by hand from inside VSCodium name it, too, but only they have a system prompt on record:
+    // his wrapper program for the extension starts without one.
+    if (entry.entrypoint === "claude-vscode") transcript.fromEditor = true
+    if (entry.type === "attachment" && entry.attachment.type === "prompt_snapshot") transcript.ownPrompt = [entry.attachment.systemPrompt].flat().some(part => part?.text ?? part)
     if (entry.cwd && !entry.isSidechain) transcript.folder ??= entry.cwd
     if (entry.type === "assistant" && !entry.isSidechain && entry.message.model !== "<synthetic>") {
         transcript.model = entry.message.model
