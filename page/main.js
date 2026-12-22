@@ -15,7 +15,7 @@ const OFF = {
 const CONNECTION = { lost: "Connection to the service lost, trying again", refused: "The service refuses this page, trying again" };
 
 const find = (id) => document.querySelector(`#${id}`);
-const [COUNTS, NOTICE, FOUND, SEARCH, SHOW_ENDED] = ["counts", "notice", "found", "search", "show-ended"].map(find);
+const [COUNTS, NOTICE, FOUND, SEARCH, SHOW_ENDED, NEWS] = ["counts", "notice", "found", "search", "show-ended", "news"].map(find);
 
 const sessions = new Map();
 const shown = new Set();
@@ -61,6 +61,13 @@ const isEnded = ({ state }) => state === "ended";
 const byOrder = (a, b) => isEnded(a) - isEnded(b)
   || (isEnded(a) ? b.lastActivity - a.lastActivity : a.name.localeCompare(b.name, "en", { numeric: true }));
 
+// How a longer work ended; it stands there until he closes it.
+function showNews(text) {
+  NEWS.hidden = !text;
+  NEWS.firstElementChild.textContent = text;
+}
+NEWS.lastElementChild.addEventListener("click", () => showNews(""));
+
 function settle(event) {
   settleMessage(event);
   settleAction(event);
@@ -97,7 +104,7 @@ const EVENTS = {
   // The work on a session that is gone by now says its end on top of the page.
   job({ job }) {
     const session = sessions.get(job.session);
-    if (["done", "failed"].includes(job.step)) find("news").textContent = job.error ? `${job.name}: ${job.error}` : job.text;
+    if (["done", "failed"].includes(job.step)) showNews(job.error ? `${job.name}: ${job.error}` : job.text);
     if (!session) return;
     session.job = job;
     if (shown.has(session.id)) showSession(session, managerName(session));
