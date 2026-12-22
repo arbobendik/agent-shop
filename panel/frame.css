@@ -151,6 +151,17 @@
     color: var(--vscode-editor-foreground);
     font: var(--vscode-font-weight) var(--vscode-font-size) var(--vscode-font-family);
   }
+  /* Nothing is in italics, against the view's own rules, too: some desktop fonts have only a hairline one, which can't be read.
+     Formulas bring their own font. */
+  :not(.katex, .katex *),
+  :not(.katex, .katex *)::before,
+  :not(.katex, .katex *)::after {
+    font-style: normal !important;
+  }
+  em,
+  i {
+    font-weight: 600;
+  }
   img,
   video {
     max-width: 100%;
