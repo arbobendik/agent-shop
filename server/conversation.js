@@ -1,7 +1,7 @@
 // A session's conversation for reading, page by page from the end. Nothing here touches the session.
 import { inTurn } from "./queue.js"
 import { Refusal, sendJson } from "./requests.js"
-import { transcriptFile } from "./sessions.js"
+import { transcriptOf } from "./sessions.js"
 import { eachLine, openFile, parse } from "./tail.js"
 
 const PAGE = 80
@@ -67,7 +67,7 @@ async function readPage(handle, before) {
 }
 
 export async function sendConversation(request, response, [, id]) {
-    const file = transcriptFile(id), wanted = new URL(request.url, "http://127.0.0.1").searchParams.get("before")
+    const file = transcriptOf(id)?.file, wanted = new URL(request.url, "http://127.0.0.1").searchParams.get("before")
     if (!file) throw new Refusal(404, "This session has no conversation.")
     if (wanted !== null && !/^\d{1,15}$/.test(wanted)) throw new Refusal(400, "\"before\" must be a position.")
     const page = await inTurn(async () => {

@@ -13,10 +13,11 @@ export function streamEvents(request, response) {
     const send = message => {
         // A page that stopped reading must not fill the memory; it connects again.
         if (response.writableLength > LARGEST_BACKLOG) return response.destroy()
-        response.write(JSON.stringify(message) + "\n")
+        // Every line that lists all sessions names the stream, too.
+        response.write(JSON.stringify(message.type === "sessions" ? { ...message, stream: number } : message) + "\n")
     }
     streams.set(number, { send, views: new Set() })
-    send({ ...everything(), stream: number })
+    send(everything())
     const stop = onChange(send)
     response.on("close", () => {
         stop()

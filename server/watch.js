@@ -7,7 +7,7 @@ import { CLAUDE_HOME, SHOP_HOME } from "./config.js"
 import { readHierarchy } from "./hierarchy.js"
 import { attempt, inTurn, soon } from "./queue.js"
 import { REGISTRY, readHolders, tellNewHolders, watchForDeath } from "./registry.js"
-import { allowActions, known, publish, publishAll, record, sessionIds, setHierarchy } from "./sessions.js"
+import { applySettings, known, publish, publishAll, record, sessionIds, setHierarchy } from "./sessions.js"
 import { tellViewers } from "./streams.js"
 import { parse } from "./tail.js"
 import { newTranscript, readOn } from "./transcript.js"
@@ -65,7 +65,7 @@ async function readBackground(id) {
 
 async function readSettings() {
     const text = await ifThere(readFile(join(SHOP_HOME, "settings.json"), "utf8"))
-    allowActions(text !== null && (await parse(text)).actions === true)
+    applySettings(text === null ? {} : await parse(text))
 }
 
 let teamsFolder = null, teamsWatcher = null

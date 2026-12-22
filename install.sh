@@ -16,7 +16,7 @@ mkdir -p -m 700 "$SHOP_HOME"
 NEW=$(mktemp -d "$SHOP_HOME/app.XXXXXX")
 git archive HEAD | tar -x -C "$NEW"
 git rev-parse HEAD > "$NEW/COMMIT"
-[ -e "$SHOP_HOME/settings.json" ] || echo '{"actions": false}' > "$SHOP_HOME/settings.json"
+[ -e "$SHOP_HOME/settings.json" ] || echo '{"chat": false, "buttons": false}' > "$SHOP_HOME/settings.json"
 if [ ! -e "$SHOP_HOME/hierarchy.json" ]; then
     if [ -n "$HIERARCHY_FILE" ]; then cp "$HIERARCHY_FILE" "$SHOP_HOME/hierarchy.json"; else echo '{"teamsFolder": null, "teams": {}, "parents": {}}' > "$SHOP_HOME/hierarchy.json"; fi
 fi
