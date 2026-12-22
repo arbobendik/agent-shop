@@ -29,21 +29,24 @@ export function streamEvents(request, response) {
     })
 }
 
-const isPath = path => typeof path === "string" && (isAbsolute(path) || path.startsWith("~/")) && !path.includes("\0")
+// Why a path can't be looked at, or null.
+const objection = path => !isAbsolute(path) && !path.startsWith("~/") ? "This isn't a whole path, and the folder it counts from isn't known." : path.includes("\0") ? "No file can have this name." : null
 
-// Which conversations and which files a page shows now.
+// Which conversations and which files a page shows now. A file that can't be shown is answered for on the stream, as one that
+// isn't there: the others must not suffer from it.
 export function setViews(request, response, [, number], { sessions, files = [] }) {
     const stream = streams.get(Number(number))
     if (!stream) throw new Refusal(404, "This stream has ended.")
     if (!Array.isArray(sessions)) throw new Refusal(400, "The sessions must be a list of ids.")
-    if (!Array.isArray(files) || !files.every(isPath)) throw new Refusal(400, "The files must be a list of whole paths.")
-    if (files.length > MOST_FILES) throw new Refusal(400, `At most ${MOST_FILES} files can be open.`)
+    if (!Array.isArray(files) || !files.every(path => typeof path === "string")) throw new Refusal(400, "The files must be a list of paths.")
+    const wanted = [...new Set(files)], good = wanted.filter(path => !objection(path)).slice(0, MOST_FILES)
     stream.views = new Set(sessions)
-    for (const [path, file] of stream.files) if (!files.includes(path)) {
+    for (const [path, file] of stream.files) if (!good.includes(path)) {
         file.close()
         stream.files.delete(path)
     }
-    for (const path of files) if (!stream.files.has(path)) stream.files.set(path, new ShownFile(path, stream.send))
+    for (const path of good) if (!stream.files.has(path)) stream.files.set(path, new ShownFile(path, stream.send))
+    for (const path of wanted) if (!good.includes(path)) stream.send({ type: "file", path, error: objection(path) ?? `Only ${MOST_FILES} files can be open at once. Close another one.` })
     sendJson(response, 200, {})
 }
 
