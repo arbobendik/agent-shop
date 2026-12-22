@@ -32,7 +32,8 @@ export function sizeOf(session) {
     return file ? statSync(file).size : 0
 }
 
-// Calls tell(message) for every message after the given position. Answers a function that ends it.
+// Calls tell(message) for every message after the given position. Answers a function that ends it and
+// says how far it has read.
 export function follow(session, from, tell) {
     const file = transcriptOf(session)
     let position = from
@@ -52,5 +53,8 @@ export function follow(session, from, tell) {
     }
     const watcher = watch(file, read)
     read()
-    return () => watcher.close()
+    return () => {
+        watcher.close()
+        return position - rest.length
+    }
 }

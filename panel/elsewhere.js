@@ -6,6 +6,9 @@ import { broughtText } from "../server/messages.js"
 const PLACES = { terminal: "in a terminal", editor: "in VSCodium", headless: "without a window", panel: "in another chat of this page" }
 const ONLY_TEXT = "Not sent: only text reaches a session that another process runs."
 
+const partsOf = ({ content }) => [content].flat().map(part => (typeof part === "string" ? { type: "text", text: part } : part))
+export const written = ({ uuid, message }) => ({ uuid, text: broughtText({ message: { content: partsOf(message) } }) })
+
 export class Elsewhere {
     holder = null
     busy = false
@@ -48,25 +51,29 @@ export class Elsewhere {
     refusal() {
         return `Not available here: the session runs ${this.place}.`
     }
-    async write({ uuid, message }) {
-        const parts = [message.content].flat().map(part => (typeof part === "string" ? { type: "text", text: part } : part))
-        const text = broughtText({ message: { content: parts } })
-        this.underway = { uuid, text }
+    async write(message) {
+        this.underway = written(message)
         this.busy = true
-        const { waiting, error } = parts.every(({ type }) => type === "text") ? await this.say(text) : { error: ONLY_TEXT }
+        const onlyText = partsOf(message.message).every(({ type }) => type === "text")
+        const { waiting, error } = onlyText ? await this.say(this.underway.text) : { error: ONLY_TEXT }
         if (error) this.fail(error)
         else if (waiting) this.note(waiting)
     }
     fail(error) {
-        this.giveBack(this.underway.text)
-        this.arrived()
+        this.notSent([this.underway], error)
+    }
+    // Several, when he wrote on while a process of ours was to start and couldn't.
+    notSent(messages, error) {
+        this.giveBack(messages.map(({ text }) => text).join("\n\n"))
+        messages.forEach(message => this.arrived(message))
+        this.busy = true
         this.showBusy(this.holder?.state === "busy")
         this.note(error)
     }
-    arrived() {
+    arrived({ uuid }) {
         this.show({
             type: "command_lifecycle",
-            command_uuid: this.underway.uuid,
+            command_uuid: uuid,
             state: "started",
             uuid: randomUUID(),
             session_id: this.session,
@@ -75,7 +82,7 @@ export class Elsewhere {
     }
     // A message from the session's file. His own stands in the view already.
     read(message) {
-        if (message.type === "user" && this.underway?.text === broughtText(message)) this.arrived()
+        if (message.type === "user" && this.underway?.text === broughtText(message)) this.arrived(this.underway)
         else this.show(message)
     }
 }
