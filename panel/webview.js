@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { EventEmitter } from "./basics.js"
 import { Conversation } from "./conversation.js"
+import { keepChoice, ownOf } from "./own.js"
 
 // One view of the extension: a frame in the page. Loading the page anew makes a new view of the same panel.
 export class WebviewPanel {
@@ -25,6 +26,9 @@ export class WebviewPanel {
             say: (session, text) => window.say(session, text),
             giveBack: text => window.send({ type: "panel", panel: this.id, view: this.view, restore: text }),
             moved: next => this.move(next),
+            sessionOf: () => this.session ?? null,
+            ownOf: session => ownOf(session, window.version),
+            chose: keepChoice,
             toExtension: message => this.received.fire(message),
             toView: message => (this.waiting ? this.waiting.push(message) : this.show(message)),
         })

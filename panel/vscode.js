@@ -18,9 +18,9 @@ const NOT_HERE = {
     revealFileInOS: "The page can't open the file manager.",
 }
 
-export function createVscode({ folder, settings, memory, noteSaid, drafts, send, log, webUri }) {
+export function createVscode({ folder, version, settings, memory, noteSaid, drafts, send, log, webUri }) {
     const documents = new Documents()
-    const window = new Window({ folder, send, log, webUri, documents, noteSaid, drafts })
+    const window = new Window({ folder, version, send, log, webUri, documents, noteSaid, drafts })
     const commands = new Map()
     const root = { uri: Uri.file(folder), name: folder.split("/").at(-1), index: 0 }
     const isInside = path => path === folder || path.startsWith(folder + "/")

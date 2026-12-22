@@ -17,6 +17,8 @@ Tested, unless something else is said, means: used once or more in the real view
 | The same chat in two windows | The later one has it, the other offers "Use it here" | yes |
 | Unsent words | Outlive reloading and closing | yes |
 | Permission questions, also over a reload; "allow all edits" | The extension's own | yes |
+| Model, effort and permission mode of an ended session, or of one that another process runs | The button shows the session's own, not his defaults, and an ended session wakes with them. The extension alone would take his defaults, or what his wrapper program names; it says nothing of the session's own when it starts the program. A new conversation has his defaults | yes, with a stand-in for the API that notes what is asked for |
+| Choosing another model or effort | The extension's own: as in VSCodium it is written into `~/.claude/settings.json` and so becomes the default of new conversations. Here it also stays with the session when its process ends before the next message | yes |
 | Permission modes: Manual, Edit automatically, Plan, Auto, Bypass | The extension's own | yes; Auto and Bypass seen in the list |
 | Plan with its preview | The preview is a tile beside the chat | yes; comments on a plan: no |
 | Questions with choices | The extension's own | yes |

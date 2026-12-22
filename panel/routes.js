@@ -40,8 +40,7 @@ function forget(session) {
 }
 
 // mode: the permission mode in the view's words, where it is known.
-const holderOf = ({ id, pid, kind, state }) =>
-    pid ? { pid, kind, state, mode: transcriptOf(id)?.skipsPermissions ? "bypassPermissions" : "default" } : null
+const holderOf = ({ id, pid, kind, state }) => (pid ? { pid, kind, state, mode: transcriptOf(id)?.mode ?? "default" } : null)
 
 export function startPanels() {
     onChange(({ type, id, session, sessions }) => {
