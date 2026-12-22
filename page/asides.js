@@ -1,0 +1,47 @@
+import { element } from "/box.js";
+
+const NOTICE_MS = 12_000;
+
+const button = (label, act) => {
+  const node = element("button", { type: "button", class: "squircle" }, label);
+  node.addEventListener("click", act);
+  return node;
+};
+
+// What an editor would show beside a conversation: messages, questions, a link or a command. Each stands above the chat.
+const KINDS = {
+  notice(node) {
+    setTimeout(() => node.remove(), NOTICE_MS);
+    return [];
+  },
+  question(node, { id, choices = [], input, pick, value = "", placeHolder = "" }, answer) {
+    const reply = (value) => {
+      node.remove();
+      answer({ id, action: "answer", value });
+    };
+    if (!input) return [element("div", { class: pick ? "pick" : "choices" }, ...choices.map((choice) => button(choice, () => reply(choice))), button("Dismiss", () => reply(null)))];
+    const field = element("input", { value, placeholder: placeHolder, "aria-label": placeHolder || "Answer" });
+    const form = element("form", {}, field, element("button", { class: "squircle" }, "Answer"), button("Dismiss", () => reply(null)));
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      reply(field.value);
+    });
+    return [form];
+  },
+  terminal: (node, { id, folder, command }, answer) => [element("pre", {}, `${folder}\n${command}`), button("Open in Konsole", () => {
+    node.remove();
+    answer({ id, action: "run" });
+  })],
+  link: (node, { url }) => (/^https?:\/\//.test(url) ? [element("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, url)] : [url]),
+  copy: (node, { text }) => [element("pre", {}, text), button("Copy", () => navigator.clipboard.writeText(text).then(() => node.remove(), () => {}))],
+};
+const TITLES = { terminal: "This wants a terminal", link: "This wants to open a page", copy: "For the clipboard" };
+
+export function showAside(place, tile, answer) {
+  if (!KINDS[tile.kind]) return;
+  const words = [tile.text !== undefined && tile.kind !== "copy" ? tile.text : TITLES[tile.kind], tile.detail].filter(Boolean);
+  const node = element("section", { class: `aside ${tile.severity ?? "info"}`, role: tile.kind === "notice" ? "status" : "alertdialog", "aria-label": words[0] },
+    ...words.map((text) => element("p", {}, text)));
+  node.append(...KINDS[tile.kind](node, tile, answer));
+  place.append(node);
+}
