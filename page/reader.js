@@ -26,6 +26,14 @@ function createMessageBox(id) {
   };
   full.addEventListener("click", () => leave());
   text.addEventListener("blur", mayLeave);
+  const draft = `draft ${id}`;
+  const write = (words) => {
+    text.value = words;
+    if (words) localStorage.setItem(draft, words);
+    else localStorage.removeItem(draft);
+  };
+  text.value = localStorage.getItem(draft) ?? "";
+  text.addEventListener("input", () => write(text.value));
   node.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!text.value.trim() || send.disabled) return;
@@ -37,7 +45,7 @@ function createMessageBox(id) {
     underway = Boolean(answer.waiting);
     outcome.textContent = answer.error ? `Not delivered: ${answer.error}` : (answer.waiting ?? "Delivered");
     if (answer.error) return;
-    text.value = "";
+    write("");
     mayLeave();
   });
   text.addEventListener("keydown", (event) => {
@@ -48,7 +56,7 @@ function createMessageBox(id) {
   // What became of a message that had to wait. One that never arrived comes back into the box.
   function settled(event) {
     outcome.textContent = event.type === "delivered" ? "Delivered" : "Not delivered: the session ended before it read this";
-    if (event.type === "undelivered" && !text.value) text.value = event.text;
+    if (event.type === "undelivered" && !text.value) write(event.text);
     underway = false;
     mayLeave();
   }
@@ -95,9 +103,24 @@ export function createReader(id) {
     else down.hidden = false;
   }
 
+  // After a break: page by page back to what is already here.
   async function missed() {
-    const answer = await load(null);
-    answer.entries?.forEach(add);
+    if (!keys.size) return earlier();
+    const pages = [];
+    for (let from = null, met = false; !met; ) {
+      const answer = await load(from);
+      if (answer.error) return;
+      pages.unshift(answer.entries);
+      from = answer.before;
+      met = from === null || answer.entries.some(({ key }) => keys.has(key));
+    }
+    pages.flat().forEach(add);
+  }
+
+  function gone() {
+    message.node.hidden = true;
+    note.textContent = "This session is no longer on the disk";
+    log.prepend(note);
   }
 
   function show({ state }, chat) {
@@ -116,5 +139,5 @@ export function createReader(id) {
     message.stay();
     node.hidden = false;
   };
-  return { node, giveWay: message.giveWay, stay, earlier, add, missed, show, settled: message.settled, say: message.say, focus: () => (message.node.hidden ? log : message.text).focus() };
+  return { node, giveWay: message.giveWay, stay, earlier, add, missed, show, gone, settled: message.settled, say: message.say, focus: () => (message.node.hidden ? log : message.text).focus() };
 }
