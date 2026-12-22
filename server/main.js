@@ -3,15 +3,16 @@ import { readFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import { extname, join } from "node:path"
 import { sendBackground } from "./backgrounds.js"
+import { sendConversation } from "./conversation.js"
 import { FRAMES_PORT, PORT } from "./config.js"
 import { apiRefusal, COMMON_HEADERS, readBody, Refusal, rightHost, sendJson } from "./requests.js"
-import { everything, onChange } from "./sessions.js"
+import { everything } from "./sessions.js"
+import { setViews, streamEvents } from "./streams.js"
 import { start } from "./watch.js"
 
 const PAGE = join(import.meta.dirname, "..", "page")
 const SECRET = randomBytes(32).toString("base64url")
 const SECRET_MARK = "{{SECRET}}"
-const LARGEST_BACKLOG = 16 << 20
 const PAGE_FILE = /^\/(?:[\w-]+\/)*[\w-]+(?:\.[\w-]+)*\.(?:js|css|html|svg|woff2|png)$/
 const TYPES = {
     ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -24,21 +25,11 @@ const PAGE_HEADERS = {
 }
 const readIfThere = file => readFile(file).then(content => content, error => ["ENOENT", "EISDIR", "ENOTDIR"].includes(error.code) ? null : Promise.reject(error))
 
-function streamEvents(request, response) {
-    response.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" })
-    const send = message => {
-        // A page that stopped reading must not fill the memory; it connects again.
-        if (response.writableLength > LARGEST_BACKLOG) return response.destroy()
-        response.write(JSON.stringify(message) + "\n")
-    }
-    send(everything())
-    const stop = onChange(send)
-    response.on("close", stop)
-}
-
 // [method, path, answer(request, response, match, body)]. Everything else is refused.
 const API = [
     ["GET", /^\/api\/events$/, streamEvents],
+    ["POST", /^\/api\/streams\/(\d+)\/views$/, setViews],
+    ["GET", /^\/api\/sessions\/([0-9a-f-]{36})\/transcript$/, sendConversation],
 ]
 const FRAMES = [
     ["GET", /^\/background\/([0-9a-f-]{36})$/, sendBackground],

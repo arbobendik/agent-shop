@@ -8,6 +8,7 @@ import { readHierarchy } from "./hierarchy.js"
 import { attempt, inTurn, soon } from "./queue.js"
 import { REGISTRY, readHolders, watchForDeath } from "./registry.js"
 import { allowActions, known, publish, publishAll, record, sessionIds, setHierarchy } from "./sessions.js"
+import { tellViewers } from "./streams.js"
 import { parse } from "./tail.js"
 import { newTranscript, readOn } from "./transcript.js"
 
@@ -22,7 +23,7 @@ async function readTranscript(id, file) {
     const entry = record(id), wasKnown = known(id)
     if (entry.transcript?.file !== file) entry.transcript = newTranscript(file)
     const unreadable = Math.max(0, entry.transcript.unreadable)
-    if (!await readOn(entry.transcript)) entry.transcript = null
+    if (!await readOn(entry.transcript, (read, at) => tellViewers(id, read, at))) entry.transcript = null
     if (entry.transcript?.unreadable > unreadable) console.error(`${file}: ${entry.transcript.unreadable} lines couldn't be read`)
     entry.subagents = (await ifThere(readdir(join(file.slice(0, -".jsonl".length), "subagents"))) ?? []).filter(name => name.endsWith(".jsonl")).length
     // Others may have this one as their manager.

@@ -1,4 +1,6 @@
 // Reading the end of a large file of lines, one JSON object each, without reading the rest.
+import { constants, open } from "node:fs/promises"
+
 const CHUNK = 1 << 20
 const LONGEST_TAIL = 16 << 20
 const NEWLINE = 10
@@ -6,6 +8,14 @@ const NEWLINE = 10
 const SKIPPED = ['{"type":"api-request', '{"type":"call-started"', '{"type":"file-history'].map(start => Buffer.from(start))
 const TIMESTAMP = Buffer.from('"timestamp":"')
 const TIMESTAMP_LENGTH = "2026-01-01T00:00:00.000Z".length
+
+// null when there is no such file. Never waits for the other end of a pipe, and refuses one.
+export async function openFile(file) {
+    const handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK).then(opened => opened, error => error.code === "ENOENT" ? null : Promise.reject(error))
+    if (!handle || (await handle.stat()).isFile()) return handle
+    await handle.close()
+    throw new Error(`${file} isn't a file`)
+}
 
 export const parse = async text => JSON.parse(text)
 
