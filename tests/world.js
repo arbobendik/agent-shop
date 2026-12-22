@@ -33,6 +33,8 @@ export async function living(number, folder) {
     const child = spawn("sleep", ["300"], { argv0: "claude", cwd: folder, stdio: "ignore" })
     processes.push(child)
     await new Promise(resolve => child.once("spawn", resolve))
+    // The system says that it has started a moment before its start line can be read.
+    while (!readFileSync(`/proc/${child.pid}/cmdline`).length) await new Promise(setImmediate)
     if (number) put(`claude/sessions/${child.pid}.json`, JSON.stringify({ pid: child.pid, procStart: startOf(child.pid), sessionId: ID(number), cwd: folder, startedAt: 1, name: `live-${number}` }))
     return child
 }

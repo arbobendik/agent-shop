@@ -7,6 +7,8 @@ const { neighbours } = await import("../server/neighbours.js")
 const { setHierarchy } = await import("../server/sessions.js")
 const teams = (unread = []) => setHierarchy({ managers: new Map(), teamOf: new Map(), unread })
 const look = name => neighbours(ID(1), at(name), null)
+// The next test finds it in the folder until it is gone.
+const end = process => new Promise(resolve => process.once("exit", resolve).kill())
 teams()
 
 test("nobody else, and an ended session that only passed through", async () => {
@@ -22,7 +24,7 @@ test("a running session that was started elsewhere works here now", async () => 
     session(4, at("B"))
     const process = await living(4, at("A"))
     assert.match((await look("A")).reason, /live-4 is running/)
-    process.kill()
+    await end(process)
 })
 
 test("a running session reaches the .agent through a link", async () => {
@@ -31,14 +33,13 @@ test("a running session reaches the .agent through a link", async () => {
     session(5, at("E"))
     const process = await living(5, at("E"))
     assert.match((await look("A")).reason, /live-5 is running/)
-    process.kill()
+    await end(process)
 })
 
 test("a process of Claude Code that isn't in the registry yet", async () => {
     const process = await living(null, at("A"))
     assert.match((await look("A")).reason, new RegExp(`process ${process.pid} is running`))
-    process.kill()
-    await new Promise(resolve => process.once("exit", resolve))
+    await end(process)
 })
 
 test("what can't be read counts as in need of the folder", async () => {
@@ -53,5 +54,5 @@ test("what can't be read counts as in need of the folder", async () => {
     const process = await living(7, at("B"))
     put(`claude/sessions/${process.pid}.json`, '{"pid":')
     assert.match((await look("A")).reason, /isn't certain: The registry entry of process/)
-    process.kill()
+    await end(process)
 })
