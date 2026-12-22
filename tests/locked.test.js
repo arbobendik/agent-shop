@@ -85,3 +85,46 @@ test("a folder around .agent that is locked, or a file system that can only be r
     const kept = JSON.parse(execFileSync("unshare", ["-Urm", "sh", "-c", 'mount --bind "$1" "$1" && mount -o remount,ro,bind "$1" && exec "$2" --input-type=module -e "$3"', "sh", at("L4"), process.execPath, program], { encoding: "utf8" }))
     assert.deepEqual(kept, [{ path: agent, reason: "It lies on a file system that can only be read." }])
 })
+
+test("what nobody could know before is told in words, the conversation waits, and the next list has it", async () => {
+    const agent = await known(5), file = join(agent, "deep/protected")
+    put("L5/.agent/deep/protected")
+    put("L5/.agent/free")
+    const { what, keep } = await agree(5)
+    assert.deepEqual(keep, [])
+    // Only root can protect a file; so the refusal is played.
+    const act = () => { throw Object.assign(new Error("EPERM"), { syscall: "unlink", code: "EPERM" }) }
+    await sweep(file, { act })
+    await assert.rejects(wipe(what), ({ message }) => {
+        assert.ok(message.startsWith("Not finished. Deleted: 1 file, 1 byte. Still there: "), message)
+        assert.ok(message.includes(`${file}: It is protected against every change (chattr), which only root can undo.`) && message.endsWith("The conversation goes last, so it is still there, too."), message)
+        return true
+    })
+    assert.ok(isThere(5) && existsSync(file) && !there("L5/.agent/free"))
+    const again = await agree(5)
+    assert.deepEqual(again.keep.map(({ path }) => path), [file])
+    assert.deepEqual(await wipe(again.what), [])
+    assert.ok(!isThere(5) && existsSync(file))
+})
+
+test("a program that goes on writing is named", async () => {
+    const agent = await known(6), log = join(agent, "log")
+    put("L6/.agent/log/0")
+    const program = `const fs = require("fs"), log = ${JSON.stringify(log)}
+        fs.openSync(log + "/0")
+        const go = name => fs.mkdir(log, { recursive: true }, () => fs.writeFile(log + "/" + name, "x", () => go(name)))
+        for (let name = 0; name < 30; name++) go(name)`
+    const writer = spawn(process.execPath, ["-e", program], { stdio: "ignore" })
+    after(() => writer.kill("SIGKILL"))
+    while (readdirSync(log).length < 2) await wait(20)
+    const { what } = await agree(6)
+    await assert.rejects(wipe(what), ({ message }) => {
+        assert.match(message, /^Not finished\. Deleted: .*(added to it meanwhile|written there again)\./)
+        assert.ok(message.includes(` In there works node (${writer.pid}).`), message)
+        return true
+    })
+    assert.ok(isThere(6))
+    await new Promise(resolve => writer.once("exit", resolve).kill("SIGKILL"))
+    assert.deepEqual(await wipe((await agree(6)).what), [])
+    assert.ok(!isThere(6) && !existsSync(agent))
+})
