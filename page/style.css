@@ -261,7 +261,7 @@ dialog option { padding: 5px 8px; border-radius: 6px; }
 .tile footer .size { color: var(--soft); }
 .tile footer .note { flex-basis: 100%; overflow-wrap: anywhere; }
 .tile footer p:empty { display: none; }
-.tile .body footer { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 12px; border-top: 1px solid var(--area); }
+.tile .body footer { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px; border-top: 1px solid var(--area); }
 .reader { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .reader[hidden] { display: none; }
 .view { flex: 1; min-height: 0; position: relative; display: flex; }
