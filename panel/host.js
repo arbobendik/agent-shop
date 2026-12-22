@@ -7,7 +7,7 @@ import { createServer } from "node:net"
 import { dirname, join } from "node:path"
 import { Uri } from "./basics.js"
 import { talk } from "./lines.js"
-import { Memory } from "./memory.js"
+import { draftsFile, Memory } from "./memory.js"
 import { missingCalls } from "./missing.js"
 import { remember } from "./probe.js"
 import { parentOf } from "./process.js"
@@ -45,7 +45,7 @@ process.env.AGENT_SHOP_HOME = home
 
 const globalState = new Memory(join(storage, "state.json"))
 const workspaceState = new Memory(join(storage, `state-${key}.json`))
-const drafts = new Memory(join(storage, "drafts.json"))
+const drafts = new Memory(draftsFile(home))
 const noteSaid = message => remember(home, folder, message)
 const webUri = uri => uri.with({ scheme: "http", authority: "", path: uri.path.replace(dirname(extension), "/extension") }).path
 const { api, window, documents, commands } = createVscode({ folder, settings, memory: globalState, noteSaid, drafts, send, log, webUri })
@@ -143,19 +143,12 @@ const RECEIVE = {
     // Another process took one of our sessions: ours ends at once.
     taken: ({ session, held }) => {
         if (parentOf(held.pid) === process.pid) return
-        for (const unseen of window.panels.values())
-            if (unseen.conversation.release(session)) {
-                const { draft } = unseen
-                // The page's own message box has it from now on.
-                unseen.draft = ""
-                unseen.dispose({ reason: "held", held, draft })
-            }
+        for (const unseen of window.panels.values()) if (unseen.conversation.release(session)) unseen.dispose({ reason: "held", held })
     },
     deleted: ({ session }) => {
         for (const its of window.panels.values())
             if (its.session === session) {
                 its.conversation.release(session)
-                its.draft = ""
                 its.dispose({ reason: "This session was deleted." })
             }
     },
