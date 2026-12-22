@@ -4,6 +4,8 @@ import { Disposable, EventEmitter, Selection } from "./basics.js"
 import { openEditor, openTerminal } from "./programs.js"
 import { WebviewPanel } from "./webview.js"
 
+const PICTURE = /\.(?:a?png|jpe?g|gif|webp|avif|svg)$/i
+
 export class TabInputText {
     constructor(uri) {
         this.uri = uri
@@ -173,7 +175,14 @@ export class Window {
         this.visibleEditorsChanged.fire(this.visibleTextEditors)
         return editor
     }
+    // What isn't text is shown by the page itself; only its place goes there.
+    async showFile(uri) {
+        if (!PICTURE.test(uri.fsPath)) return this.showTextDocument(uri)
+        this.tile({ id: uri.toString(), kind: "file", path: uri.fsPath, title: uri.path.split("/").at(-1) })
+    }
     async showTextDocument(target) {
+        // As in VSCodium: the extension then asks for it with the command vscode.open.
+        if (!target.uri && PICTURE.test(target.fsPath)) throw new Error("This is a picture, not a text.")
         const document = target.uri ? target : await this.documents.get(target)
         const { uri } = document
         this.editors.has(uri.toString()) && this.tabs.find(tab => tab.input.uri?.toString() === uri.toString()).close()

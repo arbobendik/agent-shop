@@ -4,6 +4,7 @@ import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
+import { Uri } from "../panel/basics.js"
 import { Background } from "../panel/background.js"
 import { Conversation } from "../panel/conversation.js"
 import { Elsewhere } from "../panel/elsewhere.js"
@@ -170,4 +171,14 @@ test("a terminal command waits for his click, a file tile closes once", async ()
     await window.act(id, "close")
     await window.act(id, "close")
     assert.deepEqual(sent.slice(1).map(({ tile }) => tile), [{ id, kind: "close" }])
+})
+
+test("a picture isn't read as text: the page gets its place and shows it itself", async () => {
+    const sent = [], window = new Window({ folder: "/x", send: event => sent.push(event) })
+    const picture = Uri.file("/x/plot 1.PNG")
+    await assert.rejects(window.showTextDocument(picture), /This is a picture/)
+    await window.showFile(picture)
+    assert.deepEqual(sent.map(({ tile }) => tile), [{ id: picture.toString(), kind: "file", path: "/x/plot 1.PNG", title: "plot 1.PNG" }])
+    await window.act(picture.toString(), "close")
+    assert.equal(window.tiles.size, 0)
 })
