@@ -4,7 +4,7 @@ const BEST_SIDE = 460;
 const NARROWEST = 340;
 // Below these a tile would lose its name or its conversation; then the tiles scroll instead.
 const LEAST_WIDTH = 300;
-const LEAST_HEIGHT = 340;
+const LEAST_HEIGHT = 336;
 const KEY_STEP = 40;
 const WIDTH_KEY = "tiles-width";
 
