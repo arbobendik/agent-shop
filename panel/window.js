@@ -1,11 +1,12 @@
 // The editor window as the extension sees it. Its tabs are tiles and panels of the page.
 import { randomUUID } from "node:crypto"
+import { realpath } from "node:fs/promises"
 import { Disposable, EventEmitter, Selection } from "./basics.js"
 import { openEditor, openTerminal } from "./programs.js"
 import { WebviewPanel } from "./webview.js"
+import { isText } from "../server/file-kind.js"
 
-// Pictures and PDFs: the page shows them.
-const NO_TEXT = /\.(?:a?png|jpe?g|gif|webp|avif|svg|pdf)$/i
+const isTextFile = async ({ scheme, fsPath }) => scheme !== "file" || isText(fsPath, await realpath(fsPath))
 
 export class TabInputText {
     constructor(uri) {
@@ -178,12 +179,12 @@ export class Window {
     }
     // What isn't text is shown by the page itself; only its place goes there.
     async showFile(uri) {
-        if (!NO_TEXT.test(uri.fsPath)) return this.showTextDocument(uri)
+        if (await isTextFile(uri)) return this.showTextDocument(uri)
         this.tile({ id: uri.toString(), kind: "file", path: uri.fsPath, title: uri.path.split("/").at(-1) })
     }
     async showTextDocument(target) {
         // As in VSCodium: the extension then asks for it with the command vscode.open.
-        if (!target.uri && NO_TEXT.test(target.fsPath)) throw new Error("This isn't a text.")
+        if (!target.uri && !(await isTextFile(target))) throw new Error("This isn't a text.")
         const document = target.uri ? target : await this.documents.get(target)
         const { uri } = document
         this.editors.has(uri.toString()) && this.tabs.find(tab => tab.input.uri?.toString() === uri.toString()).close()
