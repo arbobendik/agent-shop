@@ -9,17 +9,36 @@ function createMessageBox(id) {
   const text = element("textarea", { rows: "2", "aria-label": "Message to this session" });
   const send = element("button", { class: "squircle" }, "Send");
   const outcome = element("p", { role: "status" });
-  const node = element("form", { hidden: "" }, text, send, outcome);
+  const full = element("button", { type: "button", class: "squircle full", hidden: "" }, "Full view");
+  const node = element("form", { hidden: "" }, text, send, outcome, full);
+  // What puts the full view in place of this one, once it is ready. It waits while words of his stand here or are on their way.
+  let leave = null;
+  let underway = false;
+  const mayLeave = () => leave && !underway && !text.value && leave();
+  const giveWay = (go) => {
+    leave = go;
+    full.hidden = false;
+    mayLeave();
+  };
+  const stay = () => {
+    leave = null;
+    full.hidden = true;
+  };
+  full.addEventListener("click", () => leave());
+  text.addEventListener("blur", mayLeave);
   node.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!text.value.trim() || send.disabled) return;
     send.disabled = text.readOnly = true;
     outcome.textContent = "Sending";
+    underway = true;
     const answer = await call("POST", `/api/sessions/${id}/say`, { text: text.value });
     send.disabled = text.readOnly = false;
-    if (answer.error) return void (outcome.textContent = `Not delivered: ${answer.error}`);
+    underway = Boolean(answer.waiting);
+    outcome.textContent = answer.error ? `Not delivered: ${answer.error}` : (answer.waiting ?? "Delivered");
+    if (answer.error) return;
     text.value = "";
-    outcome.textContent = answer.delivered ? "Delivered" : answer.waiting;
+    mayLeave();
   });
   text.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
@@ -30,8 +49,10 @@ function createMessageBox(id) {
   function settled(event) {
     outcome.textContent = event.type === "delivered" ? "Delivered" : "Not delivered: the session ended before it read this";
     if (event.type === "undelivered" && !text.value) text.value = event.text;
+    underway = false;
+    mayLeave();
   }
-  return { node, text, settled, say: (words) => (outcome.textContent = words) };
+  return { node, text, settled, giveWay, stay, say: (words) => (outcome.textContent = words) };
 }
 
 // The conversation of one session: `earlier` puts older entries on top, `add` a new one at the end.
@@ -91,5 +112,9 @@ export function createReader(id) {
   });
   down.addEventListener("click", toEnd);
   new ResizeObserver(() => following && toEnd()).observe(log);
-  return { node, earlier, add, missed, show, settled: message.settled, say: message.say, focus: () => (message.node.hidden ? log : message.text).focus() };
+  const stay = () => {
+    message.stay();
+    node.hidden = false;
+  };
+  return { node, giveWay: message.giveWay, stay, earlier, add, missed, show, settled: message.settled, say: message.say, focus: () => (message.node.hidden ? log : message.text).focus() };
 }

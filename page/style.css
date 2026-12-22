@@ -155,6 +155,8 @@ main { flex: 1; min-height: 0; display: flex; }
 .reader textarea:focus-visible { outline: 2px solid var(--focus); }
 .reader form p { grid-column: 1 / -1; color: var(--soft); font-size: 12px; }
 .reader form p:empty { display: none; }
+.reader .full { grid-column: 1 / -1; justify-self: start; }
+.reader .full[hidden] { display: none; }
 .squircle:is(.down, .close, .tile .body button) { --corner: 12px; border: 0; background: var(--area); color: inherit; font: inherit; min-height: 32px; padding: 0 13px; }
 .squircle:is(.down, .close, .tile .body button):hover { background: var(--empty); }
 .squircle:is(.down, .close, .tile .body button):focus-visible, .down.squircle { outline: 0; background: var(--focus); color: var(--page); }

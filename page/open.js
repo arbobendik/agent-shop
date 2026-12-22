@@ -44,15 +44,18 @@ function add(id, name) {
 
 const focusView = ({ reader, panel }) => (reader && !reader.node.hidden ? reader.focus() : panel.frame.focus());
 
-// The full view replaces the reader when it is ready; the reader stays below it and comes back when the panel closes.
+// The full view replaces the reader when it is ready and he isn't writing; the reader comes back when the panel closes.
 function showPanel(view, answer) {
   view.panel = createPanel(answer, {
     place: view.tile.body,
     onReady() {
-      if (!view.reader) return;
-      const focused = view.reader.node.contains(document.activeElement);
-      view.reader.node.hidden = true;
-      if (focused) view.panel.frame.focus();
+      if (!view.reader) return view.panel.show();
+      view.reader.giveWay(() => {
+        const focused = view.reader.node.contains(document.activeElement);
+        view.panel.show();
+        view.reader.node.hidden = true;
+        if (focused) view.panel.frame.focus();
+      });
     },
     onLeave: () => goOn(false, focusGraph, view.tile),
   });
@@ -100,7 +103,7 @@ export const PANEL_EVENTS = {
     view.panel = null;
     view.askAt = Date.now() + ASK_AGAIN_MS;
     if (!view.reader) return close(id);
-    view.reader.node.hidden = false;
+    view.reader.stay();
     if (reason) view.reader.say(held ? `Now held by another process, ${held.pid}` : reason);
   },
 };
@@ -109,8 +112,11 @@ export async function openSession({ id, name }) {
   if (views.has(id)) return views.get(id).tile.focus();
   add(id, name);
   const { tile, reader } = views.get(id);
-  await changed();
+  const following = changed();
+  // One step later its message box stands there, so that his first key already lands in it.
+  await null;
   tile.focus();
+  await following;
   await reader.earlier();
 }
 
