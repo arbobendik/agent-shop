@@ -31,6 +31,38 @@ const READ_ONLY = "The service is read-only for now: nothing is sent and nothing
 // The gate's sentence in what the extension says about a process that didn't start.
 const SAID_BY_GATE = /session \S+ is held by process .*; not started\./
 
+// What he chooses for the session in the view, and under which name it is kept: [name, value] or null.
+function choiceIn({ type, model, settings, mode, userInitiated }) {
+    if (type === "set_model") return ["model", model.value]
+    if (type === "apply_settings" && typeof settings.effortLevel === "string") return ["effort", settings.effortLevel]
+    return type === "set_permission_mode" && userInitiated ? ["mode", mode] : null
+}
+
+// Messages of the extension that tell the view which models there are.
+const configIn = ({ response, request } = {}) => response?.config ?? request?.config
+const carriesModels = message => configIn(message)?.models?.length > 0
+
+// The same with this model among them: one that isn't there, such as an older one, would be shown under the nearest name.
+function withModel(envelope, model) {
+    const { message } = envelope
+    const { models } = configIn(message) ?? {}
+    if (!model || !models?.length || models.some(({ value, resolvedModel }) => [value, resolvedModel].includes(model))) return envelope
+    const family = /^claude-([a-z]+)-/.exec(model)?.[1]
+    const { supportsEffort, supportedEffortLevels } = models.find(({ supportedEffortLevels }) => supportedEffortLevels) ?? {}
+    const added = {
+        value: model,
+        resolvedModel: model,
+        // With the name of its family alone the view writes the version behind it.
+        displayName: family ? family[0].toUpperCase() + family.slice(1) : model,
+        description: "This session's model",
+        supportsEffort,
+        supportedEffortLevels,
+    }
+    const part = message.response ? "response" : "request"
+    const config = { ...message[part].config, models: [...models, added] }
+    return { ...envelope, message: { ...message, [part]: { ...message[part], config } } }
+}
+
 const kindOf = message => {
     const { type, subtype, uuid, session_id, ...rest } = message
     return [subtype, rest.task_id, ...Object.keys(rest).sort()].join()
@@ -52,6 +84,8 @@ class Channel {
     stopFollowing = null
     // Set while another process runs the session.
     elsewhere = null
+    // The permission mode of its process, as that said it last.
+    mode = null
     constructor(start) {
         this.id = this.shownAs = start.channelId
         this.session = start.resume
@@ -60,7 +94,10 @@ class Channel {
     }
     note(message) {
         if (message.session_id) this.session = message.session_id
-        if (message.type === "system" && STANDING.includes(message.subtype)) this.standing.set(kindOf(message), message)
+        if (message.type === "system" && message.permissionMode) this.mode = message.permissionMode
+        // That the view may ask what applies is said anew to each view.
+        if (message.type === "system" && STANDING.includes(message.subtype) && !message.connectSnapshot)
+            this.standing.set(kindOf(message), message)
         if (message.type === "system" && message.subtype === "init") this.busy = true
         if (message.type === "result") {
             this.busy = false
@@ -88,10 +125,31 @@ export class Conversation {
     givenUp = new Set()
     // How far the view has read the session's file.
     readTo = 0
+    // His choices that the process hasn't answered yet: request: [channel, name, value].
+    choices = new Map()
+    // Whether the view has its list of models. Before that it can't name one, and it adopts a model only once.
+    knowsModels = false
+    // The session's own model when the view opened, first as a promise, and what tells the view the models, one after the other.
+    model = null
+    modelRead = Promise.resolve()
+    modelsTold = Promise.resolve()
     // holderOf(session): {pid, kind, state} of a process that isn't ours, or null. say(session, text): see elsewhere.js.
     // giveBack(text): puts it into the message box again. moved(session): the view shows another session from now on.
-    constructor({ toExtension, toView, mayAct, holderOf = () => null, say, giveBack, moved = () => {} }) {
-        Object.assign(this, { toExtension, toView, mayAct, holderOf, say, giveBack, moved })
+    // sessionOf(): the session the view is about, or null. ownOf(session): {model, effort, mode} it was run with last, or null.
+    // chose(session, name, value): see own.js.
+    constructor({
+        toExtension,
+        toView,
+        mayAct,
+        holderOf = () => null,
+        say,
+        giveBack,
+        moved = () => {},
+        sessionOf = () => null,
+        ownOf = async () => null,
+        chose = () => {},
+    }) {
+        Object.assign(this, { toExtension, toView, mayAct, holderOf, say, giveBack, moved, sessionOf, ownOf, chose })
     }
     // Whether a process of ours belongs to this panel.
     get runs() {
@@ -104,6 +162,10 @@ export class Conversation {
     fromView(message) {
         const { type, request } = message
         if (type === "launch_claude") return this.launch(message)
+        if (request?.type === "init") {
+            this.knowsModels = false
+            this.modelRead = this.readModel()
+        }
         // With a channel named, the extension doesn't take this for a fresh start.
         if (request?.type === "init" && this.runs)
             return this.toExtension({ ...message, channelId: [...this.channels.values()].find(channel => !channel.asleep).id })
@@ -113,6 +175,8 @@ export class Conversation {
         }
         if (type === "response") for (const channel of this.channels.values()) channel.questions.delete(message.requestId)
         const channel = this.find(message.channelId)
+        const choice = type === "request" && channel?.session && choiceIn(request)
+        if (choice) this.choices.set(message.requestId, [channel, ...choice])
         if (channel?.asleep) return this.whileAsleep(channel, message)
         if (type === "close_channel") this.channels.delete(channel?.id)
         channel?.unheard?.push(message)
@@ -131,7 +195,10 @@ export class Conversation {
                 requestId: channel.id,
                 request: { type: "engine_surface_state", available: false, hooked: [] },
             })
-            if (channel.session) this.readAlong(channel)
+            if (channel.session) {
+                this.readAlong(channel)
+                this.showOwn(channel)
+            }
             return
         }
         const running = known
@@ -139,6 +206,7 @@ export class Conversation {
         for (const said of running.story()) this.show(running, { type: "io_message", message: said, done: false })
         for (const question of [...running.told.values(), ...running.questions.values()]) this.show(running, question)
         running.sinceRead = null
+        this.tellStatus(running, running.mode)
     }
 
     // The conversation comes from its file while no process of ours runs it.
@@ -149,6 +217,26 @@ export class Conversation {
         channel.stopFollowing = follow(session, this.readTo, said => channel.elsewhere.read(said))
         this.noteHolder(session)
     }
+    // Without a process of ours the view would show his defaults. A process says at its start that the view may ask for what
+    // applies; the same is said here, and the question answered from the session's own transcript.
+    async showOwn(channel) {
+        const own = await this.ownOf(channel.session)
+        if (!own || !channel.asleep) return
+        if (own.mode) channel.start.permissionMode = own.mode
+        this.tellStatus(channel, own.mode)
+    }
+    // The view asks for model and effort only when it is told so, and once.
+    tellStatus(channel, mode) {
+        const status = { type: "system", subtype: "status", session_id: channel.session }
+        const tell = more => this.show(channel, { type: "io_message", message: { ...status, ...more }, done: false })
+        if (mode) tell({ permissionMode: mode })
+        if (this.knowsModels) tell({ connectSnapshot: true })
+    }
+    async answerOwn(channel, message) {
+        const own = await this.ownOf(channel.session)
+        const response = { type: "get_applied_settings_response", ...(own && { applied: { model: own.model, effort: own.effort } }) }
+        this.show(channel, { type: "response", requestId: message.requestId, response })
+    }
     // Who runs the session, or what that process does, has changed.
     noteHolder(session) {
         for (const channel of this.channels.values())
@@ -158,6 +246,8 @@ export class Conversation {
     whileAsleep(channel, message) {
         if (message.type === "close_channel") return this.forget(channel)
         if (message.type === "interrupt_claude" && !channel.elsewhere?.holder) return
+        if (message.type === "request" && message.request.type === "get_applied_settings" && channel.session)
+            return this.answerOwn(channel, message)
         if (message.type === "request" && BY_ITSELF.includes(message.request.type)) return channel.asleep.push(message)
         const { holder } = channel.elsewhere ?? {}
         if (message.type === "request" && LOOKING.test(message.request.type))
@@ -188,14 +278,16 @@ export class Conversation {
         this.toView({ type: "from-extension", message: { type: "response", requestId, response: { type: "error", error } } })
     }
     show(channel, message) {
-        this.toView({ type: "from-extension", message: { ...message, channelId: channel.shownAs } })
+        this.toView(withModel({ type: "from-extension", message: { ...message, channelId: channel.shownAs } }, this.model))
     }
 
     fromExtension(envelope) {
         const { message } = envelope
         if (this.givenUp.has(message?.channelId)) return
         const channel = this.channels.get(message?.channelId)
+        if (message?.type === "response") this.noteAnswer(message)
         if (message?.type === "cancel_request") for (const other of this.channels.values()) other.questions.delete(message.targetRequestId)
+        if (!channel && carriesModels(message)) return this.tellModels(envelope)
         if (!channel) return this.toView(envelope)
         if (message.type === "io_message") {
             channel.unheard = null
@@ -211,6 +303,30 @@ export class Conversation {
             else channel.told.set(message.request.type, message)
         if (message.type === "close_channel") this.channels.delete(channel.id)
         this.show(channel, message)
+    }
+
+    noteAnswer({ requestId, response }) {
+        const [channel, name, value] = this.choices.get(requestId) ?? []
+        this.choices.delete(requestId)
+        if (channel && response.type !== "error" && response.success !== false)
+            this.chose(channel.session, name, response.applied?.model ?? value)
+    }
+    async readModel() {
+        const session = this.sessionOf()
+        this.model = session ? ((await this.ownOf(session))?.model ?? null) : null
+    }
+    tellModels(envelope) {
+        this.modelsTold = this.modelsTold.then(async () => {
+            await this.modelRead
+            this.toView(withModel(envelope, this.model))
+            const { type, stored } = envelope.message.response ?? {}
+            if (type !== "get_claude_state_response" || stored) return
+            this.knowsModels = true
+            for (const channel of this.channels.values()) {
+                if (!channel.asleep) this.tellStatus(channel, null)
+                else if (channel.session) this.showOwn(channel)
+            }
+        })
     }
 
     // His message was waiting in a process that ended before it read it.

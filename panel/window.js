@@ -45,8 +45,9 @@ export class Window {
     messages = new Map()
     // The session a panel is being opened for, null for a new conversation; undefined when the extension opens one itself.
     opening = undefined
-    constructor({ folder, send, log, webUri, documents, noteSaid, drafts }) {
-        Object.assign(this, { folder, send, log, webUri, documents, noteSaid, drafts })
+    // version: of the extension.
+    constructor({ folder, version, send, log, webUri, documents, noteSaid, drafts }) {
+        Object.assign(this, { folder, version, send, log, webUri, documents, noteSaid, drafts })
         const window = this
         this.group = {
             viewColumn: 1,

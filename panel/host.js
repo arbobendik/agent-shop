@@ -53,7 +53,17 @@ const workspaceState = new Memory(join(storage, `state-${key}.json`))
 const drafts = new Memory(draftsFile(home))
 const noteSaid = message => remember(home, folder, message)
 const webUri = uri => uri.with({ scheme: "http", authority: "", path: uri.path.replace(dirname(extension), "/extension") }).path
-const { api, window, documents, commands } = createVscode({ folder, settings, memory: globalState, noteSaid, drafts, send, log, webUri })
+const { api, window, documents, commands } = createVscode({
+    folder,
+    version: manifest.version,
+    settings,
+    memory: globalState,
+    noteSaid,
+    drafts,
+    send,
+    log,
+    webUri,
+})
 await globalState.update("machineId", api.env.machineId)
 
 const missing = missingCalls(readFileSync(EXTENSION_FILE, "utf8"), api)
