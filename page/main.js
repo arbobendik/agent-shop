@@ -4,6 +4,7 @@ import { fit, focusBox, markFound, showSession, showSessions, zoomStep } from "/
 import { listen } from "/stream.js";
 
 const CLOCK_MS = 15_000;
+const RELOADED = "reloaded";
 const CONNECTION = { lost: "Connection to the service lost, trying again", refused: "The service refuses this page, trying again" };
 
 const find = (id) => document.querySelector(`#${id}`);
@@ -97,5 +98,11 @@ setInterval(() => shownSessions().forEach((session) => showSession(session, mana
 
 listen((event) => EVENTS[event.type]?.(event), (state) => {
   connection = state;
+  document.body.classList.toggle("lost", state !== "open");
   showHeader();
+  // A service started anew has a new secret, which comes with the page: load it again, but only once.
+  if (state === "open") sessionStorage.removeItem(RELOADED);
+  if (state !== "refused" || sessionStorage.getItem(RELOADED)) return;
+  sessionStorage.setItem(RELOADED, "yes");
+  location.reload();
 });
