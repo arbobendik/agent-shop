@@ -21,7 +21,7 @@ const COMMAND = /<command-name>([^<]*)<\/command-name>[^]*?<command-args>([^]*?)
 
 const TRIES = 3
 // Nothing has arrived: the process was over before, or another one was faster. Sending again can't send twice.
-class NotTaken extends Refusal {}
+export class NotTaken extends Refusal {}
 
 function isBeingDeleted(id) {
     const session = sessionOfId(id)
@@ -117,7 +117,7 @@ async function deliverOnce(id, given, { his, onlyEnded }, repeat) {
     const holder = (await readHolders()).findLast(holder => holder.id === id)
     if (holder && onlyEnded) {
         underway.delete(id)
-        throw new Refusal(409, `Process ${holder.pid} has this session.`)
+        throw new NotTaken(409, `Process ${holder.pid} has this session.`)
     }
     const failure = await (holder ? toLiving(holder, text, taken) : toEnded(id, text, read)).then(() => null, error => error)
     if (failure) underway.delete(id)

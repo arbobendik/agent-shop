@@ -29,12 +29,17 @@ async function waiting(number, state, others = []) {
     set(number, state)
     set(number + 1, others.length ? "busy" : "idle")
     const got = {}
+    let count = 0
+    const write = () => {
+        count++
+        return "x"
+    }
     jobKind(`wait-${number}`, goThrough([["writing", "awaited", async job => {
         job.files = at(`M${number}`)
-        Object.assign(got, await waitOrAsk(job, { who: { id: ID(number), name: "agent" }, role: "agent", what: "text", isIt: name => name === "goal.md", others, write: () => "x", accept }))
+        Object.assign(got, await waitOrAsk(job, { who: { id: ID(number), name: "agent" }, role: "agent", what: "text", isIt: name => name === "goal.md", others, write, accept }))
     }]], () => "Done."))
     const job = await newJob(`wait-${number}`, { session: ID(number), name: "agent" })
-    return { job, got, set }
+    return { job, got, set, written: () => count }
 }
 
 test("a turn that is over without the file becomes a question", { concurrency: true }, async t => {
@@ -57,6 +62,14 @@ test("a turn that is over without the file becomes a question", { concurrency: t
             await giveAnswer(job.id, "missing", { choice: "write", text: "mine" })
             await until(() => got.his)
             assert.equal(got.his, "mine")
+        }),
+        t.test("asked as him where that can't work: once, then the job ends with the reason", async () => {
+            const { job, written } = await waiting(11, "ended")
+            await until(() => job.needs)
+            await giveAnswer(job.id, "missing", { choice: "as-me" })
+            await until(() => job.step === "failed")
+            assert.equal(written(), 1)
+            assert.match(job.error, /effort of this session isn't known/)
         }),
         t.test("a session that waits for an answer itself is named so", async () => {
             const { job } = await waiting(5, "waiting")
