@@ -4,7 +4,7 @@ import { test } from "node:test"
 import { setTimeout as wait } from "node:timers/promises"
 import { at, ID, put, session } from "./world.js"
 
-const { isDecision, isManagers, newDecision, writtenTo } = await import("../server/approvals.js")
+const { isDecision, newDecision, proofReader } = await import("../server/approvals.js")
 const { record } = await import("../server/sessions.js"), { newTranscript } = await import("../server/transcript.js"), { inTurn } = await import("../server/queue.js")
 session(1, at("M"))
 const file = at(`claude/projects/p/${ID(1)}.jsonl`), job = { id: ID(2), session: ID(3), name: "x", manager: { id: ID(1) }, files: at("M") }
@@ -24,21 +24,24 @@ test("only the hash of a code is on the disk, and an earlier code doesn't count 
 test("a text counts only if the manager's own Write call, after the message, wrote exactly it", async () => {
     const path = await newDecision(job, "approved"), { from, since } = job.approved
     assert.equal(from, statSync(file).size)
-    const written = () => writtenTo(path, file, { from, since })
+    const read = async more => (await proofReader(path, file, { from, since, ...more })()).written, goingOn = proofReader(path, file, { from, since }), written = async () => {
+        const { written } = await goingOn()
+        assert.equal(written, await read())
+        return written
+    }
     add(call(path, "failed"), result("failed", true), call(path, "helper", { isSidechain: true }), result("helper"), call("/elsewhere", "other"), result("other"), call(path, "open"))
     add({ ...call(path, "said"), type: "user" }, { type: "user", timestamp: new Date().toISOString(), message: { content: `I wrote ${path}` } })
     assert.equal(await written(), null)
     add(call(path, "mine"), result("mine"))
     assert.equal(await written(), "mine")
-    assert.ok(await isManagers(job, "approved", { path, text: "mine" }))
-    assert.equal(await writtenTo(path, file, { from: statSync(file).size, since }), null)
-    assert.equal(await writtenTo(path, file, { from: 0, since: Date.now() + 1000 }), null)
+    assert.equal(await read({ from: statSync(file).size }), null)
+    assert.equal(await read({ from: 0, since: Date.now() + 1000 }), null)
 })
 
 test("the manager's transcript is read only when no other is: all share one buffer", async () => {
     let end, isRead = false
     inTurn(() => new Promise(resolve => { end = resolve }))
-    const reading = writtenTo("x", file, { from: 0, since: 0 }).then(() => { isRead = true })
+    const reading = proofReader("x", file, { from: 0, since: 0 })().then(() => { isRead = true })
     await wait(200)
     assert.equal(isRead, false)
     end()
