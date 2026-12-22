@@ -3,7 +3,7 @@ import { basename } from "node:path"
 
 const records = new Map() // id: {transcript, subagents, holder, background, job, published}
 const listeners = new Set()
-let hierarchy = { managers: new Map(), teamOf: new Map() }
+let hierarchy = { managers: new Map(), teamOf: new Map(), unread: ["hierarchy.json"] }
 // chat: what he does inside a chat window. buttons: the five buttons, and who is whose manager.
 export const allowed = { chat: false, buttons: false }
 // What sessions we start get besides the environment of the user's systemd.
@@ -45,6 +45,7 @@ function describe(id) {
 }
 
 export const transcriptOf = id => records.get(id)?.transcript ?? null
+export const unreadTeams = () => hierarchy.unread
 export const sessionIds = () => [...records.keys()]
 export const everything = () => ({ type: "sessions", ...allowed, sessions: sessionIds().filter(known).map(describe) })
 export const onChange = listener => {

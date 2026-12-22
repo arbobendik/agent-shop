@@ -1,15 +1,15 @@
 // AGENT_SHOP_HOME/locks/ID says which process of ours holds a session: "PID START KIND". It counts for as long as
 // that process lives, so nobody has to give it back, and a later process with the same number doesn't inherit it.
 import { spawn } from "node:child_process"
-import { mkdir, readFile, writeFile } from "node:fs/promises"
+import { mkdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { SHOP_HOME } from "./config.js"
-import { startOf } from "./processes.js"
+import { readIfThere, startOf } from "./processes.js"
 
 const LOCKS = join(SHOP_HOME, "locks")
 
 export async function readLock(id) {
-    const text = await readFile(join(LOCKS, id), "utf8").then(text => text, () => "")
+    const text = await readIfThere(join(LOCKS, id)) ?? ""
     const [pid, start, kind] = text.trim().split(" ")
     return start && await startOf(pid) === start ? { pid: Number(pid), kind } : null
 }
