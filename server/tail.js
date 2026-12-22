@@ -19,7 +19,7 @@ export async function openFile(file) {
 
 export const parse = async text => JSON.parse(text)
 
-// One buffer for all files: only one transcript is read at a time.
+// One buffer for all files: only one transcript is read at a time, so whoever reads here does it inTurn (queue.js).
 const BUFFER = Buffer.allocUnsafeSlow(CHUNK)
 
 async function readAt(handle, position, length) {

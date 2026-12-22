@@ -1,10 +1,11 @@
 import assert from "node:assert/strict"
 import { appendFileSync, statSync } from "node:fs"
 import { test } from "node:test"
+import { setTimeout as wait } from "node:timers/promises"
 import { at, ID, put, session } from "./world.js"
 
 const { isDecision, isManagers, newDecision, writtenTo } = await import("../server/approvals.js")
-const { record } = await import("../server/sessions.js"), { newTranscript } = await import("../server/transcript.js")
+const { record } = await import("../server/sessions.js"), { newTranscript } = await import("../server/transcript.js"), { inTurn } = await import("../server/queue.js")
 session(1, at("M"))
 const file = at(`claude/projects/p/${ID(1)}.jsonl`), job = { id: ID(2), session: ID(3), name: "x", manager: { id: ID(1) }, files: at("M") }
 record(ID(1)).transcript = newTranscript(file)
@@ -32,4 +33,14 @@ test("a text counts only if the manager's own Write call, after the message, wro
     assert.ok(await isManagers(job, "approved", { path, text: "mine" }))
     assert.equal(await writtenTo(path, file, { from: statSync(file).size, since }), null)
     assert.equal(await writtenTo(path, file, { from: 0, since: Date.now() + 1000 }), null)
+})
+
+test("the manager's transcript is read only when no other is: all share one buffer", async () => {
+    let end, isRead = false
+    inTurn(() => new Promise(resolve => { end = resolve }))
+    const reading = writtenTo("x", file, { from: 0, since: 0 }).then(() => { isRead = true })
+    await wait(200)
+    assert.equal(isRead, false)
+    end()
+    await reading
 })

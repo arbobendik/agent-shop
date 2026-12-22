@@ -6,6 +6,7 @@ import { stat } from "node:fs/promises"
 import { join } from "node:path"
 import { setTimeout as wait } from "node:timers/promises"
 import { saveJob } from "./jobs.js"
+import { inTurn } from "./queue.js"
 import { transcriptOf } from "./sessions.js"
 import { eachLine, openFile, parse } from "./tail.js"
 
@@ -34,7 +35,7 @@ export async function writtenTo(path, file, { from, since }) {
     if (!handle) return null
     const calls = new Map()
     let written = null
-    const failure = await (async () => {
+    const failure = await inTurn(async () => {
         const { size } = await handle.stat()
         await eachLine(handle, size < from ? 0 : from, size, async line => {
             const entry = await parse(line).then(value => value, () => null), parts = entry?.message?.content
@@ -44,7 +45,7 @@ export async function writtenTo(path, file, { from, since }) {
                 if (entry.type === "user" && type === "tool_result" && calls.has(call) && !failed) written = calls.get(call)
             }
         })
-    })().then(() => null, error => error)
+    }).then(() => null, error => error)
     await handle.close()
     if (failure) throw failure
     return written
