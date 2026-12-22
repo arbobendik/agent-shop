@@ -115,18 +115,18 @@ export const PANEL_EVENTS = {
     showPanel(view, event);
     changed();
   },
-  // He cleared the conversation: the same chat goes on as another session.
+  // He cleared the conversation, so the same chat goes on as another session; or a forked one has got its own.
   moved({ panel, session }) {
     const [id, view] = viewOf(panel);
-    if (!view?.reader || id === session) return;
-    if (views.has(session)) close(session);
+    if (!view || views.has(session)) return;
     const reader = createReader(session);
-    reader.node.hidden = view.reader.node.hidden;
-    view.reader.node.replaceWith(reader.node);
-    view.reader = reader;
-    view.later.node.remove();
-    view.later = createLater(session);
-    view.tile.node.append(view.later.node);
+    const later = createLater(session);
+    reader.node.hidden = true;
+    view.reader?.node.remove();
+    view.tile.body.append(reader.node);
+    view.later?.node.remove();
+    view.tile.node.append(later.node);
+    Object.assign(view, { reader, later, known: false });
     views.delete(id);
     views.set(session, view);
     changed().then(reader.earlier);
@@ -157,12 +157,15 @@ export function showOpen(sessions, chat) {
   for (const [id, view] of views) {
     const { tile, reader } = view;
     const session = sessions.get(id);
+    // A new session may not be known here yet; one that was and isn't any more has been deleted.
+    if (!session && !view.known) continue;
     if (!session) {
       if (view.panel) endPanel(view);
       reader?.gone();
       view.later?.show(null);
       continue;
     }
+    view.known = true;
     tile.title.textContent = session.name;
     tile.about.textContent = tile.about.title = session.title ?? "";
     tile.symbols.replaceChildren(...symbols(session));
