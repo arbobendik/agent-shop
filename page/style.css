@@ -229,6 +229,16 @@ dialog select:focus-visible { outline: 2px solid var(--focus); }
 .steps .result { margin-top: 4px; border-left: 3px solid var(--line); }
 .bad > summary, .bad > h3 { color: var(--stopped); }
 .entries summary:focus-visible { outline: 2px solid var(--focus); }
+.later { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 14px 10px; border-top: 1px solid var(--area); color: var(--soft); font-size: 12px; }
+.later > p:first-child { flex: 1 1 260px; }
+.later :is(form, .kept) { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+.later textarea { flex: 1 1 240px; resize: vertical; padding: 7px 10px; border: 1px solid var(--line); background: var(--page); color: var(--ink); font: inherit; font-size: 14px; }
+.later blockquote { flex: 1 1 100%; max-height: 6em; overflow: auto; margin: 0; padding: 6px 10px; border-left: 3px solid var(--waiting); color: var(--ink); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.later button { --corner: 10px; min-height: 30px; padding: 0 12px; border: 0; background: var(--area); color: var(--ink); font: inherit; cursor: pointer; }
+.later button[aria-disabled="true"] { opacity: .5; }
+.later button:focus-visible { outline: 0; background: var(--focus); color: var(--page); }
+.later textarea:focus-visible { outline: 2px solid var(--focus); }
+.later[hidden], .later :is([hidden], p:empty) { display: none; }
 .reader form { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; padding: 10px 12px; border-top: 1px solid var(--area); }
 .reader form[hidden] { display: none; }
 .reader textarea { resize: none; padding: 7px 10px; border: 1px solid var(--line); background: var(--page); color: inherit; font: inherit; }
