@@ -32,7 +32,7 @@ header { background: var(--page); flex: none; min-height: 48px; padding: 8px 20p
 header h1 { font-size: 15px; margin-right: 10px; }
 #counts { display: flex; gap: 14px; }
 #counts li { display: flex; align-items: center; gap: 5px; }
-#notice, #found { color: var(--soft); }
+#notice, #found, #news { color: var(--soft); }
 #notice { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; margin: 0 auto 0 10px; }
 header button, header input { --corner: 12px; height: 32px; border: 0; padding: 0 13px; background: var(--area); color: inherit; font: inherit; }
 header button:is(:hover, [aria-pressed="true"]) { background: var(--empty); }
@@ -97,6 +97,27 @@ main { flex: 1; min-height: 0; display: flex; }
 @container (width < 125px) { .shared { display: none; } .box:not(.bare) h3 { -webkit-line-clamp: 1; } }
 @container (width < 115px) { .facts li:nth-child(4) { display: none; } }
 @container (width < 90px) { .facts li:nth-child(3) { display: none; } }
+dialog { --corner: 28px; margin: auto; width: min(760px, 92vw); max-height: 88vh; padding: 22px 26px; border: 0; background: var(--card); color: var(--ink); }
+dialog[open] { display: flex; flex-direction: column; gap: 12px; }
+dialog::backdrop { background: #0008; }
+dialog h2 { font-size: 18px; overflow-wrap: anywhere; }
+dialog h3 { font-size: 14px; margin-bottom: 4px; }
+dialog .content { overflow: auto; display: grid; gap: 14px; min-height: 60px; }
+dialog .content:empty::before { content: "Looking at the disk"; color: var(--soft); }
+dialog :is(code, .paths) { font: 12px/1.5 ui-monospace, monospace; overflow-wrap: anywhere; }
+.facts-list { display: grid; gap: 4px; }
+.paths { max-height: 30vh; overflow: auto; padding: 8px 12px; background: var(--page); }
+.paths li { display: flex; justify-content: space-between; gap: 16px; }
+.paths span { flex: none; color: var(--soft); }
+.choice { display: flex; gap: 10px; padding: 10px 12px; background: light-dark(#fff3da, #3a2d14); cursor: pointer; }
+.choice input { flex: none; width: 18px; height: 18px; }
+dialog footer { display: flex; justify-content: flex-end; gap: 10px; }
+dialog footer button { --corner: 12px; min-height: 36px; padding: 0 18px; border: 0; background: var(--area); color: inherit; font: inherit; cursor: pointer; }
+dialog footer .dangerous { background: #b3202c; color: #fff; }
+dialog footer button:disabled { opacity: .45; cursor: default; }
+dialog footer button:focus-visible { outline: 0; background: var(--focus); color: var(--page); }
+dialog :is(summary, input, .content):focus-visible { outline: 2px solid var(--focus); }
+
 @media (prefers-reduced-motion: reduce) { .box { transition: none; } }
 
 .actions { position: absolute; left: 5.5cqw; right: 5.5cqw; bottom: 5.5cqw; cursor: default; }
