@@ -3,6 +3,12 @@ import { call } from "/stream.js";
 
 const PLACES = { headless: "without a window", editor: "in VSCodium", terminal: "in a terminal" };
 
+const STAYS = " Your text below stays here: this session takes none for the end of its turn now.";
+
+// How his words arrive in a session that another process runs, and what they can't do there.
+const arrival = ({ kind, canKeep }) => `It runs ${PLACES[kind]}: what you write above arrives as a message from another Claude session. `
+  + `That can't approve anything (a merge, an install, a purchase); only you in the session itself can${canKeep ? ", or \"Send as mine when its turn ends\"" : ""}.`;
+
 // Below a chat whose session another process runs: how his words arrive there, and a message that waits for the end of
 // the turn and then is his own input.
 export function createLater(id) {
@@ -35,12 +41,15 @@ export function createLater(id) {
     const waits = session.kept;
     const elsewhere = state !== "ended" && kind !== "panel";
     writing ||= text.value !== "";
+    // It would go at once and as another session's message, not as his own input at the end of the turn.
+    const stuck = writing && state !== "ended" && !canKeep;
     node.hidden = !elsewhere && !waits && !writing;
     hint.textContent = waits ? waits.error ?? "Waits for the end of its turn, then it is your own input:"
-      : elsewhere ? `It runs ${PLACES[kind]}: what you write above arrives as a message from another Claude session.` : "Its turn is over.";
+      : (elsewhere ? arrival(session) : state === "ended" ? "Its turn is over." : "What you write above is your own input.") + (stuck ? STAYS : "");
     hint.classList.toggle("stopped", Boolean(waits?.error));
     start.hidden = Boolean(waits) || writing || !canKeep;
     form.hidden = Boolean(waits) || !writing;
+    keep.hidden = stuck;
     keep.textContent = canKeep ? "Send when its turn ends" : "Send";
     kept.hidden = !waits;
     words.textContent = waits?.text ?? "";
@@ -63,7 +72,7 @@ export function createLater(id) {
   });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    if (!text.value.trim()) return;
+    if (!text.value.trim() || keep.hidden) return;
     act(keep, async () => {
       const answer = await call("POST", path, { text: text.value, ...(session.canKeep && { when: "turn-end" }) });
       if (!answer.error) write("");
