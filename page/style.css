@@ -16,6 +16,8 @@
 }
 @property --x { syntax: "<number>"; inherits: false; initial-value: 0; }
 @property --y { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --w { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --h { syntax: "<number>"; inherits: false; initial-value: 0; }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { text-rendering: geometricPrecision; height: 100vh; display: flex; flex-direction: column; overflow: clip; background: var(--page); color: var(--ink); font: 14px/1.3 system-ui, sans-serif; }
@@ -41,7 +43,8 @@ header input { width: 230px; }
 header :is(button, input):focus-visible { outline: 0; background: var(--focus); color: var(--page); }
 header input:focus-visible::placeholder { color: inherit; }
 
-#graph { flex: 1; position: relative; overflow: clip; touch-action: none; cursor: grab; user-select: none; }
+main { flex: 1; min-height: 0; display: flex; }
+#graph { flex: 1; min-width: 0; position: relative; overflow: clip; touch-action: none; cursor: grab; user-select: none; }
 #graph.moving { cursor: grabbing; }
 #world { position: absolute; transform-origin: 0 0; }
 .lost #world { filter: grayscale(1); opacity: .5; }
@@ -50,14 +53,15 @@ header input:focus-visible::placeholder { color: inherit; }
 /* Below each line runs a wider one in our own ground's colour, so that lines can be seen on any other ground, too. */
 #lines path:first-child { stroke: var(--page); stroke-width: 5px; }
 #alone, .box { position: absolute; left: calc(var(--x) * var(--side) * 1px); top: calc(var(--y) * var(--side) * 1px); }
-#alone { --corner: calc(var(--side) * .3px); width: calc(var(--w) * var(--side) * 1px); height: calc(var(--h) * var(--side) * 1px); padding: calc(var(--side) * .055px) calc(var(--side) * .16px); background: var(--area); color: var(--soft); font-size: clamp(10px, calc(var(--side) * .085px), 16px); }
+#alone { transition: --x .3s, --y .3s, --w .3s, --h .3s; --corner: calc(var(--side) * .3px); width: calc(var(--w) * var(--side) * 1px); height: calc(var(--h) * var(--side) * 1px); padding: calc(var(--side) * .055px) calc(var(--side) * .16px); background: var(--area); color: var(--soft); font-size: clamp(10px, calc(var(--side) * .085px), 16px); }
 
-.box { --tone: var(--busy); width: calc(var(--side) * 1px); height: calc(var(--side) * 1px); container-type: size; --corner: 34%; transition: --x .3s, --y .3s, opacity .2s; }
-.box:focus { outline: 0; }
+.box { cursor: pointer; --tone: var(--busy); width: calc(var(--side) * 1px); height: calc(var(--side) * 1px); container-type: size; --corner: 34%; transition: --x .3s, --y .3s, opacity .2s; }
+.open { position: absolute; inset: 0; border: 0; outline: 0; background: none; cursor: inherit; }
 .box.other { opacity: .2; }
 .halo, .rim, .field { position: absolute; inset: 0; }
 .halo { inset: -5px; }
-.box:focus-visible .halo { background: var(--focus); }
+.is-open .halo { inset: -4px; background: var(--soft); }
+.box:has(.open:focus-visible) .halo { background: var(--focus); }
 .rim, .edge { background: var(--tone); }
 [data-look="idle"] { --tone: var(--idle); }
 [data-look="ended"] { --tone: var(--ended); }
@@ -92,5 +96,6 @@ header input:focus-visible::placeholder { color: inherit; }
 @container (width >= 270px) { .word { display: inline; } }
 @container (width < 140px) { .card { line-height: 1.14; padding-block: 1.8cqw; } .facts li { gap: .1em; } .facts svg { width: 1em; height: 1em; } }
 @container (width < 115px) { .shared, .facts li:nth-child(4) { display: none; } }
-@container (width < 90px) { .facts li:nth-child(3) { display: none; } }
-@media (prefers-reduced-motion: reduce) { .box { transition: none; } }
+@container (width < 90px) { .box:not(.bare) h3 { -webkit-line-clamp: 1; } .facts li:nth-child(3) { display: none; } }
+@media (prefers-reduced-motion: reduce) { .box, #alone { transition: none; } }
+

@@ -5,11 +5,13 @@ const MARGIN = 20;
 const LARGEST = 480;
 const SMALLEST_FIT = 84;
 const LARGEST_FIT = 300;
+const SMALLEST_VIEW = 60;
 const ZOOM_STEP = 1.25;
 const WHEEL_SPEED = 0.0015;
 const REARRANGE_GAIN = 1.25;
 const DRAG_START = 4;
 const SETTLE_MS = 150;
+const LINES_MS = 450;
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 const GRAPH = document.querySelector("#graph");
@@ -22,6 +24,7 @@ const view = { side: 100, left: 0, top: 0, fitted: true };
 let drawnSide = 100;
 let settling = 0;
 let shape = null;
+let current = [];
 let placed = { boxes: new Map(), width: 1, height: 1 };
 
 function put(node, { x, y }) {
@@ -47,7 +50,8 @@ const best = (sessions) => bestShape(sessions, room().width, room().height, SMAL
 
 function showAll() {
   const { width, height } = room();
-  view.side = Math.max(SMALLEST_FIT, Math.min(LARGEST_FIT, width / placed.width, height / placed.height));
+  const side = Math.min(LARGEST_FIT, width / placed.width, height / placed.height);
+  view.side = side < SMALLEST_VIEW ? SMALLEST_FIT : side;
   view.left = Math.max(MARGIN, (GRAPH.clientWidth - placed.width * view.side) / 2);
   view.top = Math.max(MARGIN, (GRAPH.clientHeight - placed.height * view.side) / 2);
   view.fitted = true;
@@ -57,7 +61,10 @@ function showAll() {
 function arrange(sessions) {
   placed = layout(sessions, shape);
   for (const [id, spot] of placed.boxes) put(boxes.get(id).node, spot);
-  for (const path of LINES) path.setAttribute("d", placed.lines.join(""));
+  const lines = placed.lines.join("");
+  // New lines appear when the boxes have reached their new places.
+  if (lines !== LINES[0].getAttribute("d")) LINES[0].parentNode.animate({ opacity: [0, 0, 1] }, LINES_MS);
+  for (const path of LINES) path.setAttribute("d", lines);
   ALONE.hidden = !placed.alone;
   if (!placed.alone) return;
   put(ALONE, placed.alone);
@@ -71,7 +78,13 @@ export function fit(sessions) {
   showAll();
 }
 
-// Shows exactly these sessions. The arrangement stays unless another one would show them clearly larger.
+// The arrangement stays unless another one would show the boxes clearly larger.
+function refit() {
+  showAll();
+  if (best(current).size > view.side * REARRANGE_GAIN) fit(current);
+}
+
+// Shows exactly these sessions.
 export function showSessions(sessions) {
   const ids = new Set(sessions.map((session) => session.id));
   for (const [id, { node }] of [...boxes].filter(([id]) => !ids.has(id))) {
@@ -87,12 +100,11 @@ export function showSessions(sessions) {
   }
   const names = new Map(sessions.map((session) => [session.id, session.name]));
   for (const session of sessions) updateBox(boxes.get(session.id), session, names.get(session.manager) ?? "");
-  if (!WORLD.querySelector('.box[tabindex="0"]')) WORLD.querySelector(".box")?.setAttribute("tabindex", "0");
+  if (!WORLD.querySelector('.open[tabindex="0"]')) WORLD.querySelector(".open")?.setAttribute("tabindex", "0");
+  current = sessions;
   if (!shape) return fit(sessions);
   arrange(sessions);
-  if (!view.fitted) return;
-  showAll();
-  if (best(sessions).size > view.side * REARRANGE_GAIN) fit(sessions);
+  if (view.fitted) refit();
 }
 
 export const showSession = (session, managerName) => updateBox(boxes.get(session.id), session, managerName);
@@ -127,7 +139,13 @@ function bringIntoView({ x, y }) {
   showView();
 }
 
-export const focusBox = (id) => boxes.get(id).node.focus({ preventScroll: true });
+export const focusBox = (id) => boxes.get(id).open.focus({ preventScroll: true });
+export const focusGraph = () => WORLD.querySelector('.open[tabindex="0"]')?.focus({ preventScroll: true });
+export const onOpen = (open) => WORLD.addEventListener("click", ({ target }) => target.closest(".box") && open(target.closest(".box").dataset.id));
+
+export function markOpen(ids) {
+  for (const [id, { node }] of boxes) node.classList.toggle("is-open", ids.has(id));
+}
 
 function neighbour(id, [right, down]) {
   const from = placed.boxes.get(id);
@@ -142,14 +160,14 @@ function neighbour(id, [right, down]) {
 }
 
 GRAPH.addEventListener("focusin", ({ target }) => {
-  const node = target.closest(".box");
-  WORLD.querySelector('.box[tabindex="0"]').setAttribute("tabindex", "-1");
-  node.setAttribute("tabindex", "0");
-  if (node.matches(":focus-visible")) bringIntoView(placed.boxes.get(node.dataset.id));
+  const { node, open } = boxes.get(target.closest(".box").dataset.id);
+  WORLD.querySelector('.open[tabindex="0"]')?.setAttribute("tabindex", "-1");
+  open.setAttribute("tabindex", "0");
+  if (target.matches(":focus-visible")) bringIntoView(placed.boxes.get(node.dataset.id));
 });
 
 GRAPH.addEventListener("keydown", (event) => {
-  const id = event.target.dataset.id;
+  const id = event.target.closest(".box")?.dataset.id;
   if (event.ctrlKey || event.altKey || event.metaKey || !id) return;
   if (event.key === "+" || event.key === "-") {
     zoomStep(event.key === "+" ? 1 : -1);
@@ -195,4 +213,4 @@ GRAPH.addEventListener("pointerdown", (event) => {
   GRAPH.addEventListener("pointercancel", end, stop);
 });
 
-new ResizeObserver(() => view.fitted && shape && showAll()).observe(GRAPH);
+new ResizeObserver(() => view.fitted && shape && refit()).observe(GRAPH);

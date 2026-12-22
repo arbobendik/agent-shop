@@ -49,34 +49,46 @@ function nameParts(name, managerName) {
   return [element("span", { class: "shared" }, ...breakable(name.slice(0, start))), ...breakable(name.slice(start))];
 }
 
+export const timeOfDay = (time) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
 const count = (name, value, label, since, last) => fact(name, value, label, value ? "bad" : "", [
-  since && ` since ${new Date(since).toLocaleTimeString([], { timeStyle: "short" })}`,
+  since && ` since ${timeOfDay(since)}`,
   last && `. Last, ${ago(last.at)}: ${last.text}`].filter(Boolean).join(""));
 
-function card({ name, title, state, lastActivity, trouble, facts, background }, managerName) {
+const symbol = (className, name, word, title) =>
+  element("span", { class: `symbol ${className}`, title }, icon(name), element("span", { class: "word" }, word));
+
+export function symbols({ state, trouble }) {
+  const shown = [symbol(state, state, STATES[state], STATES[state])];
+  const why = trouble && `${TROUBLE[trouble.kind]}: ${trouble.text} (${ago(trouble.at)})`;
+  if (trouble) shown.push(symbol("stopped", "stopped", TROUBLE[trouble.kind], why));
+  return shown;
+}
+
+export function factItems({ state, lastActivity, facts, background }) {
   const old = state === "busy" && background && Date.now() - background.at > STALE_MS;
-  const symbol = (className, name, word, title) => element("span", { class: `symbol ${className}`, title }, icon(name), element("span", { class: "word" }, word));
-  const head = element("h3", {}, symbol(state, state, STATES[state], STATES[state]));
-  if (trouble) head.append(symbol("stopped", "stopped", TROUBLE[trouble.kind], `${TROUBLE[trouble.kind]}: ${trouble.text} (${ago(trouble.at)})`));
-  head.append(element("span", { class: "name", title: name }, ...nameParts(name, managerName)));
   return [
-    head,
-    element("p", { class: "title" }, title ?? "No title"),
-    element("ul", { class: "facts" },
-      count("errors", facts.errors, "errors", facts.since, facts.lastError),
-      count("tests", facts.failedTests, "failed tests", facts.since, facts.lastFailedTest),
-      fact("background", background ? ago(background.at) : "–", background ? "since the last background" : "no background yet", old ? "old" : ""),
-      fact("activity", ago(lastActivity), "since the last activity", "")),
+    count("errors", facts.errors, "errors", facts.since, facts.lastError),
+    count("tests", facts.failedTests, "failed tests", facts.since, facts.lastFailedTest),
+    fact("background", background ? ago(background.at) : "–", background ? "since the last background" : "no background yet", old ? "old" : ""),
+    fact("activity", ago(lastActivity), "since the last activity", ""),
   ];
 }
+
+const card = (session, managerName) => [
+  element("h3", {}, ...symbols(session), element("span", { class: "name", title: session.name }, ...nameParts(session.name, managerName))),
+  element("p", { class: "title" }, session.title ?? "No title"),
+  element("ul", { class: "facts" }, ...factItems(session)),
+];
 
 export function createBox() {
   const field = element("div", { class: "field squircle", inert: "" });
   const front = element("div", { class: "card squircle" });
   const edge = element("div", { class: "edge squircle" }, front);
-  const node = element("article", { class: "box", tabindex: "-1" },
-    element("div", { class: "halo squircle" }), element("div", { class: "rim squircle" }), field, edge);
-  return { node, field, front, backgroundAt: null };
+  const open = element("button", { class: "open", tabindex: "-1" });
+  const node = element("article", { class: "box" },
+    element("div", { class: "halo squircle" }), element("div", { class: "rim squircle" }), field, open, edge);
+  return { node, field, open, front, backgroundAt: null };
 }
 
 // The old background stays, on top, until the new one is there.
@@ -91,10 +103,10 @@ function showBackground(box, { id, background }) {
 
 export function updateBox(box, session, managerName) {
   const { name, title, state, trouble, facts } = session;
-  const words = [name, STATES[state], trouble && `${TROUBLE[trouble.kind]}: ${trouble.text}`, title, `${facts.errors} errors`, `${facts.failedTests} failed tests`];
+  const words = [`Open ${name}`, STATES[state], trouble && `${TROUBLE[trouble.kind]}: ${trouble.text}`, title, `${facts.errors} errors`, `${facts.failedTests} failed tests`];
   box.node.dataset.look = look(session);
   box.node.classList.toggle("bare", !session.background);
-  box.node.setAttribute("aria-label", words.filter(Boolean).join(", "));
+  box.open.setAttribute("aria-label", words.filter(Boolean).join(", "));
   box.front.replaceChildren(...card(session, managerName));
   if ((session.background?.at ?? null) !== box.backgroundAt) showBackground(box, session);
 }
