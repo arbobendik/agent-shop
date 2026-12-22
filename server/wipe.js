@@ -12,6 +12,7 @@ import { folderDoubt } from "./own-folder.js"
 import { quoted } from "./quoted.js"
 import { Refusal, sendJson } from "./requests.js"
 import { allowed } from "./sessions.js"
+import { forgetStarter, STARTERS_FILE } from "./starters.js"
 import { sweep } from "./sweep.js"
 import { agentRules, belongings, isOwnPlace, wipeList } from "./wipe-list.js"
 
@@ -22,7 +23,7 @@ const SHOWN = 3
 async function removeOne({ path, kind }, { id, folder, projects, successor }) {
     mayGoOn()
     if (kind === "lines") return eraseHistory(id, HISTORY)
-    if (kind === "entry") return setParent(id, undefined)
+    if (kind === "entry") return path === STARTERS_FILE ? forgetStarter(id) : setParent(id, undefined)
     const isAgent = kind === "agent" && !successor?.keepsAgent && isAbsolute(folder) && folder === normalize(folder) && path === join(folder, ".agent")
     if (!isAgent && !isOwnPlace(path, id)) throw new Error(`${path} isn't a place of this session; nothing there is touched.`)
     const doubt = isAgent && await folderDoubt(id, folder, projects)
