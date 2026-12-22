@@ -62,25 +62,25 @@ const confirm = job => job.manager ? waitForFile(job, texts.confirmed(job), job.
 
 const COPY = [
     ["preparing", "Reading its original goal prompt", prepare],
-    ["asking", "Asked for an updated goal prompt", job => send(job, job.session, texts.askForUpdate(job))],
+    ["asking", "Asked for an updated goal prompt", job => send(job, job.session, () => texts.askForUpdate(job))],
     ["writing", "Writes its updated goal prompt", job => waitForFile(job, texts.draft(job), agentOf(job)), true],
-    ["vetting", "Its manager is asked to vet the text", job => send(job, job.manager.id, texts.askManagerToVet(job)), true],
+    ["vetting", "Its manager is asked to vet the text", job => send(job, job.manager.id, () => texts.askManagerToVet(job)), true],
     ["approving", "The text is being checked", takeText],
     ["starting", "The new session starts", start],
-    ["telling", "Its manager hears of the new session", job => send(job, job.manager.id, texts.tellManager(job)), true],
+    ["telling", "Its manager hears of the new session", job => send(job, job.manager.id, () => texts.tellManager(job)), true],
 ]
 const SWAP = [
     COPY[0],
-    ["announcing", "Told that its manager will ask for its instructions", job => send(job, job.session, texts.announce(job)), true],
-    ["holding", "Its manager holds it to its instructions", job => send(job, job.manager.id, texts.askManagerToHold(job, holderOf(job.session))), true],
+    ["announcing", "Told that its manager will ask for its instructions", job => send(job, job.session, () => texts.announce(job)), true],
+    ["holding", "Its manager holds it to its instructions", job => send(job, job.manager.id, () => texts.askManagerToHold(job, holderOf(job.session))), true],
     ["writing", "Recites its instructions, and only those", job => waitForFile(job, texts.draft(job), agentOf(job)), true],
-    ["verifying", "Its manager is asked to verify the text", job => send(job, job.manager.id, texts.askManagerToVerify(job)), true],
-    ["reciting", "Asked to recite its instructions only", job => send(job, job.session, texts.askForInstructions(job)), false],
+    ["verifying", "Its manager is asked to verify the text", job => send(job, job.manager.id, () => texts.askManagerToVerify(job)), true],
+    ["reciting", "Asked to recite its instructions only", job => send(job, job.session, () => texts.askForInstructions(job)), false],
     COPY[4], COPY[5],
-    ["presenting", "Its manager looks at the new session", job => send(job, job.manager.id, texts.askManagerToConfirm(job)), true],
+    ["presenting", "Its manager looks at the new session", job => send(job, job.manager.id, () => texts.askManagerToConfirm(job)), true],
     ["confirming", "Is to be confirmed that the new session works", confirm],
     ["deleting", "The old session is being deleted", deleteOld],
-    ["telling", "Its manager hears of the deletion", job => send(job, job.manager.id, notice(job)), true],
+    ["telling", "Its manager hears of the deletion", job => send(job, job.manager.id, () => notice(job)), true],
 ]
 
 jobKind("copy", goThrough(COPY, job => `Copied: the new session is ${job.newSession}.`))
