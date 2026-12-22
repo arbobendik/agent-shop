@@ -11,6 +11,7 @@ import { allowed, everything } from "./sessions.js"
 import { setViews, streamEvents } from "./streams.js"
 import { start } from "./watch.js"
 import { sendWipeList } from "./wipe-list.js"
+import { PANEL_API, PANEL_FRAMES, startPanels } from "../panel/routes.js"
 
 const PAGE = join(import.meta.dirname, "..", "page")
 const SECRET = randomBytes(32).toString("base64url")
@@ -36,9 +37,11 @@ const API = [
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/message$/, sendFixedText, { needs: "buttons" }],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/say$/, sendHisText, { needs: "chat" }],
     ["GET", /^\/api\/sessions\/([0-9a-f-]{36})\/wipe$/, sendWipeList],
+    ...PANEL_API,
 ]
 const FRAMES = [
     ["GET", /^\/background\/([0-9a-f-]{36})$/, sendBackground],
+    ...PANEL_FRAMES,
 ]
 
 async function sendPageFile(request, response) {
@@ -70,6 +73,7 @@ function serve(port) {
     })).listen(port, "127.0.0.1")
 }
 
+startPanels()
 await start()
 serve(PORT)
 serve(FRAMES_PORT)
