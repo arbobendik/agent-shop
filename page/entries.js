@@ -1,5 +1,5 @@
 import { element, timeOfDay } from "/box.js";
-import { pathLink, wholePath, withPaths } from "/paths.js";
+import { pathFinder, pathLink, wholePath } from "/paths.js";
 import { formatted, withoutMarks } from "/text.js";
 
 const FIRST_LINE = 160;
@@ -15,7 +15,7 @@ function spoken({ at, role, from, text, error, length }) {
 }
 
 const FILE_TOOLS = ["Read", "Edit", "MultiEdit", "Write", "NotebookEdit"];
-const places = (text, tool) => (FILE_TOOLS.includes(tool) ? [pathLink(text, text)] : [wholePath(text) ?? withPaths(text)].flat());
+const places = (text, tool) => (FILE_TOOLS.includes(tool) ? [pathLink(text, text)] : [wholePath(text) ?? pathFinder()(text)].flat());
 
 function step({ at, role, text, tool, call, length }) {
   const what = tool ?? (role === "thinking" ? "Thinking" : "Result");
