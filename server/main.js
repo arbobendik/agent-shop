@@ -13,6 +13,7 @@ import { sendFixedText, sendHisText } from "./messages.js"
 import { changeParent } from "./parents.js"
 import { apiRefusal, COMMON_HEADERS, LARGEST_BODY, readBody, Refusal, rightHost, sendJson } from "./requests.js"
 import { allowed, everything } from "./sessions.js"
+import { sendShownFile } from "./shown-files.js"
 import { setViews, streamEvents } from "./streams.js"
 import { start } from "./watch.js"
 import { startWipe } from "./wipe.js"
@@ -29,7 +30,7 @@ const TYPES = {
 }
 const PAGE_HEADERS = {
     ...COMMON_HEADERS, "cross-origin-resource-policy": "same-origin", "cross-origin-opener-policy": "same-origin",
-    "content-security-policy": `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; `
+    "content-security-policy": `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: http://127.0.0.1:${FRAMES_PORT}; font-src 'self'; `
         + `connect-src 'self'; frame-src http://127.0.0.1:${FRAMES_PORT}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
 }
 const readIfThere = file => readFile(file).then(content => content, error => ["ENOENT", "EISDIR", "ENOTDIR"].includes(error.code) ? null : Promise.reject(error))
@@ -54,6 +55,7 @@ const API = [
 ]
 const FRAMES = [
     ["GET", /^\/background\/([0-9a-f-]{36})$/, sendBackground],
+    ["GET", /^\/file\/([0-9a-f-]{36})$/, sendShownFile],
     ...PANEL_FRAMES,
 ]
 
