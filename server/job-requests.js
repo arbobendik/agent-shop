@@ -4,7 +4,7 @@ import { Refusal, sendJson } from "./requests.js"
 import { sessionOfId, transcriptOf } from "./sessions.js"
 import { callOff, giveAnswer } from "./waiting.js"
 import { wipeList } from "./wipe-list.js"
-import { agreedPaths } from "./wipe.js"
+import { agreedPaths, seenIn } from "./wipe.js"
 
 const LONGEST_PROMPT = 200_000
 
@@ -22,7 +22,7 @@ export async function startSwap(request, response, [, id], { digest, sharedAgent
     const list = await wipeList(id)
     if (!list) throw new Refusal(404, "This session isn't known.")
     if (list.digest !== digest) return sendJson(response, 409, { error: "What would be deleted has changed. Look at the new list.", ...list })
-    const job = await start("swap", id, { agreed: agreedPaths(list, sharedAgentFolder), seen: list.delete.map(({ path }) => path) })
+    const job = await start("swap", id, { agreed: agreedPaths(list, sharedAgentFolder), ...seenIn(list) })
     sendJson(response, 200, { job: job.id })
 }
 
