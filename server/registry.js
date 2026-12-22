@@ -1,37 +1,25 @@
 // Which processes hold a session now, from ~/.claude/sessions/PID.json, checked against the process itself.
 import { spawn } from "node:child_process"
-import { readdir, readFile } from "node:fs/promises"
+import { readdir } from "node:fs/promises"
 import { join } from "node:path"
 import { CLAUDE_HOME } from "./config.js"
+import { readLock } from "./locks.js"
+import { argumentsOf, kindOf, readIfThere, startOf } from "./processes.js"
 import { parse } from "./tail.js"
 
 export const REGISTRY = join(CLAUDE_HOME, "sessions")
 const REGISTRY_FILE = /^\d+\.json$/
 const SESSION_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
-const readIfThere = file => readFile(file, "utf8").then(text => text, () => null)
-
-// The start time tells a process from a later one with the same number.
-export async function startOf(pid) {
-    const stat = await readIfThere(`/proc/${pid}/stat`)
-    if (stat === null) return null
-    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ")
-    return fields[0] === "Z" ? null : fields[19]
-}
-
-export const argumentsOf = async pid => ((await readIfThere(`/proc/${pid}/cmdline`)) ?? "").split("\0")
-
-const kindOf = args =>
-    args.includes("-p") || args.includes("--print") ? "headless" : args.includes("stream-json") ? "editor" : "terminal"
-
 // null when the file is gone, half written or its process is over.
 async function readHolder(name) {
     const text = await readIfThere(join(REGISTRY, name))
     const entry = text && await parse(text).then(value => value, () => null)
     if (!SESSION_ID.test(entry?.sessionId) || await startOf(entry.pid) !== entry.procStart) return null
+    const lock = await readLock(entry.sessionId)
     return {
         id: entry.sessionId, pid: entry.pid, start: entry.procStart, startedAt: entry.startedAt, name: entry.name, folder: entry.cwd,
-        kind: kindOf(await argumentsOf(entry.pid)), socket: entry.messagingSocketPath,
+        kind: lock?.pid === entry.pid ? lock.kind : kindOf(await argumentsOf(entry.pid)), socket: entry.messagingSocketPath,
         state: entry.status ?? "busy", stateSince: entry.statusUpdatedAt ?? entry.startedAt,
     }
 }
@@ -56,4 +44,15 @@ export function watchForDeath(holders, onDeath) {
         waitedFor = ""
         onDeath()
     })
+}
+
+// Listeners get {session, pid, kind, name} once for every new pair of living process and session.
+const holderListeners = new Set()
+let pairs = new Set()
+export const onHolder = listener => holderListeners.add(listener)
+export function tellNewHolders(holders) {
+    const now = new Map(holders.map(holder => [`${holder.pid} ${holder.start} ${holder.id}`, holder]))
+    for (const [pair, { id, pid, kind, name }] of now)
+        if (!pairs.has(pair)) holderListeners.forEach(listener => listener({ session: id, pid, kind, name }))
+    pairs = new Set(now.keys())
 }

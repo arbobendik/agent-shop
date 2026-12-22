@@ -6,7 +6,7 @@ import { BACKGROUNDS } from "./backgrounds.js"
 import { CLAUDE_HOME, SHOP_HOME } from "./config.js"
 import { readHierarchy } from "./hierarchy.js"
 import { attempt, inTurn, soon } from "./queue.js"
-import { REGISTRY, readHolders, watchForDeath } from "./registry.js"
+import { REGISTRY, readHolders, tellNewHolders, watchForDeath } from "./registry.js"
 import { allowActions, known, publish, publishAll, record, sessionIds, setHierarchy } from "./sessions.js"
 import { tellViewers } from "./streams.js"
 import { parse } from "./tail.js"
@@ -54,6 +54,7 @@ async function readRegistry() {
     watchForDeath(holders, () => soon(REGISTRY, readRegistry))
     for (const id of new Set([...sessionIds(), ...held.keys()])) record(id).holder = held.get(id) ?? null
     publishAll()
+    tellNewHolders(holders)
 }
 
 async function readBackground(id) {
