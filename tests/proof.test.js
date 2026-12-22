@@ -142,7 +142,7 @@ async function onDisk(number) {
     await until(() => sessionOfId(ID(old)) && sessionOfId(ID(next))?.model)
     const { seenIn } = await import("../server/wipe.js"), { wipeList } = await import("../server/wipe-list.js"), list = await wipeList(ID(old), { id: ID(next), since: startedAt })
     const job = { id, kind: "swap", session: ID(old), name: "old", folder, manager: { id: ID(number), name: "boss" }, step: "confirming", words: "w", needs: "confirm", text: "please decide", files,
-        newSession: ID(next), newFolder: folder, startedAt, started: true, sent: false, sending: false, agreed: list.delete.map(({ path }) => path), ...seenIn(list) }
+        newSession: ID(next), newFolder: folder, startedAt, started: true, sent: false, sending: false, takesAgent: true, agreed: list.delete.map(({ path }) => path), ...seenIn(list) }
     const { from, since } = { from: statSync(file(number)).size, since: Date.now() }, { createHash } = await import("node:crypto"), path = `${files}/confirmed-code.md`
     put(`home/jobs/${id}/confirmed-code.md`, "yes")
     job.confirmed = { hash: createHash("sha256").update("code").digest("hex"), from, since }
