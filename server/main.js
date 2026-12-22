@@ -8,6 +8,7 @@ import { FRAMES_PORT, PORT } from "./config.js"
 import "./copy.js"
 import { answerJob, cancelJob, startCopy, startSwap } from "./job-requests.js"
 import { resumeJobs } from "./jobs.js"
+import { resumeKept, takeBack } from "./kept.js"
 import { sendFixedText, sendHisText } from "./messages.js"
 import { changeParent } from "./parents.js"
 import { apiRefusal, COMMON_HEADERS, LARGEST_BODY, readBody, Refusal, rightHost, sendJson } from "./requests.js"
@@ -41,6 +42,7 @@ const API = [
     ["GET", /^\/api\/sessions\/([0-9a-f-]{36})\/transcript$/, sendConversation],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/message$/, sendFixedText, { needs: "buttons" }],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/say$/, sendHisText, { needs: "chat" }],
+    ["DELETE", /^\/api\/sessions\/([0-9a-f-]{36})\/say$/, takeBack, { needs: "chat" }],
     ["GET", /^\/api\/sessions\/([0-9a-f-]{36})\/wipe$/, sendWipeList],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/wipe$/, startWipe, { needs: "buttons" }],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/copy$/, startCopy, { needs: "buttons" }],
@@ -87,6 +89,7 @@ function serve(port) {
 startPanels()
 await start()
 await resumeJobs()
+await resumeKept()
 serve(PORT)
 serve(FRAMES_PORT)
 console.log(`agent-shop: http://127.0.0.1:${PORT}, ${everything().sessions.length} sessions`)
