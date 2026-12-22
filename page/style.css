@@ -110,6 +110,11 @@ dialog :is(code, .paths) { font: 12px/1.5 ui-monospace, monospace; overflow-wrap
 .paths li { display: flex; justify-content: space-between; gap: 16px; }
 .paths span { flex: none; color: var(--soft); }
 .choice { display: flex; gap: 10px; padding: 10px 12px; background: light-dark(#fff3da, #3a2d14); cursor: pointer; }
+.ways { display: grid; gap: 6px; }
+.ways .choice { background: var(--page); }
+.goal { display: grid; gap: 14px; }
+.goal[hidden] { display: none; }
+dialog blockquote { margin: 0; max-height: 22vh; overflow: auto; padding: 8px 12px; border-left: 3px solid var(--waiting); white-space: pre-wrap; overflow-wrap: anywhere; }
 .choice input { flex: none; width: 18px; height: 18px; }
 dialog footer { display: flex; justify-content: flex-end; gap: 10px; }
 dialog footer button { --corner: 12px; min-height: 36px; padding: 0 18px; border: 0; background: var(--area); color: inherit; font: inherit; cursor: pointer; }
@@ -117,7 +122,7 @@ dialog footer .dangerous { background: #b3202c; color: #fff; }
 dialog footer .calm { background: var(--focus); color: var(--page); }
 .steps-ahead { margin: 0; padding-left: 20px; display: grid; gap: 6px; list-style: decimal; }
 dialog footer button:disabled { opacity: .45; cursor: default; }
-dialog footer button:focus-visible { outline: 0; background: var(--focus); color: var(--page); }
+dialog footer button:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px currentColor; }
 dialog label:not(.choice) { display: grid; gap: 4px; }
 dialog :is(textarea, label:not(.choice) input) { --corner: 12px; padding: 8px 12px; border: 0; background: var(--page); color: inherit; font: 13px/1.5 ui-monospace, monospace; resize: vertical; }
 dialog :is(textarea, summary, input, .content):focus-visible { outline: 2px solid var(--focus); }

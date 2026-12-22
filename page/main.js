@@ -1,4 +1,5 @@
 import "/squircle.js";
+import { closeAnswered } from "/dialog.js";
 import { element, icon, look, STATES, TROUBLE } from "/box.js";
 import { fit, focusBox, markFound, onMenu, onOpen, settleAction, showSession, showSessions, switchActions, zoomStep } from "/graph.js";
 import { chooseManager, openMenu } from "/menu.js";
@@ -104,6 +105,7 @@ const EVENTS = {
   },
   // The work on a session that is gone by now says its end on top of the page.
   job({ job }) {
+    closeAnswered(job);
     const session = sessions.get(job.session);
     if (["done", "failed"].includes(job.step)) showNews(job.error ? `${job.name}: ${job.error}` : job.text);
     if (!session) return;

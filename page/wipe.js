@@ -51,8 +51,8 @@ function describe({ process, manager, people, jobs, formerSessions, delete: all,
 }
 
 // Asks with the full list, then starts the job. If the list has grown since he saw it, the new one is shown instead.
-// `heir`: a new session takes its place. `intro` stands above the list; `first` is the list to begin with, if there is one already.
-export async function confirmWithList(session, { title, doIt, path, heir = false, intro = [], first = null }) {
+// `heir`: a new session takes its place. `intro` stands above the list; `job` is the one that asks, with the list to begin with.
+export async function confirmWithList(session, { title, doIt, path, heir = false, intro = [], job = null }) {
   let list = null;
   let shown = null;
   const take = (next) => {
@@ -65,8 +65,8 @@ export async function confirmWithList(session, { title, doIt, path, heir = false
     const answer = await call("POST", path, { digest: list.digest, sharedAgentFolder: shown.sharedAgentFolder() });
     if (answer.digest) take(answer);
     return answer.error;
-  });
-  const answer = first ?? await call("GET", `/api/sessions/${session.id}/wipe`);
+  }, { job });
+  const answer = job?.list ?? await call("GET", `/api/sessions/${session.id}/wipe`);
   if (answer.error) dialog.fail(answer.error);
   else take(answer);
 }
