@@ -71,9 +71,17 @@ window.addEventListener("click", event => {
 window.addEventListener("auxclick", event => {
     if (event.button === 1 && linkOf(event)) event.preventDefault()
 })
-window.addEventListener("keydown", event => {
-    if (event.key === "F6") tellPage({ type: "leave" })
-})
+// Ctrl+Escape is the editor's shortcut to and from the message box, which names it. The view would take it for Escape and
+// stop Claude.
+window.addEventListener(
+    "keydown",
+    event => {
+        const shortcut = event.ctrlKey && event.key === "Escape"
+        if (shortcut) event.stopImmediatePropagation()
+        if (shortcut || event.key === "F6") tellPage({ type: "leave" })
+    },
+    { capture: true },
+)
 
 let draft = JSON.parse(DRAFT)
 let watched = null
