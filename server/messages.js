@@ -2,6 +2,7 @@
 // Delivered means that the text stands in the session's own transcript, not that somebody said so.
 import { rm } from "node:fs/promises"
 import { isWrapped, startSession } from "./gate.js"
+import { keepText } from "./kept.js"
 import { sendThroughMessenger } from "./messenger.js"
 import { startOf, waitForEnd } from "./processes.js"
 import { readHolders } from "./registry.js"
@@ -87,27 +88,37 @@ async function toEnded(id, text, read) {
     if (at === null) throw new Refusal(504, `The session was started, but the message doesn't stand in its transcript. ${started.log} may say why.`)
 }
 
+export function checkedText(given) {
+    const text = typeof given === "string" ? given.trim() : ""
+    if (!text || text.length > LONGEST_TEXT) throw new Refusal(400, `A message has between 1 and ${LONGEST_TEXT} characters.`)
+    return text
+}
+
 // {delivered: true, at} or {delivered: false, waiting: sentence}, otherwise a Refusal with the reason. outcome: a promise
 // of the time when it was read, or of null if the session ended before. A headless session ends after
 // every turn, so a message it didn't take or read wakes it up again, if wanted() still says so then. his: his own click or
 // words. Only of those the page hears what became of them, and they don't wake a session he had open himself and closed.
-export async function deliverAndFollow(id, given, { wanted, his = false, tries = TRIES }) {
-    const { kind } = holderOf(id) ?? {}, more = { wanted, his, tries: tries - 1 }
+// onlyEnded: never to a living session.
+export async function deliverAndFollow(id, given, { wanted, his = false, onlyEnded = false, tries = TRIES }) {
+    const { kind } = holderOf(id) ?? {}, more = { wanted, his, onlyEnded, tries: tries - 1 }
     const again = () => tries > 1 && mayRepeat(id, { wanted, his, kind })
-    const { answer, error } = await deliverOnce(id, given, his, () => again() ? deliverAndFollow(id, given, more) : null).then(answer => ({ answer }), error => ({ error }))
+    const { answer, error } = await deliverOnce(id, given, { his, onlyEnded }, () => again() ? deliverAndFollow(id, given, more) : null).then(answer => ({ answer }), error => ({ error }))
     if (answer) return answer
     if (!(error instanceof NotTaken) || !again()) throw error
     return deliverAndFollow(id, given, more)
 }
 
 // repeat: what to do when the process ended before it read the message; null when nothing can be done.
-async function deliverOnce(id, given, his, repeat) {
-    const text = given.trim()
-    if (!text || text.length > LONGEST_TEXT) throw new Refusal(400, `A message has between 1 and ${LONGEST_TEXT} characters.`)
+async function deliverOnce(id, given, { his, onlyEnded }, repeat) {
+    const text = checkedText(given)
     if (underway.has(id)) throw new Refusal(409, "The message before this one hasn't been read yet.")
     const message = { text }, taken = new Promise(resolve => { message.taken = () => resolve(true) }), read = new Promise(resolve => { message.read = resolve })
     underway.set(id, message)
     const holder = (await readHolders()).findLast(holder => holder.id === id)
+    if (holder && onlyEnded) {
+        underway.delete(id)
+        throw new Refusal(409, `Process ${holder.pid} has this session.`)
+    }
     const failure = await (holder ? toLiving(holder, text, taken) : toEnded(id, text, read)).then(() => null, error => error)
     if (failure) underway.delete(id)
     if (failure) throw failure
@@ -133,7 +144,8 @@ export async function sendFixedText(request, response, [, id], { kind }) {
     sendJson(response, 200, await deliver(id, TEXTS[kind], { his: true, wanted: () => allowed.buttons }))
 }
 
-export async function sendHisText(request, response, [, id], { text }) {
-    if (typeof text !== "string") throw new Refusal(400, "The text is missing.")
-    sendJson(response, 200, await deliver(id, text, { his: true, wanted: () => allowed.chat }))
+export async function sendHisText(request, response, [, id], { text, when }) {
+    if (when !== "turn-end") return sendJson(response, 200, await deliver(id, text, { his: true, wanted: () => allowed.chat }))
+    await keepText(id, text)
+    sendJson(response, 200, { kept: true })
 }
