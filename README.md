@@ -9,7 +9,7 @@ A local service that shows all Claude Code sessions on this machine and how they
 In `~/.local/share/agent-shop`:
 
 - `settings.json`: `{"chat": false, "buttons": false}`. `chat` allows writing in chat windows, `buttons` the five buttons; what is false or missing, the service refuses.
-  `"environment": {NAME: VALUE}` there is given to every session the service starts.
+  `"environment": {NAME: VALUE}` there is given to every session the service starts, also one that a message wakes up. Model, effort and permission mode are always those the session had; its effort outranks the one in Claude Code's own settings.
 - `hierarchy.json`: `{"teamsFolder": FOLDER, "teams": {FILE: MANAGER-ID}, "parents": {SESSION-ID: MANAGER-ID or null}}`. A team file has lines of the form `workspace session-id`; `parents` outranks the team files.
 - `backgrounds/SESSION-ID.html`: what a session shows as its background, up to 256 KB, without scripts and network.
 
@@ -27,7 +27,7 @@ The popup lists every path that goes and everything that stays, with its reason.
 
 ## Copy and swap
 
-Copy: the session writes an updated version of its original goal prompt, its manager vets it, and the service starts a new session with the approved text, with the same folder, model, effort and permission mode; `folder: /absolute/path` as the first line of the approved text names another folder. Swap: the manager holds the session to reciting only its instructions, verifies the text, and confirms that the new session works; then the old one is deleted as above. Files in `FOLDER/.agent` that were made or changed after the new session's start stay. Without a manager the owner checks the text and confirms. Each step stands at the box and survives a restart of the service; it can be called off while it waits for somebody.
+Copy: the session writes an updated version of its original goal prompt, its manager vets it, and the service starts a new session with the approved text, with the same folder, model, effort and permission mode; `folder: /absolute/path` as the first line of the approved text names another folder. Swap: the manager holds the session to reciting only its instructions, verifies the text, and confirms that the new session works; then the old one is deleted as above. Files in `FOLDER/.agent` that were made or changed after the new session's start stay. Without a manager the owner checks the text and confirms. Each step stands at the box and survives a restart of the service; it can be called off at any moment until the deletion begins, and whoever has heard of it is told. If the turn of the session or its manager is over without the text, the owner sees its last words and can ask again, ask with an input of his own when its turn ends, or write the text himself; the same after 30 minutes. Nothing is decided by itself.
 
 ## Limits
 

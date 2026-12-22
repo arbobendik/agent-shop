@@ -1,0 +1,75 @@
+import assert from "node:assert/strict"
+import { appendFileSync, writeFileSync } from "node:fs"
+import { setTimeout as wait } from "node:timers/promises"
+import { test } from "node:test"
+import { at, ID, session } from "./world.js"
+
+const { jobKind, newJob } = await import("../server/jobs.js"), { goThrough } = await import("../server/job-steps.js"), { waitOrAsk } = await import("../server/missing.js")
+const { applySettings, publish, record } = await import("../server/sessions.js"), { newTranscript, readOn } = await import("../server/transcript.js")
+const { Refusal } = await import("../server/requests.js"), { giveAnswer } = await import("../server/waiting.js")
+applySettings({ buttons: true })
+const accept = text => {
+    if (!text) throw new Refusal(400, "The text is empty.")
+    return text
+}
+const until = async test => { while (!test()) await wait(20) }
+
+// A job that waits for a file of session number; its manager is session number + 1.
+async function waiting(number, state, others = []) {
+    for (const one of [number, number + 1]) {
+        session(one, at(`M${one}`))
+        await readOn(record(ID(one)).transcript = newTranscript(at(`claude/projects/p/${ID(one)}.jsonl`)), () => {})
+    }
+    const file = at(`claude/projects/p/${ID(number)}.jsonl`)
+    appendFileSync(file, `${JSON.stringify({ type: "assistant", timestamp: new Date().toISOString(), message: { model: "m", content: [{ type: "text", text: "Not your request." }] } })}\n`)
+    const set = (one, state) => {
+        record(ID(one)).holder = state === "ended" ? null : { state, kind: "editor", startedAt: 1, stateSince: 1 }
+        publish(ID(one))
+    }
+    set(number, state)
+    set(number + 1, others.length ? "busy" : "idle")
+    const got = {}
+    jobKind(`wait-${number}`, goThrough([["writing", "awaited", async job => {
+        job.files = at(`M${number}`)
+        Object.assign(got, await waitOrAsk(job, { who: { id: ID(number), name: "agent" }, role: "agent", what: "text", isIt: name => name === "goal.md", others, write: () => "x", accept }))
+    }]], () => "Done."))
+    const job = await newJob(`wait-${number}`, { session: ID(number), name: "agent" })
+    return { job, got, set }
+}
+
+test("a turn that is over without the file becomes a question", { concurrency: true }, async t => {
+    await Promise.all([
+        t.test("with the last words; the file that comes after all closes it", async () => {
+            const { job, got } = await waiting(1, "idle")
+            await until(() => job.needs)
+            assert.deepEqual([job.needs, job.text, job.missing.answer, job.missing.asMe], ["missing", "agent ended its turn without writing it", "Not your request.", false])
+            await assert.rejects(giveAnswer(job.id, "missing", { choice: "as-me" }), { status: 400 })
+            writeFileSync(at("M1/goal.md"), "late")
+            await until(() => got.path)
+            assert.deepEqual([got.text, job.needs, job.text], ["late", null, "awaited"])
+        }),
+        t.test("what he writes himself is checked, and a refusal leaves the question open", async () => {
+            const { job, got } = await waiting(3, "ended")
+            await until(() => job.needs)
+            assert.equal(job.missing.asMe, true)
+            await assert.rejects(giveAnswer(job.id, "missing", { choice: "write", text: "" }), { status: 400 })
+            assert.equal(job.needs, "missing")
+            await giveAnswer(job.id, "missing", { choice: "write", text: "mine" })
+            await until(() => got.his)
+            assert.equal(got.his, "mine")
+        }),
+        t.test("a session that waits for an answer itself is named so", async () => {
+            const { job } = await waiting(5, "waiting")
+            await until(() => job.needs)
+            assert.equal(job.text, "agent waits for an answer itself")
+        }),
+        t.test("no question while the manager still works, or while the turn goes on", async () => {
+            const [held, busy] = [await waiting(7, "idle", [{ id: ID(8), name: "manager" }]), await waiting(9, "busy")]
+            await wait(11_000)
+            assert.deepEqual([held.job.needs, busy.job.needs], [null, null])
+            held.set(8, "idle")
+            await until(() => held.job.needs)
+        }),
+    ])
+    setTimeout(process.exit, 500).unref()
+})
