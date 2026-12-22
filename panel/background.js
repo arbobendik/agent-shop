@@ -1,5 +1,6 @@
 // One folder's background process (host.js) as the service sees it. Whatever becomes of it concerns only its own chats:
 // nothing here waits without a limit, and what fails is a sentence for the chat that asked.
+import { randomUUID } from "node:crypto"
 import { connect } from "node:net"
 import { talk } from "./lines.js"
 import { Refusal } from "../server/requests.js"
@@ -24,6 +25,7 @@ export class Background {
     panels = new Map() // id: {title, session, tiles}
     unsent = [] // what is meant for it before it has said hello
     opening = [] // resolvers, in the order of the requests
+    views = new Map() // request id: resolver
     constructor({ onMessage, onEnd }) {
         Object.assign(this, { onMessage, onEnd })
         // Itself as soon as it listens, or the reason why it never will.
@@ -39,7 +41,7 @@ export class Background {
     }
     fail(reason) {
         this.settle(reason)
-        for (const resolve of this.opening) resolve(reason)
+        for (const resolve of [...this.opening, ...this.views.values()]) resolve(reason)
         this.onEnd(this, reason)
     }
     send(message) {
@@ -58,6 +60,13 @@ export class Background {
         this.panels.get(id).session = session
         return id
     }
+    // A new view of the panel: {html, view, state}.
+    async view(panel) {
+        const request = randomUUID()
+        const view = new Promise(resolve => this.views.set(request, resolve))
+        this.send({ type: "view", request, panel })
+        return within(view)
+    }
 
     RECEIVE = {
         hello: ({ type, panels, ...about }) => {
@@ -74,6 +83,10 @@ export class Background {
         },
         reveal: message => (this.opening.length > 0 ? this.opening.shift()(message) : this.onMessage(this, message)),
         unopened: ({ reason }) => this.opening.shift()?.(reason),
+        view: ({ request, ...view }) => {
+            this.views.get(request)(view)
+            this.views.delete(request)
+        },
         title: message => {
             this.panels.get(message.panel).title = message.title
             this.onMessage(this, message)
