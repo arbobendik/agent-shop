@@ -69,7 +69,7 @@ Attach file, mention file, clear, rewind, bookmarks, export, model and effort ar
 | Feature | How it is kept | Tested |
 |---|---|---|
 | List of sessions, unread marks, groups, archive | The graph shows every session of the computer instead; groups, unread marks and the archive are missing | the graph yes |
-| New conversation in a folder | Missing in the page. "Clear conversation" and "Fork" start one from an existing chat | – |
+| New conversation in a folder | From the menu of a box (right mouse button), and "New session" in a forked chat, where the extension has that button. An empty chat; the session begins with his first message. After a reload of the page the empty chat isn't shown any more and what he typed in it is gone; its folder's background process stays, and asking for a new conversation there shows the same empty chat again | yes |
 | Reopen a closed session | A click on its box | yes |
 | Open another folder | Not possible here; the chat says so | no |
 | Commands of the editor's palette: show logs, open the walkthrough, focus the last message, install a plugin from a link, add a tab to a group | Missing: the page has no palette. The log is in `journalctl --user -u 'agent-shop-panel-*'` | – |
