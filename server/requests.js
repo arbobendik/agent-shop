@@ -4,7 +4,7 @@ import { parse } from "./tail.js"
 
 export const SECRET_HEADER = "x-agent-shop-secret"
 export const COMMON_HEADERS = { "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "no-store" }
-const LARGEST_BODY = 1 << 20
+export const LARGEST_BODY = 1 << 20
 
 export class Refusal extends Error {
     constructor(status, message) {
@@ -27,12 +27,12 @@ export function apiRefusal(request, port, secret) {
     return sameSecret(request.headers[SECRET_HEADER], secret) ? null : "The secret is missing or wrong; load the page again."
 }
 
-export async function readBody(request) {
+export async function readBody(request, largest) {
     const chunks = []
     let size = 0
     for await (const chunk of request) {
         size += chunk.length
-        if (size > LARGEST_BODY) throw new Refusal(413, "The request is too large.")
+        if (size > largest) throw new Refusal(413, "The request is too large.")
         chunks.push(chunk)
     }
     if (!size) return {}

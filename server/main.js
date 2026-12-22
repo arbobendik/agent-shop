@@ -5,8 +5,8 @@ import { extname, join } from "node:path"
 import { sendBackground } from "./backgrounds.js"
 import { sendConversation } from "./conversation.js"
 import { FRAMES_PORT, PORT } from "./config.js"
-import { apiRefusal, COMMON_HEADERS, readBody, Refusal, rightHost, sendJson } from "./requests.js"
-import { everything } from "./sessions.js"
+import { apiRefusal, COMMON_HEADERS, LARGEST_BODY, readBody, Refusal, rightHost, sendJson } from "./requests.js"
+import { actions, everything } from "./sessions.js"
 import { setViews, streamEvents } from "./streams.js"
 import { start } from "./watch.js"
 
@@ -25,7 +25,8 @@ const PAGE_HEADERS = {
 }
 const readIfThere = file => readFile(file).then(content => content, error => ["ENOENT", "EISDIR", "ENOTDIR"].includes(error.code) ? null : Promise.reject(error))
 
-// [method, path, answer(request, response, match, body)]. Everything else is refused.
+// [method, path, answer(request, response, match, body), {largest: bytes of the body, acts: refused while read-only}].
+// Everything else is refused.
 const API = [
     ["GET", /^\/api\/events$/, streamEvents],
     ["POST", /^\/api\/streams\/(\d+)\/views$/, setViews],
@@ -50,9 +51,10 @@ async function answer(request, response, port) {
     const refusal = isApi ? apiRefusal(request, PORT, SECRET) : null
     if (refusal) throw new Refusal(403, refusal)
     const path = request.url.split("?")[0]
-    const [, form, handle] = (isApi ? API : FRAMES).find(([method, form]) => method === request.method && form.test(path)) ?? []
+    const [, form, handle, { largest = LARGEST_BODY, acts = false } = {}] = (isApi ? API : FRAMES).find(([method, form]) => method === request.method && form.test(path)) ?? []
     if (!handle) throw new Refusal(404, "There is nothing here.")
-    await handle(request, response, path.match(form), request.method === "POST" ? await readBody(request) : null)
+    if (acts && !actions) throw new Refusal(403, "The service is read-only for now: nothing is sent, started, copied or deleted.")
+    await handle(request, response, path.match(form), request.method === "POST" ? await readBody(request, largest) : null)
 }
 
 function serve(port) {

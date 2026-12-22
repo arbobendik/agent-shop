@@ -4,7 +4,7 @@ import { basename } from "node:path"
 const records = new Map() // id: {transcript, subagents, holder, background, published}
 const listeners = new Set()
 let hierarchy = { managers: new Map(), teamOf: new Map() }
-let actions = false
+export let actions = false
 
 export const record = id => {
     if (!records.has(id)) records.set(id, { transcript: null, subagents: 0, holder: null, background: null, published: null })
