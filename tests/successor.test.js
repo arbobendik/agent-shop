@@ -1,6 +1,6 @@
 // A swap within one folder: its .agent is the successor's own ground, so it stays unless he ticked it.
 import assert from "node:assert/strict"
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { appendFileSync, readFileSync } from "node:fs"
 import { after, test } from "node:test"
 import { setTimeout as wait } from "node:timers/promises"
@@ -79,6 +79,21 @@ test("'I have looked myself' after a manager that didn't confirm follows the sam
     await giveAnswer(job.id, "missing", { choice: "write" })
     await until(() => isGone(job) && !there(`home/jobs/${job.id}.json`))
     assert.ok(has(40, "HANDOVER.md") && has(40, "new.md"))
+})
+
+test("after a long wait for the manager he sees what goes now, not what went when it began", async () => {
+    const manager = { id: ID(49), name: "boss" }, code = { hash: createHash("sha256").update("code").digest("hex"), from: 0, since: Date.now() }
+    applySettings({ buttons: true })
+    const silent = await onDisk(90, { manager, confirmed: { ...code, hash: "x" } }), unproven = await onDisk(100, { manager, confirmed: code })
+    put(`home/jobs/${unproven.id}/confirmed-code.md`)
+    await resumeJobs()
+    const jobs = [silent, unproven], late = ({ session }) => at(`claude/session-env/${session}`)
+    const isListed = job => sessionOfId(job.session).job.willDelete.some(({ path }) => path === late(job))
+    await until(() => jobs.every(({ session }) => sessionOfId(session).job.willDelete))
+    assert.deepEqual(jobs.map(asked), [null, null])
+    for (const { session } of jobs) put(`claude/session-env/${session}/late`)
+    await until(() => asked(silent) === "missing" && asked(unproven) === "confirm")
+    assert.deepEqual(jobs.map(isListed), [true, true])
 })
 
 test("ticked: what the old session left goes, what the successor made stays", async () => {

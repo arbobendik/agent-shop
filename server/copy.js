@@ -40,12 +40,13 @@ const takeDraft = async job => {
 }
 
 // {text} of the manager's file once its transcript shows it as its own work. When that can't come any more the owner is asked, and
-// {his} is his answer; if it comes after all, the question goes away.
-export async function decided(job, kind, { path }, needs, more, check) {
+// {his} is his answer; if it comes after all, the question goes away. before(): what is done directly before he is asked.
+export async function decided(job, kind, { path }, needs, more, check, before = () => {}) {
     const { name } = job.manager
     await saveJob(job, { text: `The transcript of ${name} is awaited: it must show that ${name} wrote this itself` })
     const shown = await waitForProof(job, kind, path)
     if (shown.text !== undefined) return shown
+    await before()
     return ask(job, needs, { ...more, text: `The transcript of ${name} doesn't show that it wrote this itself, so please decide` }, async answer => ({ his: await check(answer) }),
         (job, needs, check) => waitForProof(job, kind, path, { needs, check }))
 }
@@ -104,7 +105,7 @@ const hasNews = (list, { seen, former, kept, folder }) => list.delete.some(({ ki
 const successorOf = job => job.newFolder === job.folder ? { id: job.newSession, since: job.startedAt, keepsAgent: keepsAgent(job) } : null
 
 // Whoever confirms the new session reads in the job's record what goes then, by the rule in force and not by what was agreed to at
-// the click. It is made anew before the manager is asked, and when the service starts while a job waits for the answer.
+// the click. It is made anew before the manager is asked and before he is, and when the service starts while a job waits for the answer.
 async function foresee(job) {
     const list = await wipeList(job.session, successorOf(job))
     if (!list) throw new Error("The old session isn't there any more.")
@@ -150,9 +151,9 @@ async function confirm(job) {
     await foresee(job)
     if (!job.manager) return ask(job, "confirm", {})
     const { his, ...file } = await waitOrAsk(job, {
-        who: job.manager, role: "manager", what: "confirmation", isIt: name => isDecision(job, "confirmed")(name), write: writeToConfirm(job), accept: () => true,
+        who: job.manager, role: "manager", what: "confirmation", isIt: name => isDecision(job, "confirmed")(name), write: writeToConfirm(job), accept: () => true, before: () => foresee(job),
     })
-    if (!his) await decided(job, "confirmed", file, "confirm", {}, () => true)
+    if (!his) await decided(job, "confirmed", file, "confirm", {}, () => true, () => foresee(job))
 }
 
 const COPY = [
