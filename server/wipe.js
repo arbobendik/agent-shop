@@ -8,6 +8,7 @@ import { setParent } from "./hierarchy.js"
 import { eraseHistory, HISTORY } from "./history.js"
 import { finishJob, jobKind, mayGoOn, newJob, saveJob, Stopped } from "./jobs.js"
 import { deliver } from "./messages.js"
+import { quoted } from "./quoted.js"
 import { Refusal, sendJson } from "./requests.js"
 import { allowed } from "./sessions.js"
 import { sweep } from "./sweep.js"
@@ -58,9 +59,9 @@ export async function wipe({ id, folder, process, projects, agreed, former = [],
     return more
 }
 
-const alsoStays = more => more.length ? ` What the list didn't say: ${more.slice(0, SHOWN).map(({ path, reason }) => `${path} stays. ${reason}`).join(" ")}${more.length > SHOWN ? ` And ${more.length - SHOWN} more.` : ""}` : ""
+export const alsoStays = more => more.length ? ` What the list didn't say: ${more.slice(0, SHOWN).map(({ path, reason }) => `${path} stays. ${reason}`).join(" ")}${more.length > SHOWN ? ` And ${more.length - SHOWN} more.` : ""}` : ""
 
-export const notice = ({ name, session, folder }) => `Your session ${name} (${session}, folder ${folder}) was permanently deleted by the owner in agent-shop, with its logs and its .agent folder where no other session needs it.`
+export const notice = ({ name, session, folder }) => `Your session ${quoted(name)} (${session}, folder ${quoted(folder)}) was permanently deleted by the owner in agent-shop, with its logs and its .agent folder where no other session needs it.`
 
 jobKind("wipe", async job => {
     const { name, manager } = job
@@ -84,11 +85,14 @@ export function agreedPaths(list, sharedAgentFolder) {
     return list.delete.filter(({ kind }) => kind !== "agent" || !shared || sharedAgentFolder).map(({ path }) => path)
 }
 
+// What he has seen in a list, for the comparison with what lies there later.
+export const seenIn = list => ({ seen: list.delete.map(({ path }) => path), former: list.formerSessions.map(({ id }) => id), kept: list.keep.map(({ path }) => path) })
+
 export async function startWipe(request, response, [, id], { digest, sharedAgentFolder }) {
     const list = await wipeList(id)
     if (!list) throw new Refusal(404, "This session isn't known.")
     if (list.digest !== digest) return sendJson(response, 409, { error: "What would be deleted has changed. Look at the new list.", ...list })
     const { name, folder, process, manager, projects } = list
-    const job = await newJob("wipe", { session: id, name, folder, process, manager, projects, agreed: agreedPaths(list, sharedAgentFolder), former: list.formerSessions.map(({ id }) => id), kept: list.keep.map(({ path }) => path) })
+    const job = await newJob("wipe", { session: id, name, folder, process, manager, projects, agreed: agreedPaths(list, sharedAgentFolder), ...seenIn(list) })
     sendJson(response, 200, { job: job.id })
 }
