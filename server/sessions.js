@@ -43,13 +43,13 @@ function trouble({ transcript, holder }) {
 }
 
 // What its box shows first: its own words and picture where it has a status file, otherwise what the service finds.
-function show({ transcript, holder, status }) {
+function show({ transcript, holder, status, background }) {
     const call = holder && transcript?.turnOpen ? [...transcript.calls.values()].at(-1) : null, found = transcript?.picture
     const seen = found ? { address: `/picture/${basename(transcript.file, ".jsonl")}/${found.place}`, at: found.at } : null
     const { address, at, problem } = status?.picture ?? {}, picture = address ? { address, at } : seen
     const words = status?.text ? { text: status.text, bad: status.bad, own: "status" }
         : { text: call?.text ?? transcript?.said ?? call?.tool ?? null, bad: Boolean(transcript?.apiTrouble), own: "found" }
-    return { eta: status?.eta ?? null, ...words, picture: picture && { ...picture, before: picture.at < transcript?.taskSince }, problem: status?.problem ?? problem ?? null }
+    return { eta: status?.eta ?? null, ...words, picture: picture && { ...picture, before: picture.at < transcript?.taskSince }, problem: status?.problem ?? problem ?? background?.problem ?? null }
 }
 
 function describe(id) {
@@ -65,7 +65,7 @@ function describe(id) {
             errors: transcript?.errors.length ?? 0, lastError: transcript?.errors.at(-1) ?? null,
             failedTests: transcript?.failedTests.length ?? 0, lastFailedTest: transcript?.failedTests.at(-1) ?? null,
         },
-        trouble: trouble(records.get(id)), show: show(records.get(id)), background, job,
+        trouble: trouble(records.get(id)), show: show(records.get(id)), background: background && !background.problem ? { at: background.at } : null, job,
         // His message that waits for the end of the turn, and whether one can: only where the process ends with the turn.
         kept, canKeep: holder?.endsWithTurn === true,
     }
