@@ -15,12 +15,13 @@ export function soon(key, job) {
     queued.add(key)
     setTimeout(() => {
         queued.delete(key)
-        last = last.then(() => attempt(key, job))
+        inTurn(() => attempt(key, job))
     }, SETTLE)
 }
 
-// For the start: whatever is noticed meanwhile waits until this job is done.
-export function atOnce(job) {
-    last = last.then(job)
-    return last
+// Whatever is noticed meanwhile waits until this job is done. A failure goes to the caller only.
+export function inTurn(job) {
+    const result = last.then(job)
+    last = result.catch(() => {})
+    return result
 }

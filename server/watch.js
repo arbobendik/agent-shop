@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { BACKGROUNDS } from "./backgrounds.js"
 import { CLAUDE_HOME, SHOP_HOME } from "./config.js"
 import { readHierarchy } from "./hierarchy.js"
-import { atOnce, attempt, soon } from "./queue.js"
+import { attempt, inTurn, soon } from "./queue.js"
 import { REGISTRY, readHolders, watchForDeath } from "./registry.js"
 import { allowActions, known, publish, publishAll, record, sessionIds, setHierarchy } from "./sessions.js"
 import { parse } from "./tail.js"
@@ -96,5 +96,5 @@ export async function start() {
     })
     watch(REGISTRY, () => soon(REGISTRY, readRegistry))
     watch(PROJECTS, (_, name) => name && soon(join(PROJECTS, name), () => watchFolder(name)))
-    await atOnce(readAll)
+    await inTurn(readAll)
 }

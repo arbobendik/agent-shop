@@ -40,7 +40,7 @@ export async function findStart(handle, size, window) {
     return start
 }
 
-// Calls take for every complete line from start on; answers the position after the last one.
+// Calls take with every complete line from start on and its position; answers the position after the last one.
 export async function eachLine(handle, start, end, take) {
     let position = start, rest = Buffer.alloc(0), done = start
     while (position < end) {
@@ -51,9 +51,10 @@ export async function eachLine(handle, start, end, take) {
         for (let to = chunk.indexOf(NEWLINE); to >= 0; to = chunk.indexOf(NEWLINE, from)) {
             const line = rest.length ? Buffer.concat([rest, chunk.subarray(from, to)]) : chunk.subarray(from, to)
             rest = Buffer.alloc(0)
+            const at = done
             from = to + 1
             done = position - chunk.length + from
-            if (!SKIPPED.some(start => line.subarray(0, start.length).equals(start))) await take(line.toString())
+            if (!SKIPPED.some(start => line.subarray(0, start.length).equals(start))) await take(line.toString(), at)
         }
         rest = Buffer.concat([rest, chunk.subarray(from)])
     }
