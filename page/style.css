@@ -97,21 +97,21 @@ main { flex: 1; min-height: 0; display: flex; }
 .picture.old { filter: grayscale(.6) brightness(.6); }
 
 /* What the eye is to meet first: when it is done. Then a line; behind both, dark towards the bottom, the newest picture. */
-.words-shown { position: absolute; inset: auto 0 0; padding: 0 5.5cqw calc(var(--press) + var(--inset) - var(--rim) + 2.6cqw); color: var(--ink); }
-.words-shown.over-picture { padding-top: 9cqw; background: linear-gradient(#0000, #0008 32%, #000c 62%, #000d); color: #fff; text-shadow: 0 0 .25em #000b; }
-.words-shown.small-sign { inset: 39cqw 5.5cqw auto auto; padding: .1em .5em; border-radius: 4px; background: #000a; color: #fff; }
+.words-shown { --bad: light-dark(#a81a28, #ff7b80); position: absolute; inset: auto 0 0; padding: 0 5.5cqw calc(var(--press) + var(--inset) - var(--rim) + 2.6cqw); color: var(--ink); }
+/* On any picture, a white one too, the words have 4.5 to 1: the dark is whole from their upper edge on, however many lines they are. */
+.over-picture { padding-top: 2cqw; background: #000000c8; color: #fff; }
+.over-picture::before { content: ""; position: absolute; inset: auto 0 100%; height: 14cqw; background: linear-gradient(#0000, #000000c8); }
+.words-shown.small-sign { inset: 39cqw 5.5cqw auto auto; padding: .1em .5em; border-radius: 4px; background: #000c; color: #fff; }
 .eta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 2.5cqw; line-height: 1.05; }
 .eta strong { font-size: 16cqw; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .eta small { font-size: clamp(9.5px, calc(4.5cqw + 4px), 20px); font-weight: 600; white-space: nowrap; }
 .eta strong:empty { display: none; }
 .eta strong:empty + small { font-weight: 500; opacity: .75; }
-.late .eta { color: var(--stopped); }
-.over-picture.late .eta, .over-picture .what.bad { color: #ff9a9d; }
+.late .eta { color: var(--bad); }
+.words-shown.over-picture { --bad: #ffa3a6; }
 .what { font-size: clamp(9.5px, calc(3.6cqw + 4.5px), 17px); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.what.bad { color: var(--stopped); font-weight: 700; }
+.what.bad { color: var(--bad); font-weight: 700; }
 .what.found { font-style: italic; opacity: .8; }
-.age { position: absolute; right: 5.5cqw; top: 39cqw; padding: .1em .5em; border-radius: 4px; background: #000a; color: #fff; font-size: clamp(9px, calc(3cqw + 4px), 15px); }
-.age:empty { display: none; }
 .box:has(.line:not([hidden])) .words-shown { visibility: hidden; }
 
 /* Closed on all sides in the colour of the state: no background can make its own drawing look like part of the card. */
