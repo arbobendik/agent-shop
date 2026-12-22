@@ -39,6 +39,9 @@ export const askManagerToVerify = (job, path) => `${FROM} ${agent(job)} has reci
 Verify the text yourself against the original and your own orders. Take out any progress, correct what is wrong or missing. ${NO_ORDERS} ${orders(job)} ${approval(path)}
 You will hear the new session's id and confirm that it works; only then is the old one deleted.`
 
+// To everybody who has read a message of a job that ends before its time; otherwise an agent waits to be replaced.
+export const itIsOff = ({ kind, name, session }) => `${FROM} the ${kind} of session ${quoted(name)} (${session}) is off, and nothing is deleted. What an earlier message said about it doesn't hold any more. Go on with your work as before; if it was done, there is nothing to do.`
+
 export const tellManager = (job, holder) => `${FROM} the copy of ${agent(job)} runs: session ${job.newSession}, folder ${quoted(job.newFolder)}. You are its manager. ${reach(holder, job.newSession)}`
 
 export const askManagerToConfirm = (job, holder, path) => `${FROM} the replacement of ${agent(job)} runs: session ${job.newSession}, folder ${quoted(job.newFolder)}, transcript ${quoted(job.newTranscript)}. You are its manager. ${reach(holder, job.newSession)}
