@@ -9,11 +9,11 @@ A local service that shows all Claude Code sessions on this machine and how they
 In `~/.local/share/agent-shop`:
 
 - `settings.json`: `{"chat": false, "buttons": false}`. `chat` allows writing in chat windows, `buttons` the five buttons and choosing a manager; what is false or missing, the service refuses. A change counts at once, without a restart. Switched off, `buttons` stops a copy, swap or deletion at its next step, and `chat` keeps a waiting message from being sent.
-  `"environment": {NAME: VALUE}` there is given to every session the service starts, also one that a message wakes up. Such a session also compacts its context at 700,000 tokens. Model, effort and permission mode are always those the session had; its effort outranks the one in Claude Code's own settings.
+  `"environment": {NAME: VALUE}` there is given to every session the service starts, also one that a message wakes up. Such a session also compacts its context at 700,000 tokens. Model, effort and permission mode are always those the session had; its effort outranks the one in Claude Code's own settings. All this doesn't concern a session that the owner wakes by writing in the full view of its chat: the extension starts that one, with his settings of the extension in VSCodium.
 - `hierarchy.json`: `{"teamsFolder": FOLDER, "teams": {FILE: MANAGER-ID}, "parents": {SESSION-ID: MANAGER-ID or null}}`. A team file has lines of the form `workspace session-id`; `parents` outranks the team files.
 - `backgrounds/SESSION-ID.html`: what a session shows as its background, up to 256 KB, without scripts and network.
 
-- `jobs`, `kept`, `locks`, `panel`, `starts`: what the service itself remembers, such as unfinished copies, messages that wait, and drafts in chats.
+- `jobs`, `kept`, `locks`, `panel`, `starts`: what the service itself remembers, such as unfinished copies, messages that wait, and drafts in chats. `USER-via-agent-shop` is the folder in which the messenger (below) runs.
 
 Log: `journalctl --user -u agent-shop`. Remove it, keeping its data:
 
@@ -23,9 +23,9 @@ Sessions that run in a chat of the page go on after that, each folder in a backg
 
 ## The page
 
-Every session is a box below its manager. The rim shows its state: working, idle, needs an answer, stopped in the middle of a turn, ended. The card on it has the title and four numbers the service reads itself: errors, failed tests, the age of the background, the time since the last activity. Ended sessions without a manager are hidden behind a button above.
+Every session is a box below its manager. The rim shows its state: working, idle, needs an answer, stopped in the middle of a turn, ended. The card on it has the title and four numbers the service reads itself: errors, failed tests, the age of the background, the time since the last activity. Ended sessions are hidden behind a button above, unless they have a manager or workers or a copy or swap of theirs is open.
 
-A click on a box opens its chat at the side, as many as wanted; the border between can be moved. A chat is only a window: opening, closing or reloading it, or closing the browser, changes nothing about the session. The right mouse button on a box chooses its manager. By keyboard: arrows go from box to box, `+` and `-` zoom, F6 goes round between the graph and the chats.
+A click on a box opens its chat at the side, as many as wanted; the border between can be moved. A chat is only a window: opening, closing or reloading it, or closing the browser, changes nothing about the session. The right mouse button on a box opens a menu that opens its chat or chooses its manager, while `buttons` is on. By keyboard: arrows go from box to box, `+` and `-` zoom, F6 goes round between the graph and the chats.
 
 The five buttons: delete the session (below), a last warning, praise, copy, swap (below). The texts of the warning and the praise are fixed.
 
