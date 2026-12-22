@@ -18,7 +18,7 @@ async function removeOne({ path, kind }, { id, folder }) {
     if (kind === "entry") return setParent(id, undefined)
     const isAgent = kind === "agent" && isAbsolute(folder) && folder === normalize(folder) && path === join(folder, ".agent")
     if (!isAgent && !isOwnPlace(path, id)) throw new Error(`${path} isn't a place of this session; nothing there is touched.`)
-    await sweep(path, { act: true, ...isAgent ? await agentRules(folder) : {} })
+    await sweep(path, { act: () => {}, ...isAgent ? await agentRules(folder) : {} })
 }
 
 // what: {id, folder, process, projects, agreed: the paths he saw}. Nothing goes that isn't among them.
