@@ -13,6 +13,8 @@
   --stopped: light-dark(#c0212f, #ff6b70);
   --ended: light-dark(#76736c, #8a8892);
   --focus: light-dark(#2457d6, #8ab0ff);
+  /* One pixel of the screen, set by page/main.js. What is to lie exactly in the middle of something starts and ends at whole ones. */
+  --dot: 1px;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -27,7 +29,7 @@ svg { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColo
 .ended { color: var(--ended); }
 
 /* The reader's own browser style may replace the ground behind the graph; what is to be read has its own. */
-header { background: var(--page); flex: none; min-height: 48px; padding: 8px 20px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+header { background: var(--page); flex: none; height: round(48px, var(--dot)); padding: 8px 20px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 @media (width < 1250px) { #counts .what { display: none; } }
 header h1 { font-size: 15px; margin-right: 10px; }
 #counts { display: flex; gap: 2px; }
@@ -61,30 +63,31 @@ main { flex: 1; min-height: 0; display: flex; }
 #lines path { transform: scale(var(--side)); stroke: var(--line); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
 /* Below each line runs a wider one in our own ground's colour, so that lines can be seen on any other ground, too. */
 #lines path:first-child { stroke: var(--page); stroke-width: 5px; }
-#alone, .box { position: absolute; left: calc(var(--x) * var(--side) * 1px); top: calc(var(--y) * var(--side) * 1px); }
+#alone, .box { position: absolute; left: round(var(--x) * var(--side) * 1px, var(--dot)); top: round(var(--y) * var(--side) * 1px, var(--dot)); }
 #alone { --corner: calc(var(--side) * .3px); width: calc(var(--w) * var(--side) * 1px); height: calc(var(--h) * var(--side) * 1px); padding: calc(var(--side) * .055px) calc(var(--side) * .16px); background: var(--area); color: var(--soft); font-size: clamp(10px, calc(var(--side) * .085px), 16px); }
 
-.box { cursor: pointer; --tone: var(--busy); width: calc(var(--side) * 1px); height: calc(var(--side) * 1px); container-type: size; --corner: 34%; transition: opacity .2s; }
+.box { cursor: pointer; --tone: var(--busy); width: round(var(--side) * 1px, var(--dot)); height: round(var(--side) * 1px, var(--dot)); container-type: size; --outer: calc(var(--side) * .34px); --corner: var(--outer); --rim: round(max(1.5px, 1.4cqw), var(--dot)); --inset: calc(var(--rim) + round(max(2px, 2.2cqw), var(--dot))); --edge: round(max(1.5px, .7cqw), var(--dot)); --thin: round(up, max(.5px, .6cqw), var(--dot)); --press: round(16.5cqw, var(--dot)); --aside: 9.6%; --small: 7cqw; transition: opacity .2s; }
 .open { position: absolute; inset: 0; border: 0; outline: 0; background: none; cursor: inherit; }
 .box.other { opacity: .2; }
 .halo, .rim, .field { position: absolute; inset: 0; }
-.halo { inset: -5px; }
-.is-open .halo { inset: -4px; background: var(--soft); }
-.box:has(.open:focus-visible) .halo { background: var(--focus); }
+.halo { display: none; inset: -5px; --gap: -5px; }
+.is-open .halo { display: block; inset: -4px; --gap: -4px; background: var(--soft); }
+.box:has(.open:focus-visible) .halo { display: block; background: var(--focus); }
 .rim, .edge { background: var(--tone); }
 [data-look="idle"] { --tone: var(--idle); }
 [data-look="ended"] { --tone: var(--ended); }
 [data-look="waiting"] { --tone: var(--waiting); }
 [data-look="stopped"] { --tone: var(--stopped); }
 [data-look="ended"] .rim { background: light-dark(#b9b6ad, #55555d); }
-.field { inset: max(1.5px, 1.4cqw); background: var(--empty); }
-:is([data-look="waiting"], [data-look="stopped"]) .field { inset: max(3px, 3cqw); }
+.field { inset: var(--rim); --gap: var(--rim); background: var(--empty); }
+:is([data-look="waiting"], [data-look="stopped"]) { --rim: round(max(3px, 3cqw), var(--dot)); --aside: 7.2%; }
 .field iframe { position: absolute; border: 0; width: 320px; height: 320px; transform-origin: 0 0; transform: scale(calc(var(--side) / 320)); }
 [data-look="ended"] .field iframe { filter: grayscale(1); opacity: .4; }
 
 /* Closed on all sides in the colour of the state: no background can make its own drawing look like part of the card. */
-.edge { --corner: 15cqw; position: absolute; inset: 4cqw 4cqw auto; padding: max(1.5px, .7cqw); }
-.card { --corner: 14.5cqw; padding: 2.4cqw 5.3cqw; background: var(--card); font-size: clamp(9.5px, calc(4.1cqw + 4px), 18px); line-height: 1.16; }
+.edge, .card { --corner: var(--small); --tl: 1; --tr: 1; }
+.edge { --away: var(--inset); position: absolute; inset: var(--inset) var(--inset) auto; padding: var(--edge); }
+.card { --gap: var(--edge); --away: calc(var(--inset) + var(--edge)); padding: 2.4cqw 5.3cqw; background: var(--card); font-size: clamp(9.5px, calc(4.1cqw + 4px), 18px); line-height: 1.16; }
 [data-look="waiting"] .card { background: light-dark(#fff3da, #3a2d14); }
 [data-look="stopped"] .card { background: light-dark(#ffe9e9, #40191d); }
 .box h3 { font-size: 1em; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -148,27 +151,38 @@ dialog select:focus-visible { outline: 2px solid var(--focus); }
 
 @media (prefers-reduced-motion: reduce) { .box { transition: none; } }
 
-.actions { position: absolute; left: 5.5cqw; right: 5.5cqw; bottom: 5.5cqw; cursor: default; }
+.actions { position: absolute; left: var(--inset); right: var(--inset); bottom: var(--inset); cursor: default; }
 .actions[hidden], .line[hidden] { display: none; }
-.buttons { display: flex; justify-content: space-between; }
-.buttons button { --corner: 46%; position: relative; width: 15.5cqw; height: 15.5cqw; border: 0; background: var(--tone); color: var(--ink); cursor: pointer; }
+/* The row is cut along the box's lower corners, each button along its own small ones. The same once more for the faces. */
+.buttons { --corner: 0px; --bl: 1; --br: 1; --away: var(--inset); position: relative; height: var(--press); }
+.buttons .within { --corner: 0px; --away: calc(var(--inset) + var(--thin)); position: absolute; inset: var(--thin); }
+.buttons > :not(:first-child, :last-child) > .within { clip-path: none; }
+.buttons > :first-child > .within { --bl: 1; }
+.buttons > :last-child > .within { --br: 1; }
+.buttons button { --face: var(--card); --corner: var(--small); position: absolute; left: round((100cqw - 2 * var(--inset) - var(--press)) / 4 * var(--place), var(--dot)); width: var(--press); height: var(--press); border: 0; background: var(--tone); color: var(--ink); cursor: pointer; }
 /* An edge in the colour of the state, like the card's: seen on any background. */
-.actions .face { display: block; background: var(--card); }
-.buttons .face { --corner: 46%; position: absolute; inset: max(1px, .6cqw); display: grid; place-items: center; }
+.line .face { display: block; background: var(--card); }
+.buttons .face { --corner: var(--small); --gap: var(--thin); }
 .buttons .swap { color: var(--stopped); }
-.buttons svg { width: 60%; height: 60%; }
-.buttons button:hover .face { background: var(--empty); }
+.buttons svg { --around: round(var(--press) * .17, var(--dot)); display: block; width: 100%; height: 100%; padding: var(--around); background: var(--face); }
 .buttons button:focus-visible { outline: 0; }
-.buttons button:focus-visible .face { background: var(--focus); color: var(--page); }
+/* The middle of what the box's corner leaves of the outer buttons. */
+.buttons > :first-child use { translate: var(--aside) calc(-1 * var(--aside)); }
+.buttons > :last-child use { translate: calc(-1 * var(--aside)) calc(-1 * var(--aside)); }
+.buttons button:hover { --face: var(--empty); }
+.buttons button:focus-visible { --face: var(--focus); color: var(--page); }
 .buttons button[aria-disabled="true"] { opacity: .5; cursor: default; }
-.line { --corner: 6cqw; margin-bottom: 2cqw; padding: max(1.5px, .7cqw); background: var(--tone); font-size: clamp(9.5px, calc(4.1cqw + 4px), 16px); line-height: 1.16; }
+.line { --outer: var(--small); --corner: var(--outer); margin-bottom: 2cqw; padding: var(--edge); background: var(--tone); font-size: clamp(9.5px, calc(4.1cqw + 4px), 16px); line-height: 1.16; }
 /* Never higher than the space below the card; the title makes room, so that name and facts stay in sight. */
-.line .face { padding: 1.6cqw 3.5cqw; max-height: 35cqw; overflow: auto; overflow-wrap: anywhere; }
+.line .face { --gap: var(--edge); padding: 1.6cqw 3.5cqw; max-height: 35cqw; overflow: auto; overflow-wrap: anywhere; }
 .box:has(.line:not([hidden])) .title { display: none !important; }
 .line .words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.line .face:has(.choices) { padding: 1.6cqw; }
+.line :is(.words, .problem) { padding-inline: 1.9cqw; }
 .line .choices { display: flex; gap: 1.4cqw; margin-top: 1.4cqw; }
-.line button { --corner: 10px; flex: 1 1 auto; min-width: 0; min-height: 20px; padding: 1px 3px; white-space: nowrap; border: 0; background: var(--focus); color: var(--page); font: inherit; cursor: pointer; }
-.line button:last-of-type { background: var(--empty); color: var(--ink); }
+.line button { --corner: 4cqw; --away: calc(var(--edge) + 1.6cqw); flex: 1 1 auto; min-width: 0; min-height: 20px; padding: 1px 3px; white-space: nowrap; border: 0; background: var(--focus); color: var(--page); font: inherit; cursor: pointer; }
+.line button:first-of-type { --bl: 1; }
+.line button:last-of-type { --br: 1; background: var(--empty); color: var(--ink); }
 .line button:focus-visible { outline: 0; background: var(--ink); color: var(--page); }
 .line .problem { display: block; margin-top: 1.4cqw; color: var(--stopped); }
 .line.failed { color: var(--stopped); cursor: pointer; }
