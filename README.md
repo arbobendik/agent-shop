@@ -25,6 +25,10 @@ A living session gets a message from a short-lived real session of Claude Code, 
 
 The popup lists every path that goes and everything that stays, with its reason. Confirmed, the service ends exactly that process, deletes only what stood in the list, looks whether all is gone, and tells the session's manager. If the list has changed since, nothing happens and the new one is shown. Its lines in `~/.claude/history.jsonl` are emptied in place. `FOLDER/.agent` goes when no other running session and none of a team works in that folder; if ended sessions used it as well, the popup asks; git checkouts inside it and what git tracks stay, links go as links. Programs that the session left running aren't ended.
 
+## Copy and swap
+
+Copy: the session writes an updated version of its original goal prompt, its manager vets it, and the service starts a new session with the approved text, with the same folder, model, effort and permission mode; `folder: /absolute/path` as the first line of the approved text names another folder. Swap: the manager holds the session to reciting only its instructions, verifies the text, and confirms that the new session works; then the old one is deleted as above. Files in `FOLDER/.agent` that were made or changed after the new session's start stay. Without a manager the owner checks the text and confirms. Each step stands at the box and survives a restart of the service; it can be called off while it waits for somebody.
+
 ## Limits
 
 - VSCodium itself doesn't check whether a session is already running elsewhere, so opening a running one there can still make two processes.

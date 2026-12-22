@@ -5,8 +5,11 @@ import { extname, join } from "node:path"
 import { sendBackground } from "./backgrounds.js"
 import { sendConversation } from "./conversation.js"
 import { FRAMES_PORT, PORT } from "./config.js"
+import "./copy.js"
+import { answerJob, cancelJob, startCopy, startSwap } from "./job-requests.js"
 import { resumeJobs } from "./jobs.js"
 import { sendFixedText, sendHisText } from "./messages.js"
+import { changeParent } from "./parents.js"
 import { apiRefusal, COMMON_HEADERS, LARGEST_BODY, readBody, Refusal, rightHost, sendJson } from "./requests.js"
 import { allowed, everything } from "./sessions.js"
 import { setViews, streamEvents } from "./streams.js"
@@ -40,6 +43,11 @@ const API = [
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/say$/, sendHisText, { needs: "chat" }],
     ["GET", /^\/api\/sessions\/([0-9a-f-]{36})\/wipe$/, sendWipeList],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/wipe$/, startWipe, { needs: "buttons" }],
+    ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/copy$/, startCopy, { needs: "buttons" }],
+    ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/swap$/, startSwap, { needs: "buttons" }],
+    ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/parent$/, changeParent, { needs: "buttons" }],
+    ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/cancel$/, cancelJob, { needs: "buttons" }],
+    ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/(approve|confirm|list|resend)$/, answerJob, { needs: "buttons" }],
     ...PANEL_API,
 ]
 const FRAMES = [
