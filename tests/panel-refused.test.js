@@ -31,10 +31,17 @@ async function refused(end) {
     end(bridge)
     appendFileSync(FILE, line("theirs"))
     await wait(100)
-    bridge.fromView({ type: "close_channel", channelId: "a" })
+    // The other process is over, and he writes again.
+    holder = null
+    bridge.noteHolder("s")
+    extension.length = 0
+    bridge.fromView(say("u3", "again"))
+    const names = new Set(extension.map(({ channelId }) => channelId)), next = extension.map(({ type }) => type)
+    bridge.fromExtension({ message: { type: "io_message", channelId: [...names][0], message: { type: "assistant", session_id: "s" } } })
+    const heard = view.some(({ message, channelId }) => message?.type === "assistant" && channelId === "a")
     const shown = view.filter(({ type }) => type === "io_message").map(({ message }) => message)
     return {
-        back, answered: view.filter(({ type }) => type === "response").map(({ requestId }) => requestId), closed: view.some(({ type }) => type === "close_channel"),
+        next, oneName: names.size === 1 && !names.has("a"), heard, back, answered: view.filter(({ type }) => type === "response").map(({ requestId }) => requestId), closed: view.some(({ type }) => type === "close_channel"),
         notes: shown.filter(({ subtype }) => subtype === "informational").map(({ content }) => content), read: shown.filter(({ type }) => type === "user").map(({ uuid }) => uuid),
     }
 }
@@ -42,11 +49,12 @@ async function refused(end) {
 test("words for a process that the gate refused come back, and the chat goes on from the file", async () => {
     const error = "Error: Claude Code process exited with code 1. stderr: agent-shop: session s is held by process 7 (x); not started.\n"
     assert.deepEqual(await refused(bridge => bridge.fromExtension({ message: { type: "close_channel", channelId: "a", error } })), {
-        back: ["one\n\ntwo"], answered: ["q"], closed: false, notes: ["Not delivered: session s is held by process 7 (x); not started."], read: ["read before", "theirs"],
+        next: ["launch_claude", "io_message"], oneName: true, heard: true, back: ["one\n\ntwo"], answered: ["q"], closed: false, notes: ["Not delivered: session s is held by process 7 (x); not started."], read: ["read before", "theirs"],
     })
 })
 
 test("the same when the page hears of the other process first", async () => {
-    const { back, notes, read } = await refused(bridge => bridge.release("s"))
+    const { next, oneName, heard, back, notes, read } = await refused(bridge => bridge.release("s"))
+    assert.deepEqual([next, oneName, heard], [["launch_claude", "io_message"], true, true])
     assert.deepEqual([back, notes, read], [["one\n\ntwo"], ["Not delivered: another process has just taken the session."], ["read before", "theirs"]])
 })
