@@ -5,6 +5,7 @@ import { extname, join } from "node:path"
 import { sendBackground } from "./backgrounds.js"
 import { sendConversation } from "./conversation.js"
 import { FRAMES_PORT, PORT } from "./config.js"
+import { sendFixedText, sendHisText } from "./messages.js"
 import { apiRefusal, COMMON_HEADERS, LARGEST_BODY, readBody, Refusal, rightHost, sendJson } from "./requests.js"
 import { allowed, everything } from "./sessions.js"
 import { setViews, streamEvents } from "./streams.js"
@@ -31,6 +32,8 @@ const API = [
     ["GET", /^\/api\/events$/, streamEvents],
     ["POST", /^\/api\/streams\/(\d+)\/views$/, setViews],
     ["GET", /^\/api\/sessions\/([0-9a-f-]{36})\/transcript$/, sendConversation],
+    ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/message$/, sendFixedText, { needs: "buttons" }],
+    ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/say$/, sendHisText, { needs: "chat" }],
 ]
 const FRAMES = [
     ["GET", /^\/background\/([0-9a-f-]{36})$/, sendBackground],

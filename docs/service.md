@@ -8,13 +8,18 @@ A local service that shows all Claude Code sessions on this machine and how they
 
 In `~/.local/share/agent-shop`:
 
-- `settings.json`: `{"actions": false}` makes the service read-only: it refuses everything that sends, starts, copies or deletes.
+- `settings.json`: `{"chat": false, "buttons": false}`. `chat` allows writing in chat windows, `buttons` the five buttons; what is false or missing, the service refuses.
+  `"environment": {NAME: VALUE}` there is given to every session the service starts.
 - `hierarchy.json`: `{"teamsFolder": FOLDER, "teams": {FILE: MANAGER-ID}, "parents": {SESSION-ID: MANAGER-ID or null}}`. A team file has lines of the form `workspace session-id`; `parents` outranks the team files.
 - `backgrounds/SESSION-ID.html`: what a session shows as its background, up to 256 KB, without scripts and network.
 
 Log: `journalctl --user -u agent-shop`. Remove it, keeping its data:
 
     systemctl --user disable --now agent-shop; rm -r ~/.config/systemd/user/agent-shop.service ~/.local/share/agent-shop/app; systemctl --user daemon-reload
+
+## Messages
+
+A living session gets a message from a short-lived real session of Claude Code, the messenger, which the service starts for this one message and which has no other tool than `SendMessage`; the text is put in by a hook, word for word, and never passes through the model. An ended session is started again with the message, with its folder, model, effort and permission mode. The service calls a message delivered only when it stands in the session's transcript. The session sees it as a message from another session, not as typed by its user; a session that asks for permissions holds it back, and the page says so.
 
 ## Limits
 
