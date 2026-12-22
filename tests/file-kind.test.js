@@ -4,9 +4,12 @@ import { chmodSync, readFileSync, truncateSync, writeFileSync } from "node:fs"
 import { after, test } from "node:test"
 import { at, put } from "./world.js"
 
-// Instead of the desktop: what would be started is written down.
+// Instead of the desktop: what would be started is written down, and every kind has the same program.
 put("bin/systemd-run", `#!/bin/sh\necho "$@" >> ${at("started")}\n`)
-chmodSync(at("bin/systemd-run"), 0o755)
+put("bin/xdg-mime", '#!/bin/sh\n[ "$3" = application/zip ] || echo look.desktop\n')
+for (const name of ["systemd-run", "xdg-mime"]) chmodSync(at("bin", name), 0o755)
+put("share/applications/look.desktop", "[Desktop Action new]\nName=New Window\n\n[Desktop Entry]\nName=Looker\nExec=true %f\n\n[Desktop Action old]\nName=Old\n")
+process.env.XDG_DATA_HOME = at("share")
 process.env.PATH = `${at("bin")}:${process.env.PATH}`
 const { isText } = await import("../server/file-kind.js"), { ShownFile, openShownFile } = await import("../server/shown-files.js")
 const { Uri } = await import("../panel/basics.js"), { Documents } = await import("../panel/documents.js"), { Window } = await import("../panel/window.js")
@@ -14,7 +17,7 @@ const { Uri } = await import("../panel/basics.js"), { Documents } = await import
 const open = []
 after(() => open.forEach(file => file.close()))
 const shown = name => new Promise(resolve => open.push(new ShownFile(at(name), resolve)))
-const opened = id => openShownFile(null, { writeHead() {}, end() {} }, [null, id])
+const opened = (id, version) => openShownFile(null, { writeHead() {}, end() {} }, [null, id], { version })
 
 test("a text is one by its beginning; a pipe, a huge file, a picture and a program aren't", async () => {
     for (const [name, text, is] of [["a.txt", "ä text", true], ["empty", "", true], ["plot.svg", "<svg/>", false], ["program", "\x7fELF\0\0", false], ["late", `${"x".repeat(9000)}\0`, true]]) {
@@ -36,23 +39,48 @@ test("a click on a pipe or a data file blocks nothing: the page gets its place",
     assert.deepEqual(sent.map(({ kind, path }) => [kind, path]), [["file", at("pipe.txt")], ["file", at("program")], ["text", at("a.txt")]])
 })
 
-test("a program opens a data file by his click; nothing that would itself be run", async () => {
-    put("table.ods", "PK\0")
-    const { id, opens, size } = await shown("table.ods")
-    assert.deepEqual([opens, size], [true, 3])
-    await opened(id)
-    assert.match(readFileSync(at("started"), "utf8"), new RegExp(`-- xdg-open ${at("table.ods")}\n$`))
-    for (const name of ["a.desktop", "setup.exe", "tool.jar"]) put(name, "x\0")
-    put("runs", "x\0")
-    chmodSync(at("runs"), 0o755)
-    for (const name of ["a.desktop", "setup.exe", "tool.jar", "runs", "pipe.txt"]) {
-        const told = await shown(name)
-        assert.equal(told.opens, false, name)
-        await assert.rejects(opened(told.id), /can't be opened in a program/)
-    }
-    chmodSync(at("table.ods"), 0o755)
-    await assert.rejects(opened(id), /can't be opened in a program/)
+// A zip with these names in it, empty each, as office documents are.
+function zip(...names) {
+    const local = names.map(name => Buffer.concat([Buffer.from("PK\x03\x04"), Buffer.alloc(22), Buffer.from([name.length, 0, 0, 0]), Buffer.from(name)]))
+    const list = Buffer.concat(names.map(name => Buffer.concat([Buffer.from("PK\x01\x02"), Buffer.alloc(24), Buffer.from([name.length, 0]), Buffer.alloc(16), Buffer.from(name)]))), end = Buffer.alloc(22)
+    end.write("PK\x05\x06")
+    end.writeUInt32LE(list.length, 12)
+    end.writeUInt32LE(Buffer.concat(local).length, 16)
+    return Buffer.concat([...local, list, end])
+}
+
+test("a program is offered by ending and content together, and it is that one which starts", async () => {
+    writeFileSync(at("table.ods"), zip("content.xml"))
+    const { id, program, version } = await shown("table.ods")
+    assert.equal(program, "Looker")
+    await opened(id, version)
+    assert.equal(readFileSync(at("started"), "utf8"), `--user --quiet --collect --expand-environment=no -- gio launch ${at("share/applications/look.desktop")} ${at("table.ods")}\n`)
+    // What lies there by now is another version, though of the same kind.
+    writeFileSync(at("table.ods"), zip("content.xml", "more.xml"))
+    await assert.rejects(opened(id, version), /changed a moment ago/)
+    await assert.rejects(opened(id, undefined), /changed a moment ago/)
     assert.equal(readFileSync(at("started"), "utf8").split("\n").length, 2)
+})
+
+test("no program for what could be run, whatever it is called", async () => {
+    const windows = "MZ\x90\0", entry = "[Desktop Entry]\nExec=x\0"
+    const files = { "weights.dat": windows, setup: windows, "photo.jpg": windows, "table.xlsx": windows, "a.desktop": entry, "b.dat": entry, "page.html": "<html>\0", "plot.svg": "<svg/>", "x.reg": "R\0", "x.jar": zip("a"), "x.blend": "BLENDER\0",
+        "font.ttf": "\0\x01\0\0", "macros.ods": zip("content.xml", "Basic/script-lc.xml"), "macros.docx": zip("word/vbaProject.bin"), "cut.docx": "PK\x03\x04 no list", "none.zip": zip("a"), "note.txt": "text" }
+    for (const [name, content] of Object.entries(files)) {
+        writeFileSync(at(name), content)
+        const told = await shown(name)
+        assert.equal(told.program, undefined, name)
+        await assert.rejects(opened(told.id, told.version), /No program is opened/, name)
+    }
+    assert.equal(readFileSync(at("started"), "utf8").split("\n").length, 2)
+})
+
+test("pictures, sound, video and archives have their program", async () => {
+    const files = { "a.PNG": "\x89PNG....IEND", "a.webp": "RIFF....WEBP", "a.mp4": "\0\0\0\x20ftypisom", "a.mkv": "\x1a\x45\xdf\xa3", "a.flac": "fLaC", "a.tar.gz": "\x1f\x8b", "a.pdf": "%PDF-1.5 %%EOF", "a.pptx": zip("ppt/slides/slide1.xml") }
+    for (const [name, content] of Object.entries(files)) {
+        writeFileSync(at(name), Buffer.from(content, "latin1"))
+        assert.equal((await shown(name)).program, "Looker", name)
+    }
 })
 
 test("a torn png is told, a whole one isn't", async () => {
