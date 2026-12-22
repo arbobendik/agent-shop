@@ -1,0 +1,9 @@
+{
+    "name": "agent-shop",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "start": "node --max-semi-space-size=2 --max-old-space-size=128 server/main.js",
+        "test": "node --test tests/"
+    }
+}
