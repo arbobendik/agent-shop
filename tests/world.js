@@ -1,0 +1,38 @@
+// A small world of its own for a test: a configuration folder, a home of the service and work folders. Import it before the server's modules.
+import { spawn } from "node:child_process"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import { after } from "node:test"
+
+export const root = realpathSync(mkdtempSync(join(tmpdir(), "agent-shop-test-")))
+const processes = []
+after(() => {
+    processes.forEach(process => process.kill("SIGKILL"))
+    rmSync(root, { recursive: true, force: true })
+})
+Object.assign(process.env, { CLAUDE_CONFIG_DIR: join(root, "claude"), AGENT_SHOP_HOME: join(root, "home"), AGENT_SHOP_TMP: join(root, "tmp"), AGENT_SHOP_CACHE: join(root, "cache") })
+for (const folder of ["claude/sessions", "claude/projects/p", "home"]) mkdirSync(join(root, folder), { recursive: true })
+
+export const ID = number => `${String(number).padStart(8, "0")}-0000-4000-8000-000000000000`
+export const at = (...names) => join(root, ...names)
+export const there = (...names) => existsSync(at(...names))
+export function put(name, text = "x") {
+    mkdirSync(dirname(at(name)), { recursive: true })
+    writeFileSync(at(name), text)
+}
+// A session that has been in these folders, one after the other.
+export function session(number, ...folders) {
+    const line = cwd => JSON.stringify({ type: "user", timestamp: new Date().toISOString(), cwd, message: { role: "user", content: "x" } })
+    for (const folder of folders) mkdirSync(folder, { recursive: true })
+    put(`claude/projects/p/${ID(number)}.jsonl`, folders.map(folder => `${line(folder)}\n`).join(""))
+}
+const startOf = pid => readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").at(-1).split(" ")[19]
+// A process that looks like Claude Code, working in this folder. Without a number it isn't in the registry.
+export async function living(number, folder) {
+    const child = spawn("sleep", ["300"], { argv0: "claude", cwd: folder, stdio: "ignore" })
+    processes.push(child)
+    await new Promise(resolve => child.once("spawn", resolve))
+    if (number) put(`claude/sessions/${child.pid}.json`, JSON.stringify({ pid: child.pid, procStart: startOf(child.pid), sessionId: ID(number), cwd: folder, startedAt: 1, name: `live-${number}` }))
+    return child
+}
