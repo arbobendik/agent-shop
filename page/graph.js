@@ -202,6 +202,10 @@ function bringIntoView({ x, y }) {
 }
 
 export const focusBox = (id) => boxes.get(id).open.focus({ preventScroll: true });
+export function showBox(id) {
+  focusBox(id);
+  bringIntoView(placed.boxes.get(id));
+}
 export const focusGraph = () => WORLD.querySelector('.open[tabindex="0"]')?.focus({ preventScroll: true });
 export const onOpen = (open) => WORLD.addEventListener("click", ({ target }) => target.closest(".box") && !target.closest(".actions") && open(target.closest(".box").dataset.id));
 
