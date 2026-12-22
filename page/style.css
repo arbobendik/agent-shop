@@ -251,7 +251,6 @@ dialog option { padding: 5px 8px; border-radius: 6px; }
 .path:hover { text-decoration-color: currentColor; }
 .path:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .plain { margin: auto; padding: 20px; display: grid; gap: 10px; justify-items: center; text-align: center; overflow-wrap: anywhere; }
-.plain .place { font: 12px/1.5 ui-monospace, monospace; color: var(--soft); }
 .pdf:focus-visible, .plain:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .tile footer button[hidden] { display: none; }
 .ground.moving { cursor: grabbing; }
@@ -267,6 +266,8 @@ dialog option { padding: 5px 8px; border-radius: 6px; }
 .changes .gap { color: var(--soft); }
 .tile footer .size { color: var(--soft); }
 .tile footer .note { flex-basis: 100%; overflow-wrap: anywhere; }
+.tile footer .place { color: var(--soft); font-size: 12px; }
+@container (width >= 560px) { .tile footer .place:not(.elsewhere) { display: none; } }
 .tile footer p:empty { display: none; }
 .tile .body footer { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px; border-top: 1px solid var(--area); }
 .reader { flex: 1; min-height: 0; display: flex; flex-direction: column; }
