@@ -38,7 +38,7 @@ async function give(id) {
     if (!allowed.chat) return save(id, { ...kept, error: 'Not sent: "chat" was switched off when the turn ended. It isn\'t sent by itself any more.' })
     giving.add(id)
     const failure = await (async () => {
-        if (kept.from !== null && await wasGiven(id, kept)) return tell({ type: "delivered", id, text: kept.text, at: Date.now() })
+        if (kept.from !== null && await wasGiven(id, kept.from, text => text === kept.text)) return tell({ type: "delivered", id, text: kept.text, at: Date.now() })
         await save(id, { ...kept, from: await endOf(id) })
         await deliver(id, kept.text, { onlyEnded: true, his: true, wanted: () => allowed.chat, tries: 1 })
     })().then(() => null, error => error)

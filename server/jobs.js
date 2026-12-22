@@ -4,9 +4,10 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promise
 import { join } from "node:path"
 import { SHOP_HOME } from "./config.js"
 import { attempt } from "./queue.js"
-import { Refusal } from "./requests.js"
+import { Refusal, sendJson } from "./requests.js"
 import { allowed, setJob, tell } from "./sessions.js"
 import { parse } from "./tail.js"
+import { CalledOff, stopWaiting } from "./waiting.js"
 
 export const JOBS = join(SHOP_HOME, "jobs")
 const open = new Map() // session: its job, also one that failed
@@ -21,19 +22,45 @@ export const mayGoOn = () => {
 }
 
 // Neither done, called off nor failed.
-export const isOpen = job => open.get(job.session) === job && job.step !== "failed"
+export const isOpen = job => open.get(job.session) === job && job.step !== "failed" && !job.calledOff
+export function stopIfCalledOff(job) {
+    if (job.calledOff) throw new CalledOff("Called off.")
+}
+
+// He can call a job off at any moment until the deletion begins. It is remembered, also over a restart, and asked before every
+// step and directly before the deletion; whatever runs just now is waited for.
+export async function callOff(request, response, [, id]) {
+    const job = [...open.values()].find(job => job.id === id && job.step !== "failed")
+    if (!job) throw new Refusal(404, "This job is over already.")
+    if (job.kind === "wipe" || job.deleting) throw new Refusal(409, "The deletion has begun, so it can't be called off any more.")
+    job.calledOff = true
+    stopWaiting(id)
+    await saveJob(job, { text: "Is being called off", needs: null })
+    sendJson(response, 200, {})
+}
 
 const fileOf = ({ id }) => join(JOBS, `${id}.json`)
 // Texts that agents write for a job.
 export const folderOf = id => join(JOBS, id)
 
-// Written beside and renamed, so that a crash leaves the old state or the new one.
-export async function saveJob(job, change = {}) {
+// The job's own steps and his calling off can come at the same moment; its file is written by one after the other.
+let last = Promise.resolve()
+const inOrder = work => {
+    const result = last.then(work)
+    last = result.catch(() => {})
+    return result
+}
+
+// Written beside and renamed, so that a crash leaves the old state or the new one. A job that is over isn't written any more.
+export function saveJob(job, change = {}) {
     Object.assign(job, change, { since: Date.now() })
-    await mkdir(JOBS, { recursive: true, mode: 0o700 })
-    await writeFile(`${fileOf(job)}.new`, JSON.stringify(job), { mode: 0o600 })
-    await rename(`${fileOf(job)}.new`, fileOf(job))
-    publishJob(job)
+    return inOrder(async () => {
+        if (open.get(job.session) !== job) return
+        await mkdir(JOBS, { recursive: true, mode: 0o700 })
+        await writeFile(`${fileOf(job)}.new`, JSON.stringify(job), { mode: 0o600 })
+        await rename(`${fileOf(job)}.new`, fileOf(job))
+        publishJob(job)
+    })
 }
 
 function publishJob({ id, kind, session, name, step, text, since, needs = null, draft, list, newSession, error = null }) {
@@ -44,8 +71,10 @@ function publishJob({ id, kind, session, name, step, text, since, needs = null, 
 
 export async function finishJob(job, text) {
     open.delete(job.session)
-    await rm(fileOf(job), { force: true })
-    await rm(folderOf(job.id), { recursive: true, force: true })
+    await inOrder(async () => {
+        await rm(fileOf(job), { force: true })
+        await rm(folderOf(job.id), { recursive: true, force: true })
+    })
     publishJob({ ...job, needs: null, draft: undefined, list: undefined, step: "done", text, since: Date.now() })
 }
 

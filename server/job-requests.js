@@ -2,7 +2,7 @@
 import { newJob } from "./jobs.js"
 import { Refusal, sendJson } from "./requests.js"
 import { sessionOfId, transcriptOf } from "./sessions.js"
-import { callOff, giveAnswer } from "./waiting.js"
+import { giveAnswer } from "./waiting.js"
 import { wipeList } from "./wipe-list.js"
 import { agreedPaths, seenIn } from "./wipe.js"
 
@@ -38,10 +38,5 @@ export async function answerJob(request, response, [, id, needs], body) {
     const answer = ANSWERS[needs](body)
     if (answer === null) throw new Refusal(400, "This answer isn't complete.")
     await giveAnswer(id, needs, answer)
-    sendJson(response, 200, {})
-}
-
-export function cancelJob(request, response, [, id]) {
-    callOff(id)
     sendJson(response, 200, {})
 }

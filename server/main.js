@@ -6,8 +6,8 @@ import { sendBackground } from "./backgrounds.js"
 import { sendConversation } from "./conversation.js"
 import { FRAMES_PORT, PORT } from "./config.js"
 import "./copy.js"
-import { answerJob, cancelJob, startCopy, startSwap } from "./job-requests.js"
-import { resumeJobs } from "./jobs.js"
+import { answerJob, startCopy, startSwap } from "./job-requests.js"
+import { callOff, resumeJobs } from "./jobs.js"
 import { resumeKept, takeBack } from "./kept.js"
 import { sendFixedText, sendHisText } from "./messages.js"
 import { changeParent } from "./parents.js"
@@ -48,7 +48,7 @@ const API = [
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/copy$/, startCopy, { needs: "buttons" }],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/swap$/, startSwap, { needs: "buttons" }],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/parent$/, changeParent, { needs: "buttons" }],
-    ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/cancel$/, cancelJob, { needs: "buttons" }],
+    ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/cancel$/, callOff, { needs: "buttons" }],
     ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/(approve|confirm|list|resend)$/, answerJob, { needs: "buttons" }],
     ...PANEL_API,
 ]
