@@ -1,10 +1,10 @@
-// How a session was run last: the model, effort and permission mode of its last turn, whatever his defaults are by now. What he
+// How a session is woken: with the model, effort and permission mode of its last turn, whatever his defaults are by now. What he
 // has chosen in its chat since then counts instead; Claude Code itself keeps such a choice only while the process runs.
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 import { SHOP_HOME } from "../server/config.js"
-import { inTurn } from "../server/queue.js"
-import { newTranscript, readOn } from "../server/transcript.js"
+import { lastTurn } from "../server/last-turn.js"
+import { ASKS, isMode, MODES } from "../server/modes.js"
 import { transcriptOf } from "./follow.js"
 import { Memory } from "./memory.js"
 
@@ -23,26 +23,29 @@ export function keepChoice(session, name, value) {
     return choicesOf(session).update(name, { value, at: Date.now() })
 }
 
-// {model, effort, mode}, each null where nothing is known, or null without a turn. version: of the
-// extension's program that will run it; the one the service starts itself is new.
+// The newest of both. Where nobody can say which that is, the one that allows less.
+function modeOf(said, choice) {
+    const value = said && isMode(said.value) ? said.value : ASKS
+    if (!isMode(choice?.value)) return value
+    const since = said ? (said.at ?? said.before ?? Infinity) : 0
+    if (choice.at > since) return choice.value
+    return said.at ? value : MODES[Math.min(MODES.indexOf(value), MODES.indexOf(choice.value))]
+}
+
+// {model, effort, mode}: model and effort are null without an answer in the transcript, the mode is always one that programs
+// know. version: of the extension's program that will run it; the one the service starts itself is new.
 export async function ownOf(session, version) {
     const file = transcriptOf(session)
-    if (!file) return null
-    const transcript = newTranscript(file)
-    await inTurn(() => readOn(transcript, () => {}))
-    const { asked, effort, mode, answeredAt, modeAt } = transcript
-    if (!asked) return null
+    const { mode, answer } = file ? await lastTurn(file) : { mode: null, answer: null }
     const chosen = choicesOf(session)
-    const last = (name, value, since) => {
+    const last = (name, value) => {
         const choice = chosen.get(name)
-        return choice?.at > since ? choice.value : value
+        return choice?.at > answer.at ? choice.value : value
     }
+    const own = { model: null, effort: null, mode: modeOf(mode, chosen.get("mode")) }
+    if (!answer) return own
     // Newer programs give every model its large context under the plain name; an older one only when the name asks for it.
-    const isLarge =
-        version && transcript.version && isNewer(transcript.version, version) && /^claude-/.test(asked) && !asked.endsWith(LARGE)
-    return {
-        model: last("model", isLarge ? asked + LARGE : asked, answeredAt),
-        effort: last("effort", effort, answeredAt),
-        mode: last("mode", mode, modeAt),
-    }
+    const { model } = answer
+    const isLarge = version && answer.version && isNewer(answer.version, version) && /^claude-/.test(model) && !model.endsWith(LARGE)
+    return { ...own, model: last("model", isLarge ? model + LARGE : model), effort: last("effort", answer.effort) }
 }
