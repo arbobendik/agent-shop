@@ -50,7 +50,7 @@ export function createShow() {
     if (next === address) return;
     address = next;
     if (!next) return picture.replaceChildren();
-    smallPicture(picture, FRAMES + next, () => next === address).then((canvas) => next === address && picture.replaceChildren(...(canvas ? [canvas] : [])));
+    smallPicture(picture, FRAMES + next, () => next === address).then((canvases) => next === address && picture.replaceChildren(...canvases));
   }
 
   function update(session) {

@@ -96,6 +96,12 @@ main { flex: 1; min-height: 0; display: flex; }
 [data-look="ended"] :is(.frames, .picture) { filter: grayscale(1); opacity: .4; }
 .frames, .picture, .picture canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .picture.old { filter: grayscale(.6) brightness(.6); }
+.whole { opacity: 0; background: #121214; }
+.edge, .words-shown, .whole, .picture { transition: opacity .2s .1s, filter .2s .1s; }
+/* Under the mouse or with the focus a box shows its whole picture. Over card and buttons everything stays to be read, as does a question. */
+.box:has(.whole):is(:hover:not(:has(:is(.edge, .actions):hover)), :has(.open:focus-visible)):not(:has(.line:not([hidden]))) { .edge, .words-shown { opacity: 0; } .whole { opacity: 1; } .picture { filter: none; } }
+.has-picture .background { cursor: zoom-in; }
+.has-picture .background:hover { text-decoration: underline; }
 
 /* What the eye is to meet first: when it is done. Then a line; behind both, dark towards the bottom, the newest picture. */
 .words-shown { --bad: light-dark(#a81a28, #ff7b80); position: absolute; inset: auto 0 0; padding: 0 5.5cqw calc(var(--press) + var(--inset) - var(--rim) + 2.6cqw); color: var(--ink); }
@@ -104,13 +110,13 @@ main { flex: 1; min-height: 0; display: flex; }
 .over-picture::before { content: ""; position: absolute; inset: auto 0 100%; height: 8cqw; background: linear-gradient(#0000, #000000c8); }
 .eta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 2.5cqw; line-height: 1.05; }
 .eta strong { font-size: 16cqw; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.eta strong.long { font-size: 11.5cqw; }
 .eta small { font-size: clamp(9.5px, calc(4.5cqw + 4px), 20px); font-weight: 600; white-space: nowrap; }
 .eta strong:empty { display: none; }
 .eta strong:empty + small { font-weight: 500; opacity: .75; }
 .late .eta { color: var(--bad); }
 .words-shown.over-picture { --bad: #ffa3a6; }
 .what { font-size: clamp(9.5px, calc(3.6cqw + 4.5px), 17px); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.eta strong.long { font-size: 11.5cqw; }
 .what.bad { color: var(--bad); font-weight: 700; }
 .what.found { opacity: .8; }
 /* Without a picture behind it the line has the room for itself. */
@@ -178,7 +184,7 @@ dialog option { padding: 5px 8px; border-radius: 4px; }
 .menu button { display: block; width: 100%; padding: 8px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .menu button:is(:hover, :focus) { outline: 0; background: var(--focus); color: var(--page); }
 
-@media (prefers-reduced-motion: reduce) { .box { transition: none; } }
+@media (prefers-reduced-motion: reduce) { :is(.box, .edge, .words-shown, .whole, .picture) { transition: none; } }
 
 .actions { position: absolute; left: var(--inset); right: var(--inset); bottom: var(--inset); cursor: default; }
 .actions[hidden], .line[hidden] { display: none; }
