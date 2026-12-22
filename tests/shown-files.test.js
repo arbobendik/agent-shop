@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process"
 import { mkdirSync, renameSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { after, test } from "node:test"
-import { at, put } from "./world.js"
+import { at, png, put } from "./world.js"
 
 const { ShownFile, sendShownFile } = await import("../server/shown-files.js")
 const PICTURE = "<svg xmlns='http://www.w3.org/2000/svg'/>"
@@ -29,11 +29,12 @@ function shown(name) {
 const pause = () => new Promise(resolve => setTimeout(resolve, 400))
 
 test("a picture comes with its exact type and without any rights", async () => {
-    put("a/one.PNG", "picture")
+    const picture = png(4, 3, "picture")
+    put("a/one.PNG", picture)
     const { file, next } = shown("a/one.PNG")
-    assert.deepEqual([(await next()).size, file.error], [7, undefined])
+    assert.deepEqual([(await next()).size, file.error], [picture.length, undefined])
     const answer = await fetched(file)
-    assert.deepEqual([answer.status, await answer.text()], [200, "picture"])
+    assert.deepEqual([answer.status, Buffer.from(await answer.arrayBuffer())], [200, picture])
     assert.deepEqual(["content-type", "x-content-type-options", "content-security-policy"].map(name => answer.headers.get(name)),
         ["image/png", "nosniff", "sandbox; default-src 'none'; style-src 'unsafe-inline'; frame-ancestors http://127.0.0.1:9000"])
     file.close()
@@ -96,7 +97,8 @@ test("a new version is told: written in place, moved over it, or after its folde
 
 test("a link shows its true path, and follows when it or its aim changes", async () => {
     put("c/run-1/plot.png", "1")
-    put("c/run-2/plot.png", "22")
+    const second = png(4, 3, "the second")
+    put("c/run-2/plot.png", second)
     symlinkSync("run-1/plot.png", at("c/latest.png"))
     const link = shown("c/latest.png")
     assert.equal((await link.next()).real, at("c/run-1/plot.png"))
@@ -105,8 +107,8 @@ test("a link shows its true path, and follows when it or its aim changes", async
     symlinkSync("run-2/plot.png", at("c/new"))
     renameSync(at("c/new"), at("c/latest.png"))
     const now = await link.next()
-    assert.deepEqual([now.real, now.size], [at("c/run-2/plot.png"), 2])
-    assert.equal(await (await fetched(link.file)).text(), "22")
+    assert.deepEqual([now.real, now.size], [at("c/run-2/plot.png"), second.length])
+    assert.deepEqual(Buffer.from(await (await fetched(link.file)).arrayBuffer()), second)
 })
 
 test("a change anywhere on the way is told: a folder that is a link, a link's aim that comes later, a folder further up", async () => {

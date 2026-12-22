@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { chmodSync, readFileSync, truncateSync, writeFileSync } from "node:fs"
 import { after, test } from "node:test"
-import { at, put } from "./world.js"
+import { at, png, put } from "./world.js"
 
 // Instead of the desktop: what would be started is written down, and every kind has the same program.
 put("bin/systemd-run", `#!/bin/sh\necho "$@" >> ${at("started")}\n`)
@@ -84,8 +84,8 @@ test("pictures, sound, video and archives have their program", async () => {
 })
 
 test("a torn png is told, a whole one isn't", async () => {
-    writeFileSync(at("whole.png"), "\x89PNG...IEND....")
-    writeFileSync(at("torn.png"), "\x89PNG...")
+    writeFileSync(at("whole.png"), png())
+    writeFileSync(at("torn.png"), png().subarray(0, 36))
     assert.deepEqual([(await shown("whole.png")).isTorn, (await shown("torn.png")).isTorn], [false, true])
 })
 

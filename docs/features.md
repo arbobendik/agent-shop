@@ -58,7 +58,7 @@ Attach file, mention file, clear, rewind, bookmarks, export, model and effort ar
 
 | Feature | How it is kept | Tested |
 |---|---|---|
-| Pictures he clicks (png, jpg, gif, webp, avif, svg) | A tile beside the chat: the whole picture, a click for its real pixels, the wheel for any size, drag to move. A new version on disk takes its place at once, zoom and place stay. At most 100 MB; svg only as a picture, so nothing in it runs | yes |
+| Pictures he clicks (png, jpg, gif, webp, avif, svg) | A tile beside the chat: the whole picture, a click for its real pixels, the wheel for any size, drag to move. A new version on disk takes its place at once, zoom and place stay. At most 100 MB; svg only as a picture, so nothing in it runs One with more than 50 million pixels is refused, because it could take several GB of memory; an SVG has no such limit | yes |
 | PDFs he clicks | A tile with Firefox's own viewer: pages, zoom, search. Scripts in it reach nothing, a click on a link does nothing; a middle click opens the link in a new tab. A new version waits for a click, because it starts at its first page. At most 100 MB. Chromium can't keep a link in a PDF from replacing the whole page, so it shows a sentence instead | yes; print and save in the viewer: no |
 | Other files he clicks (data, archives, texts over 5 MB, a pipe) | A tile with name, size, path and "Copy its path", or a sentence why not | yes |
 | Open a file in its program | A button with the program's name, only for pictures, PDF, sound, video, archives and office documents without macros, known by ending and content; not for svg, fonts, 3D and Blender files, or anything that could be run | the button yes, the programs themselves no |

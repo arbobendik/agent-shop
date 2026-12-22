@@ -8,6 +8,7 @@ import { isAbsolute, join } from "node:path"
 import { pipeline } from "node:stream/promises"
 import { PORT } from "./config.js"
 import { isText, partOf, READ_ONLY, typeOf } from "./file-kind.js"
+import { sizeTroubleAt, sizeTroubleIn } from "./measure.js"
 import { openEditor, openWith } from "../panel/programs.js"
 import { COMMON_HEADERS, Refusal, sendJson } from "./requests.js"
 import { viewerOf } from "./viewers.js"
@@ -36,12 +37,15 @@ function objection(path, file) {
     if (typeOf(path) && file.size > LARGEST_FILE) return `This file is larger than ${LARGEST_FILE >> 20} MB, so it isn't shown.`
 }
 
+// Drawn point by point, so that its measurements decide what it costs; an SVG or a PDF is drawn as large as it is shown.
+const hasPixels = path => typeOf(path)?.startsWith("image/") && typeOf(path) !== "image/svg+xml"
+
 const lacksItsEnd = async (real, size, mark) => Boolean(mark) && !(await partOf(real, Math.max(0, size - TAIL), TAIL))?.includes(mark)
 
 async function describe(path) {
     const real = await realpath(path), file = await stat(real)
     await access(real, constants.R_OK)
-    const error = objection(path, file), isTorn = !error && await lacksItsEnd(real, file.size, END_MARKS[typeOf(path)])
+    const error = objection(path, file) ?? (hasPixels(path) ? await sizeTroubleAt(real) ?? undefined : undefined), isTorn = !error && await lacksItsEnd(real, file.size, END_MARKS[typeOf(path)])
     return { real, size: file.size, changed: Math.round(file.mtimeMs), version: `${file.ino}-${file.ctimeMs}-${file.size}`, error, isTorn, kind: typeOf(path) ?? (await isText(path, real) ? TEXT : undefined),
         edits: file.isFile(), viewer: file.isFile() ? await viewerOf(real, file.size) : null }
 }
@@ -110,7 +114,7 @@ export async function sendShownFile(request, response, [, id]) {
     if (!type) throw new Refusal(404, "This kind of file isn't shown.")
     if (type === "image/svg+xml" && request.headers["sec-fetch-dest"] !== "image") throw new Refusal(403, "This is only shown as a picture.")
     const handle = await open(file.real, READ_ONLY).then(handle => handle, ({ code, message }) => { throw new Refusal(404, WHY[code] ?? message) })
-    const now = await handle.stat(), error = objection(file.path, now)
+    const now = await handle.stat(), error = objection(file.path, now) ?? (hasPixels(file.path) ? await sizeTroubleIn(handle).then(trouble => trouble, ({ message }) => message) : null)
     if (error) await handle.close()
     if (error) throw new Refusal(404, error)
     response.writeHead(200, { ...FILE_HEADERS, "content-type": type, "content-length": now.size })
