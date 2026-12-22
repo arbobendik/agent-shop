@@ -8,7 +8,8 @@ import { openFile } from "./tail.js"
 
 const LONGEST_FILE = 200_000
 const SETTLED = 1000 // a file is read when it hasn't changed for this long
-const LAST_LOOK = 3000 // after its writer has ended
+const OVER_FOR = 10_000 // a turn is over when nothing goes on for this long; a message can start the next one
+const LONGEST_WAIT = 30 * 60_000 // then he is asked, even if the turn still goes on
 const SPEAKS_WITHIN = 15 * 60_000 // a large model may think long over its goal prompt
 const STOPPED_FOR = 5000 // its process and its transcript are noticed one after the other
 
@@ -44,8 +45,16 @@ async function readSettled(file) {
     return text
 }
 
-// {path, text} of a file in the job's folder that a session is to write. Fails when that session ends without it.
-export const waitForFile = (job, isIt, writer) => held(job, {}, (resolve, reject) => {
+// Why a file doesn't come any more, or null while somebody who could write it is at work.
+function whyMissing([{ id, name }, ...others]) {
+    const stateOf = id => sessionOfId(id)?.state ?? "ended"
+    if ([id, ...others.map(({ id }) => id)].some(id => stateOf(id) === "busy")) return null
+    return stateOf(id) === "waiting" ? `${name} waits for an answer itself` : `${name} ended its turn without writing it`
+}
+
+// {path, text} of a file in the job's folder that a session is to write, or {missing: why not}. writers: {id, name}, the one
+// who was asked first; without them nobody is waited for but the file and an answer of his to needs, checked by check.
+export const waitForFile = (job, isIt, { writers = [], needs, check: checkAnswer } = {}) => held(job, { needs, check: checkAnswer }, (resolve, reject) => {
     let timer = null
     const read = async () => {
         const name = (await readdir(job.files)).find(isIt), text = name ? await readSettled(join(job.files, name)) : null
@@ -57,20 +66,31 @@ export const waitForFile = (job, isIt, writer) => held(job, {}, (resolve, reject
         timer = setTimeout(look, time)
     }
     const watcher = watch(job.files, (_, name) => name && isIt(name) && later(SETTLED))
-    let last = null
+    const orMissing = why => read().then(({ path, text }) => resolve(text === null ? { missing: why } : { path, text }), reject)
+    let over = null
     const check = () => {
-        if (sessionOfId(writer.id)?.state === "ended") last ??= setTimeout(() => read().then(({ path, text }) => text === null ? reject(new Error(`${writer.name} ended without writing its file.`)) : resolve({ path, text }), reject), LAST_LOOK)
-        else last = clearTimeout(last) ?? null
+        if (writers.length && whyMissing(writers)) over ??= setTimeout(() => orMissing(whyMissing(writers)), OVER_FOR)
+        else over = clearTimeout(over) ?? null
     }
-    const stop = onChange(({ session }) => session?.id === writer.id && check())
+    const late = writers.length ? setTimeout(() => orMissing(`${writers[0].name} hasn't written it for ${LONGEST_WAIT / 60_000} minutes`), LONGEST_WAIT) : null
+    const stop = onChange(check)
     look()
     check()
     return () => {
         clearTimeout(timer)
-        clearTimeout(last)
+        clearTimeout(over)
+        clearTimeout(late)
         watcher.close()
         stop()
     }
+})
+
+// Until no process holds the session any more.
+export const waitForEndOfTurn = (job, id) => held(job, {}, resolve => {
+    const look = () => (sessionOfId(id)?.state ?? "ended") === "ended" && resolve()
+    const stop = onChange(look)
+    look()
+    return stop
 })
 
 // needs says what the page asks him for. check makes the result of an answer, or refuses it, and the question stays open.
