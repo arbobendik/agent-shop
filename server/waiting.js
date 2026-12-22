@@ -75,10 +75,10 @@ export const waitForFile = (job, isIt, writer) => held(job, {}, (resolve, reject
 // needs says what the page asks him for. check makes the result of an answer, or refuses it, and the question stays open.
 export const waitForAnswer = (job, needs, check = answer => answer) => held(job, { needs, check })
 
-export function giveAnswer(id, needs, answer) {
+export async function giveAnswer(id, needs, answer) {
     const wait = waiting.get(id)
     if (wait?.needs !== needs) throw new Refusal(409, "Nothing like this is asked for now.")
-    wait.resolve(wait.check(answer))
+    wait.resolve(await wait.check(answer))
 }
 
 export function callOff(id) {
