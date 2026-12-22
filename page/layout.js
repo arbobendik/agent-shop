@@ -1,0 +1,56 @@
+// Places the sessions in the order given. One unit is the side of a box; the graph multiplies by its zoom.
+const GAP = 0.15;
+const LEVEL_GAP = 0.3;
+const GROUP_GAP = 0.34;
+const AREA_HEAD = 0.24;
+const AREA_PAD = 0.12;
+const MOST_ROWS = 12;
+const MOST_COLUMNS = 40;
+
+function treesOf(sessions) {
+  const nodes = new Map(sessions.map((session) => [session.id, { id: session.id, children: [] }]));
+  const roots = [];
+  for (const session of sessions) {
+    const siblings = nodes.get(session.manager)?.children ?? roots;
+    siblings.push(nodes.get(session.id));
+  }
+  return { trees: roots.filter((node) => node.children.length), alone: roots.filter((node) => !node.children.length) };
+}
+
+// Workers of one manager as a block of at most `rows` rows, a line above every row and one between two columns.
+function placeBlock(nodes, rows, x, y, out) {
+  const columns = Math.ceil(nodes.length / rows);
+  const step = 1 + GAP;
+  const trunk = x + Math.floor(columns / 2) * step - GAP / 2;
+  nodes.forEach((node, index) => {
+    const left = x + (index % columns) * step;
+    const top = y + Math.floor(index / columns) * step;
+    out.boxes.set(node.id, { x: left, y: top });
+    out.lines.push(`M${trunk} ${y - GAP / 2}V${top - GAP / 2}H${left + 0.5}V${top}`);
+  });
+  return { width: columns * step - GAP, bottom: y + Math.ceil(nodes.length / columns) * step - GAP, joint: trunk };
+}
+
+function placeTree(node, rows, x, y, out) {
+  const childTop = y + 1 + LEVEL_GAP;
+  const joints = [];
+  let left = x;
+  let bottom = y + 1;
+  const add = (placed) => {
+    joints.push(placed.joint);
+    left += placed.width + GROUP_GAP;
+    bottom = Math.max(bottom, placed.bottom);
+  };
+  for (const child of node.children.filter((child) => child.children.length)) {
+    const placed = placeTree(child, rows, left, childTop, out);
+    out.lines.push(`M${placed.joint} ${childTop - GAP / 2}V${childTop}`);
+    add(placed);
+  }
+  const workers = node.children.filter((child) => !child.children.length);
+  if (workers.length) add(placeBlock(workers, rows, left, childTop, out));
+  const width = Math.max(1, left - GROUP_GAP - x);
+  const centre = x + width / 2;
+  out.boxes.set(node.id, { x: centre - 0.5, y });
+  for (const joint of joints) out.lines.push(`M${centre} ${y + 1}V${childTop - GAP / 2}H${joint}`);
+  return { width, bottom, joint: centre };
+}
