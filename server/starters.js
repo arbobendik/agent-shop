@@ -68,5 +68,7 @@ export function replaceStarter(before, after) {
 export function forgetStarter(id) {
     starters.delete(id)
     for (const [other, starter] of starters) if (starter === id) starters.delete(other)
+    // Whom it started can still be running, and would bring it back with the next look.
+    for (const [process, starter] of begun) if (starter === id) begun.set(process, undefined)
     return save()
 }
