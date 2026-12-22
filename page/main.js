@@ -1,7 +1,7 @@
 import "/squircle.js";
 import { closeAnswered } from "/dialog.js";
 import { element, icon, look, STATES, TROUBLE } from "/box.js";
-import { fit, focusBox, markFound, onMenu, onOpen, settleAction, showSession, showSessions, switchActions, zoomStep } from "/graph.js";
+import { fit, focusBox, markFound, onMenu, onOpen, settleAction, showBox, showSession, showSessions, switchActions, zoomStep } from "/graph.js";
 import { chooseManager, openMenu } from "/menu.js";
 import { addEntry, openSession, PANEL_EVENTS, reconnect, settleMessage, showOpen } from "/open.js";
 import { listen } from "/stream.js";
@@ -63,12 +63,16 @@ const isEnded = ({ state }) => state === "ended";
 const byOrder = (a, b) => isEnded(a) - isEnded(b)
   || (isEnded(a) ? b.lastActivity - a.lastActivity : a.name.localeCompare(b.name, "en", { numeric: true }));
 
-// How a longer work ended; it stands there until he closes it.
-function showNews(text) {
+// How a longer work ended; it stands there until he closes it. A click on it leads to the new session, if there is one.
+let newSession = null;
+function showNews(text, id) {
+  newSession = id;
+  const session = sessions.get(id);
   NEWS.hidden = !text;
-  NEWS.firstElementChild.textContent = text;
+  NEWS.firstElementChild.replaceChildren(session ? element("button", {}, text.replaceAll(id, session.name)) : text);
 }
-NEWS.lastElementChild.addEventListener("click", () => showNews(""));
+NEWS.firstElementChild.addEventListener("click", ({ target }) => target.matches("button") && shown.has(newSession) && showBox(newSession));
+NEWS.lastElementChild.addEventListener("click", () => showNews("", null));
 
 function settle(event) {
   settleMessage(event);
@@ -107,7 +111,7 @@ const EVENTS = {
   job({ job }) {
     closeAnswered(job);
     const session = sessions.get(job.session);
-    if (["done", "failed"].includes(job.step)) showNews(job.error ? `${job.name}: ${job.error}` : job.text);
+    if (["done", "failed"].includes(job.step)) showNews(job.error ? `${job.name}: ${job.error}` : job.text, job.newSession);
     if (!session) return;
     session.job = job.step === "done" ? null : job;
     if (shown.has(session.id)) showSession(session, managerName(session));
