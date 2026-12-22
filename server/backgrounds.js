@@ -2,6 +2,7 @@
 import { constants, open } from "node:fs/promises"
 import { join } from "node:path"
 import { PORT, SHOP_HOME } from "./config.js"
+import { keepGround } from "./ground.js"
 import { COMMON_HEADERS, Refusal } from "./requests.js"
 
 export const BACKGROUNDS = join(SHOP_HOME, "backgrounds")
@@ -28,5 +29,5 @@ async function readBackground(id) {
 export async function sendBackground(request, response, [, id]) {
     const content = await readBackground(id)
     response.writeHead(200, BACKGROUND_HEADERS)
-    response.end(content)
+    response.end(keepGround(content.toString()))
 }
