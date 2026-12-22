@@ -65,7 +65,7 @@ export function saveJob(job, change = {}) {
 
 function publishJob(job) {
     const { id, kind, session, name, step, text, since, needs = null, draft, list, missing, newSession, error = null, willDelete, willStay } = job
-    const shown = { id, kind, session, name, step, text, since, needs, draft, list, missing, newSession, error, willDelete, willStay, takesAgent: job.takesAgent === true }
+    const shown = { id, kind, session, name, step, text, since, needs, draft, list, missing, newSession, error, willDelete, willStay, isDeletion: kind === "wipe" || job.deleting === true, takesAgent: job.takesAgent === true }
     setJob(session, step === "done" ? null : shown)
     tell({ type: "job", job: shown })
 }

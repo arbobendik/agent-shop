@@ -74,7 +74,7 @@ export function createActions() {
       return button;
     })));
   }
-  line.addEventListener("click", () => state === "failed" && show("", ""));
+  line.addEventListener("click", ({ target }) => state === "failed" && !target.closest("button") && show("", ""));
   const node = element("div", { class: "actions", role: "group", hidden: "" }, line, element("div", { class: "buttons" }, ...buttons));
   return {
     node,
