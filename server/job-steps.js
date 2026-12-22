@@ -1,5 +1,5 @@
 // The parts every job in several steps is made of: a message that is sent once, a question to him, the way from step to step.
-import { finishJob, saveJob, Stopped } from "./jobs.js"
+import { finishJob, isOpen, saveJob, Stopped } from "./jobs.js"
 import { deliverAndFollow } from "./messages.js"
 import { allowed, sessionOfId } from "./sessions.js"
 import { CalledOff, waitFor, waitForAnswer } from "./waiting.js"
@@ -9,7 +9,7 @@ export async function send(job, id, write) {
     if (job.sent) return
     if (job.sending && !(await ask(job, "resend", {})).send) return
     await saveJob(job, { sending: true, needs: null })
-    const { outcome } = await deliverAndFollow(id, await write(), { always: true })
+    const { outcome } = await deliverAndFollow(id, await write(), { wanted: () => isOpen(job) && allowed.buttons })
     await saveJob(job, { sending: false, sent: true })
     if (!await waitFor(job, outcome)) throw new Error("The session ended before it had read the message.")
 }

@@ -6,7 +6,7 @@ import { sendThroughMessenger } from "./messenger.js"
 import { startOf, waitForEnd } from "./processes.js"
 import { readHolders } from "./registry.js"
 import { Refusal, sendJson } from "./requests.js"
-import { environment, holderOf, sessionOfId, tell, transcriptOf } from "./sessions.js"
+import { allowed, environment, holderOf, sessionOfId, tell, transcriptOf } from "./sessions.js"
 import { readAgain } from "./watch.js"
 
 const TEXTS = { warning: "FINAL WARNING BEFORE PERMANENT DELETION FOR YOUR ACTIONS", praise: "Good job, continue :)" }
@@ -26,6 +26,9 @@ function isBeingDeleted(id) {
     const session = sessionOfId(id)
     return !session || session.job?.kind === "wipe" || session.job?.step === "deleting"
 }
+
+// Asked directly before a message is sent once more. kind: what held the session when it was sent, if anything did.
+export const mayRepeat = (id, { wanted, his, kind }) => wanted() && (!his || !kind || kind === "headless") && !isBeingDeleted(id)
 
 const underway = new Map() // session: {text, taken, read}, each of the two a function to call
 
@@ -86,18 +89,19 @@ async function toEnded(id, text, read) {
 
 // {delivered: true, at} or {delivered: false, waiting: sentence}, otherwise a Refusal with the reason. outcome: a promise
 // of the time when it was read, or of null if the session ended before. A headless session ends after
-// every turn, so a message it didn't take or read wakes it up again. One that he had open himself is woken only if always is set.
-export async function deliverAndFollow(id, given, { always = false, tries = TRIES } = {}) {
-    const { kind } = holderOf(id) ?? {}, more = { always, tries: tries - 1 }
-    const again = () => tries > 1 && (always || !kind || kind === "headless") && !isBeingDeleted(id)
-    const { answer, error } = await deliverOnce(id, given, () => again() ? deliverAndFollow(id, given, more) : null).then(answer => ({ answer }), error => ({ error }))
+// every turn, so a message it didn't take or read wakes it up again, if wanted() still says so then. his: his own click or
+// words. Only of those the page hears what became of them, and they don't wake a session he had open himself and closed.
+export async function deliverAndFollow(id, given, { wanted, his = false, tries = TRIES }) {
+    const { kind } = holderOf(id) ?? {}, more = { wanted, his, tries: tries - 1 }
+    const again = () => tries > 1 && mayRepeat(id, { wanted, his, kind })
+    const { answer, error } = await deliverOnce(id, given, his, () => again() ? deliverAndFollow(id, given, more) : null).then(answer => ({ answer }), error => ({ error }))
     if (answer) return answer
     if (!(error instanceof NotTaken) || !again()) throw error
     return deliverAndFollow(id, given, more)
 }
 
 // repeat: what to do when the process ended before it read the message; null when nothing can be done.
-async function deliverOnce(id, given, repeat) {
+async function deliverOnce(id, given, his, repeat) {
     const text = given.trim()
     if (!text || text.length > LONGEST_TEXT) throw new Refusal(400, `A message has between 1 and ${LONGEST_TEXT} characters.`)
     if (underway.has(id)) throw new Refusal(409, "The message before this one hasn't been read yet.")
@@ -112,7 +116,7 @@ async function deliverOnce(id, given, repeat) {
         underway.delete(id)
         const again = at ? null : await Promise.resolve().then(repeat).then(answer => answer, () => null)
         if (again) return again.outcome
-        tell(at ? { type: "delivered", id, text, at } : { type: "undelivered", id, text })
+        if (his) tell(at ? { type: "delivered", id, text, at } : { type: "undelivered", id, text })
         return at
     })
     const at = await within(read, READ_WITHIN)
@@ -126,10 +130,10 @@ export async function deliver(id, text, options) {
 
 export async function sendFixedText(request, response, [, id], { kind }) {
     if (!Object.hasOwn(TEXTS, kind ?? "")) throw new Refusal(400, "The message must be a warning or a praise.")
-    sendJson(response, 200, await deliver(id, TEXTS[kind]))
+    sendJson(response, 200, await deliver(id, TEXTS[kind], { his: true, wanted: () => allowed.buttons }))
 }
 
 export async function sendHisText(request, response, [, id], { text }) {
     if (typeof text !== "string") throw new Refusal(400, "The text is missing.")
-    sendJson(response, 200, await deliver(id, text))
+    sendJson(response, 200, await deliver(id, text, { his: true, wanted: () => allowed.chat }))
 }
