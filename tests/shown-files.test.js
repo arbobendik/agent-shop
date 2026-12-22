@@ -35,9 +35,19 @@ test("a picture comes with its exact type and without any rights", async () => {
     const answer = await fetched(file)
     assert.deepEqual([answer.status, await answer.text()], [200, "picture"])
     assert.deepEqual(["content-type", "x-content-type-options", "content-security-policy"].map(name => answer.headers.get(name)),
-        ["image/png", "nosniff", "sandbox; default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"])
+        ["image/png", "nosniff", "sandbox; default-src 'none'; style-src 'unsafe-inline'; frame-ancestors http://127.0.0.1:9000"])
     file.close()
     assert.equal((await fetched(file)).status, 404)
+})
+
+test("a PDF comes as one, for a frame of the page only", async () => {
+    put("a/paper.pdf", "%PDF-1.5 half")
+    const { file, next } = shown("a/paper.pdf")
+    assert.equal((await next()).isTorn, true)
+    put("a/paper.pdf", "%PDF-1.5 whole %%EOF")
+    assert.equal((await next()).isTorn, false)
+    const { headers } = await fetched(file)
+    assert.deepEqual([headers.get("content-type"), headers.get("content-security-policy").split("; ").at(-1)], ["application/pdf", "frame-ancestors http://127.0.0.1:9000"])
 })
 
 test("SVG is given as a picture only, never as a page", async () => {
@@ -56,7 +66,7 @@ test("what isn't a picture says why in a sentence, and nothing of it is read", a
     mkdirSync(at("a/folder.png"))
     execFileSync("mkfifo", [at("a/pipe.png")])
     symlinkSync("round.png", at("a/round.png"))
-    const why = { "key.txt": "This kind of file can't be shown.", "empty.png": "This file is empty.", "huge.png": "This picture is larger than 100 MB, so it isn't shown.",
+    const why = { "key.txt": "This kind of file can't be shown.", "empty.png": "This file is empty.", "huge.png": "This file is larger than 100 MB, so it isn't shown.",
         "folder.png": "This is a folder.", "pipe.png": "This isn't a regular file, so it isn't opened.", "round.png": "This link leads to itself.", "none.png": "This file isn't there." }
     for (const [name, sentence] of Object.entries(why)) {
         const { file, next } = shown(`a/${name}`)

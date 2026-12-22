@@ -5,19 +5,24 @@ import { constants, existsSync, watch } from "node:fs"
 import { access, open, readlink, realpath, stat } from "node:fs/promises"
 import { extname, isAbsolute, join } from "node:path"
 import { pipeline } from "node:stream/promises"
+import { PORT } from "./config.js"
 import { COMMON_HEADERS, Refusal } from "./requests.js"
 
 const TYPES = {
     ".png": "image/png", ".apng": "image/apng", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
     ".webp": "image/webp", ".avif": "image/avif", ".svg": "image/svg+xml",
+    ".pdf": "application/pdf",
 }
-const LARGEST_PICTURE = 100 << 20
+const LARGEST_FILE = 100 << 20
+const PDF_TAIL = 1024
+// Neither a link put there meanwhile is followed, nor does a pipe make us wait.
+const READ_ONLY = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
 // A program writes a file in many steps: it is looked at when they have stopped for so long.
 const QUIET_MS = 150
 const MOST_LINKS = 40
 const FILE_HEADERS = {
     ...COMMON_HEADERS,
-    "content-security-policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+    "content-security-policy": `sandbox; default-src 'none'; style-src 'unsafe-inline'; frame-ancestors http://127.0.0.1:${PORT}`,
 }
 const WHY = { ENOENT: "This file isn't there.", ENOTDIR: "This file isn't there.", ELOOP: "This link leads to itself.", EACCES: "This file may not be read." }
 
@@ -31,13 +36,22 @@ function objection(path, file) {
     if (file.isDirectory()) return "This is a folder."
     if (!file.isFile()) return "This isn't a regular file, so it isn't opened."
     if (file.size === 0) return "This file is empty."
-    if (file.size > LARGEST_PICTURE) return `This picture is larger than ${LARGEST_PICTURE >> 20} MB, so it isn't shown.`
+    if (file.size > LARGEST_FILE) return `This file is larger than ${LARGEST_FILE >> 20} MB, so it isn't shown.`
+}
+
+// Every whole PDF ends with this mark; the browser's viewer stays empty without a word when it can't read one.
+async function lacksItsEnd(real, size) {
+    const handle = await open(real, READ_ONLY), length = Math.min(size, PDF_TAIL)
+    const end = await handle.read(Buffer.alloc(length), 0, length, size - length).then(({ buffer }) => buffer, () => null)
+    await handle.close()
+    return !end?.includes("%%EOF")
 }
 
 async function describe(path) {
     const real = await realpath(path), file = await stat(real)
     await access(real, constants.R_OK)
-    return { real, size: file.size, version: `${file.ino}-${file.ctimeMs}-${file.size}`, error: objection(path, file) }
+    const error = objection(path, file), isTorn = !error && typeOf(path) === TYPES[".pdf"] && await lacksItsEnd(real, file.size)
+    return { real, size: file.size, version: `${file.ino}-${file.ctimeMs}-${file.size}`, error, isTorn }
 }
 
 // One file that a page shows. `tell` gets {type: "file", path, id, real, size, version} or an `error`, a plain sentence.
@@ -100,8 +114,7 @@ export async function sendShownFile(request, response, [, id]) {
     const file = shown.get(id), type = file && typeOf(file.path)
     if (!file || file.error) throw new Refusal(404, file?.error ?? "This file isn't open any more.")
     if (type === TYPES[".svg"] && request.headers["sec-fetch-dest"] !== "image") throw new Refusal(403, "This is only shown as a picture.")
-    const flags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
-    const handle = await open(file.real, flags).then(handle => handle, ({ code, message }) => { throw new Refusal(404, WHY[code] ?? message) })
+    const handle = await open(file.real, READ_ONLY).then(handle => handle, ({ code, message }) => { throw new Refusal(404, WHY[code] ?? message) })
     const now = await handle.stat(), error = objection(file.path, now)
     if (error) await handle.close()
     if (error) throw new Refusal(404, error)
