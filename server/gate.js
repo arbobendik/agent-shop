@@ -48,9 +48,9 @@ const unitArguments = (unit, folder, environment, files) => [
 ]
 
 // Starts a headless process on a session, in a unit of its own that outlives the service: {ok, pid} or {ok: false, held}.
-// With resume it goes on with the session, otherwise the session is new. skipsPermissions and wrapped must be what the
-// session had; wrapped: started by VSCodium through the wrapper program in his settings.
-export const startSession = ({ id, folder, model, effort, skipsPermissions, wrapped, prompt, resume, environment = {}, settings = {}, more = [] }) => alone(async () => {
+// With resume it goes on with the session, otherwise the session is new. mode and wrapped must be what the session had, mode null when
+// nothing is known of it; wrapped: started by VSCodium through the wrapper program in his settings.
+export const startSession = ({ id, folder, model, effort, mode, wrapped, prompt, resume, environment = {}, settings = {}, more = [] }) => alone(async () => {
     const held = await heldBy(id, null)
     if (held) return answer(held)
     const files = join(STARTS, id), unit = `agent-shop-session-${id}-${Date.now()}`
@@ -67,7 +67,8 @@ export const startSession = ({ id, folder, model, effort, skipsPermissions, wrap
         "--", ...wrapped ? [editor.wrapper] : [], CLAUDE_PROGRAM, "-p", "--model", model, "--effort", effort,
         // His settings would outrank variables given otherwise. The wrapper has settings of its own and ignores his.
         ...wrapped ? STREAMING : ["--settings", JSON.stringify({ ...settings, env: { ...variables, ...settings.env } })],
-        ...skipsPermissions ? ["--dangerously-skip-permissions"] : [], ...more, resume ? "--resume" : "--session-id", id,
+        // Without a word on it his own default would count, which can be to skip all checks.
+        ...mode === "bypassPermissions" ? ["--dangerously-skip-permissions"] : ["--permission-mode", mode ?? "default"], ...more, resume ? "--resume" : "--session-id", id,
     ])
     const pid = Number((await run("systemctl", ["--user", "show", "--property=MainPID", "--value", unit])).stdout)
     if (!pid || !await startOf(pid)) throw new Error(`The session's process ended at once; ${files}.log says why.`)

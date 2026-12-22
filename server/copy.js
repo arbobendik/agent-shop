@@ -16,6 +16,7 @@ import { replaceStarter } from "./starters.js"
 import { waitForFirstAnswer } from "./waiting.js"
 import { FOR_SUCCESSOR, FROM_SUCCESSOR, wipeList } from "./wipe-list.js"
 import { agreedPaths, alsoStays, notice, seenIn, wipeFor } from "./wipe.js"
+import { ownOf } from "../panel/own.js"
 
 const FOLDER_LINE = /^folder:[ \t]*(\/[^\r\n]*?)[ \t]*(?:\r?\n|$)/i
 
@@ -84,11 +85,11 @@ async function takeText(job) {
 }
 
 async function start(job) {
-    const { model, effort, skipsPermissions } = transcriptOf(job.session), wrapped = await isWrapped(job.session, transcriptOf(job.session))
+    const { model, effort, mode } = await ownOf(job.session), wrapped = await isWrapped(job.session, transcriptOf(job.session))
     if (!sessionOfId(job.newSession)) {
         await saveJob(job, { startedAt: Date.now() })
         stopIfCalledOff(job)
-        const started = await startSession({ id: job.newSession, folder: job.newFolder, model, effort, skipsPermissions, wrapped, prompt: job.prompt, resume: false, environment })
+        const started = await startSession({ id: job.newSession, folder: job.newFolder, model, effort, mode, wrapped, prompt: job.prompt, resume: false, environment })
         if (!started.ok) throw new Error(`Process ${started.held.pid} holds the new session.`)
         await saveJob(job, { started: true })
     }
