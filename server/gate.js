@@ -6,6 +6,7 @@ import { promisify } from "node:util"
 import { CLAUDE_PROGRAM, SHOP_HOME } from "./config.js"
 import { readEditorSettings } from "./editor.js"
 import { alone, readLock, writeLock } from "./locks.js"
+import { withMode } from "./modes.js"
 import { readIfThere, startedOn, startOf, waitForEnd } from "./processes.js"
 import { readHolders, unreadHolders } from "./registry.js"
 
@@ -48,8 +49,8 @@ const unitArguments = (unit, folder, environment, files) => [
 ]
 
 // Starts a headless process on a session, in a unit of its own that outlives the service: {ok, pid} or {ok: false, held}.
-// With resume it goes on with the session, otherwise the session is new. mode and wrapped must be what the session had, mode null when
-// nothing is known of it; wrapped: started by VSCodium through the wrapper program in his settings.
+// With resume it goes on with the session, otherwise the session is new. mode and wrapped must be what the session had; wrapped:
+// started by VSCodium through the wrapper program in his settings.
 export const startSession = ({ id, folder, model, effort, mode, wrapped, prompt, resume, environment = {}, settings = {}, more = [] }) => alone(async () => {
     const held = await heldBy(id, null)
     if (held) return answer(held)
@@ -64,11 +65,10 @@ export const startSession = ({ id, folder, model, effort, mode, wrapped, prompt,
     const variables = { CLAUDE_CODE_AUTO_COMPACT_WINDOW: COMPACT_AT, CLAUDE_CODE_EFFORT_LEVEL: effort }
     await run("systemd-run", [
         ...unitArguments(unit, folder, wrapped ? { ...variables, ...environment, ...editor.environment } : environment, files),
-        "--", ...wrapped ? [editor.wrapper] : [], CLAUDE_PROGRAM, "-p", "--model", model, "--effort", effort,
+        "--", ...wrapped ? [editor.wrapper] : [], CLAUDE_PROGRAM, ...withMode(["-p", "--model", model, "--effort", effort,
         // His settings would outrank variables given otherwise. The wrapper has settings of its own and ignores his.
         ...wrapped ? STREAMING : ["--settings", JSON.stringify({ ...settings, env: { ...variables, ...settings.env } })],
-        // Without a word on it his own default would count, which can be to skip all checks.
-        ...mode === "bypassPermissions" ? ["--dangerously-skip-permissions"] : ["--permission-mode", mode ?? "default"], ...more, resume ? "--resume" : "--session-id", id,
+        ...more, resume ? "--resume" : "--session-id", id], mode),
     ])
     const pid = Number((await run("systemctl", ["--user", "show", "--property=MainPID", "--value", unit])).stdout)
     if (!pid || !await startOf(pid)) throw new Error(`The session's process ended at once; ${files}.log says why.`)

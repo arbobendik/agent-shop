@@ -79,7 +79,7 @@ async function toLiving(holder, text, taken) {
 
 async function toEnded(id, text, read) {
     if (!transcriptOf(id)) throw new Refusal(404, "This session isn't known.")
-    const { folder } = transcriptOf(id), { model, effort, mode } = await ownOf(id) ?? {}, wrapped = await isWrapped(id, transcriptOf(id))
+    const { folder } = transcriptOf(id), { model, effort, mode } = await ownOf(id), wrapped = await isWrapped(id, transcriptOf(id))
     if (!folder || !model || !effort) throw new Refusal(409, "The folder, model or effort of this session isn't known, so it can't be started again.")
     const started = await startSession({ id, folder, model, effort, mode, wrapped, prompt: text, resume: true, environment })
     if (!started.ok) throw new NotTaken(409, `Process ${started.held.pid} just took this session. Send the message again.`)

@@ -4,6 +4,7 @@
 // It asks the gate, then becomes the real program: same process number, same input and output.
 import { setTimeout as wait } from "node:timers/promises"
 import { claim } from "../server/gate.js"
+import { withMode } from "../server/modes.js"
 import { ownOf, versionIn } from "./own.js"
 import { answerProbe, recall } from "./probe.js"
 import { parentOf } from "./process.js"
@@ -36,14 +37,15 @@ if (writesSession) {
         process.exit(1)
     }
 }
-// The extension names neither the model nor the effort of the session it resumes, and its permission mode only when it was open
-// here before. Claude Code would take his defaults then.
-const own = args.includes("--resume") ? await ownOf(session, versionIn(program)) : null
-const MODE = "--permission-mode="
-const mayBypass = args.includes("--allow-dangerously-skip-permissions")
-const mode = own?.mode === "bypassPermissions" && !mayBypass ? null : own?.mode
-const missing = [["--model", own?.model], ["--effort", own?.effort]].filter(([name, value]) => value && !args.some(arg => arg.split("=")[0] === name))
-const started = [...args.map(arg => (mode && arg.startsWith(MODE) ? MODE + mode : arg)), ...missing.flat()]
+// The extension names neither the model nor the effort of the session it resumes, and as its mode often his default.
+async function asItsOwn() {
+    const own = await ownOf(session, versionIn(program))
+    const missing = [["--model", own.model], ["--effort", own.effort]].filter(([name, value]) => value && !args.some(arg => arg.split("=")[0] === name))
+    // Bypass only where the extension was allowed to.
+    const mode = own.mode === "bypassPermissions" && !args.includes("--allow-dangerously-skip-permissions") ? null : own.mode
+    return [...withMode(args, mode), ...missing.flat()]
+}
+const started = args.includes("--resume") ? await asItsOwn() : args
 
 const { AGENT_SHOP_INNER_WRAPPER: wrapper, ...environment } = process.env
 // His wrapper adds options for sessions, which "claude plugin list" and the like don't know.
