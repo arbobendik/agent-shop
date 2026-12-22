@@ -91,9 +91,9 @@ test("a program that goes on writing never leaves a failure without a transcript
 })
 
 test("switched off means stop, and the next click has a new list", async () => {
-    const agreed = await agree(5), count = agreed.what.agreed.length
+    const agreed = await agree(5)
     applySettings({ buttons: false })
-    await assert.rejects(wipe(agreed.what), new RegExp(`Stopped halfway.*: 0 of ${count} gone`))
+    await assert.rejects(wipe(agreed.what), /Stopped halfway.* Deleted so far: 0 files and folders, 0 bytes\./)
     assert.ok(whole(5))
     applySettings({ buttons: true })
     assert.deepEqual(await wipe((await agree(5)).what), [])
