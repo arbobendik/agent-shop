@@ -1,39 +1,62 @@
 // The X: ends one session's process and deletes everything of it. Runs only with the digest of the list he confirmed.
 import { rm } from "node:fs/promises"
-import { isAbsolute, join, normalize } from "node:path"
+import { basename, isAbsolute, join, normalize } from "node:path"
+import { setTimeout as wait } from "node:timers/promises"
 import { SHOP_HOME } from "./config.js"
 import { endSession } from "./gate.js"
 import { setParent } from "./hierarchy.js"
 import { eraseHistory, HISTORY } from "./history.js"
-import { finishJob, jobKind, newJob, saveJob } from "./jobs.js"
+import { finishJob, jobKind, mayGoOn, newJob, saveJob, Stopped } from "./jobs.js"
 import { deliver } from "./messages.js"
 import { Refusal, sendJson } from "./requests.js"
+import { allowed } from "./sessions.js"
 import { sweep } from "./sweep.js"
 import { agentRules, belongings, isOwnPlace, wipeList } from "./wipe-list.js"
 
 const ROUNDS = 3 // Jobs the session left running can still write while its folder goes.
+const PAUSE = 500
+const SHOWN = 3
 
 async function removeOne({ path, kind }, { id, folder }) {
+    mayGoOn()
     if (kind === "lines") return eraseHistory(id, HISTORY)
     if (kind === "entry") return setParent(id, undefined)
     const isAgent = kind === "agent" && isAbsolute(folder) && folder === normalize(folder) && path === join(folder, ".agent")
     if (!isAgent && !isOwnPlace(path, id)) throw new Error(`${path} isn't a place of this session; nothing there is touched.`)
-    await sweep(path, { act: () => {}, ...isAgent ? await agentRules(folder) : {} })
+    await sweep(path, { act: mayGoOn, ...isAgent ? await agentRules(folder) : {} })
 }
 
-// what: {id, folder, process, projects, agreed: the paths he saw}. Nothing goes that isn't among them.
-export async function wipe({ id, folder, process, projects, agreed }) {
-    const lock = join(SHOP_HOME, "locks", id)
-    const failure = await (async () => {
+// what: {id, folder, process, projects, agreed: the paths he saw, former: the ended sessions he saw, kept: the paths of which he
+// saw that they stay}. Nothing goes that isn't agreed. Answers what else stayed: [{path, reason}].
+export async function wipe({ id, folder, process, projects, agreed, former = [], kept = [] }) {
+    const lock = join(SHOP_HOME, "locks", id), isAgent = path => path === join(folder ?? "", ".agent"), isTranscript = path => basename(path) === `${id}.jsonl`
+    const now = async () => {
+        const { found, keep } = await belongings({ id, folder, pid: process?.pid, projects, former })
+        const left = found.filter(({ path }) => agreed.includes(path)), stays = keep.filter(({ path }) => agreed.includes(path) && !isAgent(path))
+        return { left, stays, more: keep.filter(entry => !stays.includes(entry) && !kept.includes(entry.path)) }
+    }
+    const work = async () => {
+        mayGoOn()
         await endSession(id, process)
-        const left = async () => (await belongings({ id, folder, pid: process?.pid, projects })).found.filter(({ path }) => agreed.includes(path))
-        for (let round = 0; round < ROUNDS; round++) for (const entry of await left()) await removeOne(entry, { id, folder })
-        const rest = await left()
-        if (rest.length) throw new Error(`Still there: ${rest.map(({ path }) => path).join(", ")}`)
-    })().then(() => null, error => error)
+        for (let round = 0; round < ROUNDS; round++) {
+            const { left } = await now()
+            if (round && left.length) await wait(PAUSE * round)
+            for (const entry of left.filter(({ path }) => !isTranscript(path))) await removeOne(entry, { id, folder })
+            // As long as its transcript is there, the session is seen and he can click again.
+            const rest = await now()
+            if ([...rest.left, ...rest.stays].every(({ path }) => isTranscript(path))) for (const entry of rest.left) await removeOne(entry, { id, folder })
+        }
+    }
+    const failure = await work().then(() => null, error => error)
     await rm(lock, { force: true })
-    if (failure) throw failure
+    if (failure && !(failure instanceof Stopped)) throw failure
+    const { left, stays, more } = await now(), rest = left.length + stays.length
+    if (failure) throw new Stopped(`Stopped halfway, because "buttons" was switched off: ${agreed.length - rest} of ${agreed.length} gone. Nothing goes on by itself.`)
+    if (rest) throw new Error(`${agreed.length - rest} of ${agreed.length} gone. Still there: ${[...left.map(({ path }) => path), ...stays.map(({ path, reason }) => `${path} (${reason})`)].join(", ")}`)
+    return more
 }
+
+const alsoStays = more => more.length ? ` What the list didn't say: ${more.slice(0, SHOWN).map(({ path, reason }) => `${path} stays. ${reason}`).join(" ")}${more.length > SHOWN ? ` And ${more.length - SHOWN} more.` : ""}` : ""
 
 const notice = ({ name, session, folder }) => `Your session ${name} (${session}, folder ${folder}) was permanently deleted by the owner in agent-shop, with its logs and its .agent folder where no other session needs it.`
 
@@ -41,14 +64,15 @@ jobKind("wipe", async job => {
     const { name, manager } = job
     if (job.step === "new") await saveJob(job, { step: "deleting", text: "Deleting" })
     if (job.step === "deleting") {
-        await wipe({ ...job, id: job.session })
-        await saveJob(job, { step: "telling", text: manager ? `Telling ${manager.name}` : "" })
+        const more = await wipe({ ...job, id: job.session })
+        await saveJob(job, { more: alsoStays(more), step: "telling", text: manager ? `Telling ${manager.name}` : "" })
     }
     // A notice that a restart cut off isn't sent twice; the page says that it may be missing.
-    if (!manager || job.sending) return finishJob(job, `${name} is deleted.${manager ? ` ${manager.name} may not have heard of it.` : ""}`)
+    if (!manager || job.sending) return finishJob(job, `${name} is deleted.${manager ? ` ${manager.name} may not have heard of it.` : ""}${job.more}`)
+    if (!allowed.buttons) return finishJob(job, `${name} is deleted. ${manager.name} isn't told: "buttons" is switched off.${job.more}`)
     await saveJob(job, { sending: true })
     const told = await deliver(manager.id, notice(job)).then(({ delivered }) => delivered ? "is told" : "will read it after the running step", error => `isn't told: ${error.message}`)
-    await finishJob(job, `${name} is deleted. ${manager.name} ${told}.`)
+    await finishJob(job, `${name} is deleted. ${manager.name} ${told}.${job.more}`)
 })
 
 // The paths he agreed to. Whether an .agent that ended sessions used, too, goes as well is a choice he has to make.
@@ -63,6 +87,6 @@ export async function startWipe(request, response, [, id], { digest, sharedAgent
     if (!list) throw new Refusal(404, "This session isn't known.")
     if (list.digest !== digest) return sendJson(response, 409, { error: "What would be deleted has changed. Look at the new list.", ...list })
     const { name, folder, process, manager, projects } = list
-    const job = await newJob("wipe", { session: id, name, folder, process, manager, projects, agreed: agreedPaths(list, sharedAgentFolder) })
+    const job = await newJob("wipe", { session: id, name, folder, process, manager, projects, agreed: agreedPaths(list, sharedAgentFolder), former: list.formerSessions.map(({ id }) => id), kept: list.keep.map(({ path }) => path) })
     sendJson(response, 200, { job: job.id })
 }
