@@ -1,0 +1,100 @@
+// Keeps the sessions up to date by file notifications.
+import { watch } from "node:fs"
+import { lstat, mkdir, readdir, readFile } from "node:fs/promises"
+import { join } from "node:path"
+import { BACKGROUNDS } from "./backgrounds.js"
+import { CLAUDE_HOME, SHOP_HOME } from "./config.js"
+import { readHierarchy } from "./hierarchy.js"
+import { atOnce, attempt, soon } from "./queue.js"
+import { REGISTRY, readHolders, watchForDeath } from "./registry.js"
+import { allowActions, known, publish, publishAll, record, sessionIds, setHierarchy } from "./sessions.js"
+import { parse } from "./tail.js"
+import { newTranscript, readOn } from "./transcript.js"
+
+const PROJECTS = join(CLAUDE_HOME, "projects")
+const TRANSCRIPT = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$/
+const BACKGROUND = /^([0-9a-f-]{36})\.html$/
+const folders = new Map() // project folder: its watcher
+
+const ifThere = promise => promise.then(value => value, error => ["ENOENT", "ENOTDIR"].includes(error.code) ? null : Promise.reject(error))
+
+async function readTranscript(id, file) {
+    const entry = record(id), wasKnown = known(id)
+    if (entry.transcript?.file !== file) entry.transcript = newTranscript(file)
+    const unreadable = Math.max(0, entry.transcript.unreadable)
+    if (!await readOn(entry.transcript)) entry.transcript = null
+    if (entry.transcript?.unreadable > unreadable) console.error(`${file}: ${entry.transcript.unreadable} lines couldn't be read`)
+    entry.subagents = (await ifThere(readdir(join(file.slice(0, -".jsonl".length), "subagents"))) ?? []).filter(name => name.endsWith(".jsonl")).length
+    // Others may have this one as their manager.
+    known(id) === wasKnown ? publish(id) : publishAll()
+}
+
+async function watchFolder(name) {
+    const folder = join(PROJECTS, name)
+    const names = await ifThere(readdir(folder))
+    if (!names) {
+        folders.get(name)?.close()
+        return folders.delete(name)
+    }
+    if (folders.has(name)) return
+    const notice = file => {
+        const id = file?.match(TRANSCRIPT)?.[1]
+        if (id) soon(join(folder, file), () => readTranscript(id, join(folder, file)))
+    }
+    folders.set(name, watch(folder, (_, file) => notice(file)))
+    for (const file of await readdir(folder)) {
+        const id = file.match(TRANSCRIPT)?.[1], path = join(folder, file)
+        if (id) await attempt(path, () => readTranscript(id, path))
+    }
+}
+
+async function readRegistry() {
+    const holders = await readHolders(), held = new Map(holders.map(holder => [holder.id, holder]))
+    watchForDeath(holders, () => soon(REGISTRY, readRegistry))
+    for (const id of new Set([...sessionIds(), ...held.keys()])) record(id).holder = held.get(id) ?? null
+    publishAll()
+}
+
+async function readBackground(id) {
+    const file = await ifThere(lstat(join(BACKGROUNDS, `${id}.html`)))
+    record(id).background = file?.isFile() ? { at: Math.round(file.mtimeMs) } : null
+    publish(id)
+}
+
+async function readSettings() {
+    const text = await ifThere(readFile(join(SHOP_HOME, "settings.json"), "utf8"))
+    allowActions(text !== null && (await parse(text)).actions === true)
+}
+
+let teamsFolder = null, teamsWatcher = null
+async function readTeams() {
+    const hierarchy = await readHierarchy()
+    setHierarchy(hierarchy)
+    if (hierarchy.teamsFolder === teamsFolder) return
+    teamsWatcher?.close()
+    teamsWatcher = hierarchy.teamsFolder && watch(hierarchy.teamsFolder, () => soon("teams", readTeams))
+    teamsFolder = hierarchy.teamsFolder
+}
+
+async function readAll() {
+    await attempt(REGISTRY, readRegistry)
+    for (const name of await readdir(PROJECTS)) await attempt(name, () => watchFolder(name))
+    for (const name of await readdir(BACKGROUNDS)) if (BACKGROUND.test(name)) await readBackground(name.slice(0, -".html".length))
+}
+
+export async function start() {
+    await mkdir(BACKGROUNDS, { recursive: true, mode: 0o700 })
+    await attempt("hierarchy.json", readTeams)
+    await attempt("settings.json", readSettings)
+    watch(SHOP_HOME, (_, name) => {
+        if (name === "hierarchy.json") soon("teams", readTeams)
+        if (name === "settings.json") soon("settings", readSettings)
+    })
+    watch(BACKGROUNDS, (_, name) => {
+        const id = name?.match(BACKGROUND)?.[1]
+        if (id) soon(name, () => readBackground(id))
+    })
+    watch(REGISTRY, () => soon(REGISTRY, readRegistry))
+    watch(PROJECTS, (_, name) => name && soon(join(PROJECTS, name), () => watchFolder(name)))
+    await atOnce(readAll)
+}
