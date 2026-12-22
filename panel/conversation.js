@@ -84,4 +84,94 @@ export class Conversation {
     find(shownAs) {
         return [...this.channels.values()].find(channel => channel.shownAs === shownAs)
     }
+
+    fromView(message) {
+        const { type, request } = message
+        if (type === "launch_claude") return this.launch(message)
+        // With a channel named, the extension doesn't take this for a fresh start.
+        if (request?.type === "init" && this.runs)
+            return this.toExtension({ ...message, channelId: [...this.channels.values()].find(channel => !channel.asleep).id })
+        if (request?.type === "get_session_request")
+            for (const channel of this.channels.values()) if (channel.session === request.sessionId) channel.sinceRead = []
+        if (type === "response") for (const channel of this.channels.values()) channel.questions.delete(message.requestId)
+        const channel = this.find(message.channelId)
+        if (channel?.asleep) return this.whileAsleep(channel, message)
+        if (type === "close_channel") this.channels.delete(channel?.id)
+        this.toExtension(channel ? { ...message, channelId: channel.id } : message)
+    }
+
+    launch(message) {
+        const known = [...this.channels.values()].find(channel => message.resume && channel.session === message.resume)
+        if (!known || known.asleep) {
+            if (known) this.forget(known)
+            const channel = new Channel(message)
+            this.channels.set(channel.id, channel)
+            // The view shows no text before it knows which plugins change it. Without a process none does.
+            this.show(channel, {
+                type: "request",
+                requestId: channel.id,
+                request: { type: "engine_surface_state", available: false, hooked: [] },
+            })
+            if (channel.session)
+                channel.stopFollowing = follow(channel.session, said =>
+                    this.show(channel, { type: "io_message", message: said, done: false }),
+                )
+            return
+        }
+        const running = known
+        running.shownAs = message.channelId
+        for (const said of running.story()) this.show(running, { type: "io_message", message: said, done: false })
+        for (const question of [...running.told.values(), ...running.questions.values()]) this.show(running, question)
+        running.sinceRead = null
+    }
+
+    whileAsleep(channel, message) {
+        if (message.type === "close_channel") return this.forget(channel)
+        if (message.type === "interrupt_claude") return
+        if (message.type === "request" && BY_ITSELF.includes(message.request.type)) return channel.asleep.push(message)
+        if (message.type === "request" && LOOKING.test(message.request.type))
+            return this.toView({
+                type: "from-extension",
+                message: { type: "response", requestId: message.requestId, response: { type: "error", error: NOT_RUNNING } },
+            })
+        if (!this.mayAct()) {
+            this.show(channel, { type: "close_channel", error: READ_ONLY })
+            return this.forget(channel)
+        }
+        channel.stopFollowing?.()
+        const waited = channel.asleep
+        channel.asleep = null
+        for (const next of [...waited, message]) this.toExtension(next)
+    }
+
+    forget(channel) {
+        channel.stopFollowing?.()
+        this.channels.delete(channel.id)
+    }
+
+    show(channel, message) {
+        this.toView({ type: "from-extension", message: { ...message, channelId: channel.shownAs } })
+    }
+
+    fromExtension(envelope) {
+        const { message } = envelope
+        const channel = this.channels.get(message?.channelId)
+        if (message?.type === "cancel_request") for (const other of this.channels.values()) other.questions.delete(message.targetRequestId)
+        if (!channel) return this.toView(envelope)
+        if (message.type === "io_message") channel.note(message.message)
+        if (message.type === "request")
+            if (QUESTIONS.includes(message.request.type)) channel.questions.set(message.requestId, message)
+            else channel.told.set(message.request.type, message)
+        if (message.type === "close_channel") this.channels.delete(channel.id)
+        this.show(channel, message)
+    }
+
+    // Ends the process of a session here; answers whether there was one.
+    release(session) {
+        const channel = [...this.channels.values()].find(other => other.session === session && !other.asleep)
+        if (!channel) return false
+        this.toExtension({ type: "close_channel", channelId: channel.id })
+        this.channels.delete(channel.id)
+        return true
+    }
 }
