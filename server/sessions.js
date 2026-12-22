@@ -4,7 +4,10 @@ import { basename } from "node:path"
 const records = new Map() // id: {transcript, subagents, holder, background, published}
 const listeners = new Set()
 let hierarchy = { managers: new Map(), teamOf: new Map() }
-export let actions = false
+// chat: what he does inside a chat window. buttons: the five buttons, and who is whose manager.
+export const allowed = { chat: false, buttons: false }
+// What sessions we start get besides the environment of the user's systemd.
+export let environment = {}
 
 export const record = id => {
     if (!records.has(id)) records.set(id, { transcript: null, subagents: 0, holder: null, background: null, published: null })
@@ -41,15 +44,15 @@ function describe(id) {
     }
 }
 
-export const transcriptFile = id => records.get(id)?.transcript?.file ?? null
+export const transcriptOf = id => records.get(id)?.transcript ?? null
 export const sessionIds = () => [...records.keys()]
-export const everything = () => ({ type: "sessions", actions, sessions: sessionIds().filter(known).map(describe) })
+export const everything = () => ({ type: "sessions", ...allowed, sessions: sessionIds().filter(known).map(describe) })
 export const onChange = listener => {
     listeners.add(listener)
     return () => listeners.delete(listener)
 }
 
-const tell = message => listeners.forEach(listener => listener(message))
+export const tell = message => listeners.forEach(listener => listener(message))
 
 export function publish(id) {
     const entry = records.get(id)
@@ -72,8 +75,9 @@ export function setHierarchy(read) {
     publishAll()
 }
 
-export function allowActions(allowed) {
-    if (allowed === actions) return
-    actions = allowed
-    tell(everything())
+export function applySettings(settings) {
+    environment = settings.environment ?? {}
+    const before = JSON.stringify(allowed)
+    for (const name of Object.keys(allowed)) allowed[name] = settings[name] === true
+    if (JSON.stringify(allowed) !== before) tell(everything())
 }
