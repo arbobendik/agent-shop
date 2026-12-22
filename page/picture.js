@@ -9,6 +9,7 @@ const WHEEL_LINE = 33;
 const KEY_ZOOM = 1.25;
 const KEY_STEP = 60;
 const A_CLICK = 4;
+const TORN = "The end of this picture is missing: the file is damaged or not finished.";
 const DAMAGED = "This picture can't be shown: the file is damaged or not finished.";
 
 // A picture that fits its place. A click shows its real points, the wheel any size, and it moves with the pointer.
@@ -52,11 +53,11 @@ export function pictureView(name) {
     draw();
   }
 
-  async function load({ url, version, size }) {
+  async function load({ url, version, size, isTorn }) {
     const node = element("img", { src: url, alt: name, draggable: "false" });
     const works = await node.decode().then(() => true, () => false);
     if (version !== told.version) return;
-    note.textContent = works ? "" : DAMAGED;
+    note.textContent = !works ? DAMAGED : isTorn ? TORN : "";
     if (!works) return;
     const next = { node, width: node.naturalWidth, height: node.naturalHeight };
     // An SVG may have no size of its own, and would then take that of its place.

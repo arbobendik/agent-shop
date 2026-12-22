@@ -13,7 +13,7 @@ const TORN = "The end of this PDF is missing: the file is damaged or not finishe
 
 // A PDF in the browser's own viewer. Nobody outside can know at which page it stands, so a new version waits for his click.
 export function pdfView(name, button) {
-  const node = element("div", { class: "pdf" });
+  const node = element("div", { class: "pdf", tabindex: "0" });
   const note = element("p", { class: "note", role: "status" });
   const link = element("p", { class: "note" });
   const facts = element("p", { class: "size" });
@@ -24,7 +24,7 @@ export function pdfView(name, button) {
 
   function load(file) {
     shown = file;
-    facts.textContent = `${sizeOf(file.size)}, links in it don't work here`;
+    facts.textContent = `${sizeOf(file.size)}, a click on a link in it does nothing`;
     // A new frame, so that the browser's way back doesn't lead through the versions.
     node.replaceChildren(element("iframe", { src: file.url, title: name, sandbox: RIGHTS }));
     say();

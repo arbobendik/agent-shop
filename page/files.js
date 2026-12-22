@@ -1,7 +1,6 @@
-import { element, FRAMES } from "/box.js";
+import { element } from "/box.js";
 import { compare } from "/compare.js";
-import { pdfView } from "/pdf.js";
-import { pictureView } from "/picture.js";
+import { openedView } from "/opened.js";
 import { openTile, removeTile } from "/tiles.js";
 
 const KEPT = 3;
@@ -28,7 +27,7 @@ function changesOf({ before, after }) {
 // Shows a whole text; `selection` marks its lines and brings them into view.
 function textView({ text }) {
   const lines = element("pre", {}, text);
-  const node = element("div", { class: "file" }, numbers(text.split("\n").length), lines);
+  const node = element("div", { class: "file", tabindex: "0" }, numbers(text.split("\n").length), lines);
   function select({ start, end }) {
     const all = text.split("\n");
     const mark = element("mark", {}, all.slice(start.line, end.line + 1).join("\n"));
@@ -40,11 +39,11 @@ function textView({ text }) {
 }
 
 const changesView = ({ files: all }, edit) => ({
-  node: element("div", { class: "changes" }, ...all.map((file, index) =>
+  node: element("div", { class: "changes", tabindex: "0" }, ...all.map((file, index) =>
     element("section", {}, element("h3", {}, file.path), button("Open in VSCodium", () => edit(index)), element("pre", {}, ...changesOf(file))))),
 });
 
-const VIEWS = { text: textView, changes: changesView, file: ({ title, path }) => (/\.pdf$/i.test(path) ? pdfView(title, button) : pictureView(title)) };
+const VIEWS = { text: textView, changes: changesView, file: openedView };
 
 // The files that the service looks after: it tells what each one is, now and whenever it changes.
 const followed = () => [...files.values()].filter(({ told }) => told.kind === "file");
@@ -54,7 +53,7 @@ export function fileTold(event) {
   const shown = followed().find(({ told }) => told.path === event.path);
   if (!shown) return;
   if (event.real) shown.tile.about.textContent = shown.tile.about.title = event.real;
-  shown.view.show({ ...event, url: `${FRAMES}/file/${event.id}?${event.version}` });
+  shown.view.show(event);
 }
 
 // A file or a set of changes beside the chat that wants to show it. `answer` tells the chat's process what he does.
@@ -66,18 +65,17 @@ export function showFile(panel, tile, beside, answer) {
   if (known && tile.kind === "file") return known.tile.node.animate({ opacity: [0.3, 1] }, 600);
   if (!VIEWS[tile.kind]) return;
   const { path = "", title = path, id } = tile;
-  const shown = known ?? { panel, tile: openTile({ name: title, beside, focus: () => shown.tile.body.firstElementChild.focus(), close: () => close(id) }) };
+  const shown = known ?? { panel, tile: openTile({ name: title, beside, focus: () => (shown.view.focus ? shown.view.focus() : shown.view.node.focus()), close: () => close(id) }) };
   shown.answer = answer;
   shown.show = (told) => {
     shown.told = told;
     let line = 1;
-    shown.view = VIEWS[told.kind](told, (index) => answer({ id, action: "edit", value: index }));
+    shown.view = VIEWS[told.kind](told, (index) => answer({ id, action: "edit", value: index }), button);
     const { select } = shown.view;
     if (select) shown.view.select = (selection) => {
       line = selection.start.line + 1;
       select(selection);
     };
-    shown.view.node.setAttribute("tabindex", "0");
     const isOnDisk = told.kind === "file" || told.scheme === "file";
     const below = [...(shown.view.below ?? []), ...(isOnDisk ? [button("Open in VSCodium", () => answer({ id, action: "edit", value: line }))] : [])];
     shown.tile.body.replaceChildren(shown.view.node, ...(below.length ? [element("footer", {}, ...below)] : []));
