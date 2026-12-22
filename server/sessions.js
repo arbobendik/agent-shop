@@ -1,0 +1,78 @@
+// What is known of every session, and who gets told when it changes.
+import { basename } from "node:path"
+
+const records = new Map() // id: {transcript, subagents, holder, background, published}
+const listeners = new Set()
+let hierarchy = { managers: new Map(), teamOf: new Map() }
+let actions = false
+
+export const record = id => {
+    if (!records.has(id)) records.set(id, { transcript: null, subagents: 0, holder: null, background: null, published: null })
+    return records.get(id)
+}
+
+export const known = id => Boolean(records.get(id)?.holder || records.get(id)?.transcript?.lastActivity)
+
+const DIED = "Its process ended in the middle of a turn"
+
+// What went wrong last and wasn't followed by a good outcome of the same kind. That it stopped outranks a failed test.
+function trouble({ transcript, holder }) {
+    if (!transcript) return null
+    if (transcript.apiTrouble) return { kind: "stopped", ...transcript.apiTrouble }
+    if (!holder && transcript.turnOpen) return { kind: "stopped", text: DIED, at: transcript.lastActivity }
+    return transcript.testTrouble && { kind: "tests", ...transcript.testTrouble }
+}
+
+function describe(id) {
+    const { transcript, subagents, holder, background } = records.get(id)
+    const folder = transcript?.folder ?? holder?.folder ?? null
+    const manager = hierarchy.managers.get(id)
+    return {
+        id, name: holder?.name ?? (folder ? basename(folder) : id.slice(0, 8)), title: transcript?.title ?? transcript?.prompt ?? null, folder,
+        kind: holder?.kind ?? null, state: holder?.state ?? "ended", stateSince: holder?.stateSince ?? transcript.lastActivity,
+        lastActivity: transcript?.lastActivity ?? holder.startedAt, model: transcript?.model ?? null, effort: transcript?.effort ?? null,
+        pid: holder?.pid ?? null, manager: manager && known(manager) ? manager : null, team: hierarchy.teamOf.get(id) ?? null, subagents,
+        facts: {
+            since: transcript?.since ?? null,
+            errors: transcript?.errors.length ?? 0, lastError: transcript?.errors.at(-1) ?? null,
+            failedTests: transcript?.failedTests.length ?? 0, lastFailedTest: transcript?.failedTests.at(-1) ?? null,
+        },
+        trouble: trouble(records.get(id)), background, job: null,
+    }
+}
+
+export const sessionIds = () => [...records.keys()]
+export const everything = () => ({ type: "sessions", actions, sessions: sessionIds().filter(known).map(describe) })
+export const onChange = listener => {
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+}
+
+const tell = message => listeners.forEach(listener => listener(message))
+
+export function publish(id) {
+    const entry = records.get(id)
+    if (!known(id)) {
+        if (entry.published) tell({ type: "gone", id })
+        if (!entry.transcript) records.delete(id)
+        entry.published = null
+        return
+    }
+    const session = describe(id), text = JSON.stringify(session)
+    if (text === entry.published) return
+    entry.published = text
+    tell({ type: "session", session })
+}
+
+export const publishAll = () => sessionIds().forEach(publish)
+
+export function setHierarchy(read) {
+    hierarchy = read
+    publishAll()
+}
+
+export function allowActions(allowed) {
+    if (allowed === actions) return
+    actions = allowed
+    tell(everything())
+}
