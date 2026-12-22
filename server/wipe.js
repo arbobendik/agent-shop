@@ -52,6 +52,8 @@ export async function wipe({ id, folder, process, projects, agreed, former = [],
     if (failure && !(failure instanceof Stopped)) throw failure
     const { left, stays, more } = await now(), rest = left.length + stays.length
     if (failure) throw new Stopped(`Stopped halfway, because "buttons" was switched off: ${agreed.length - rest} of ${agreed.length} gone. Nothing goes on by itself.`)
+    // Without a transcript the session can't be clicked again, so what somebody wrote anew is no failure but told.
+    if (![...left, ...stays].some(({ path }) => isTranscript(path))) return [...more, ...stays, ...left.map(({ path }) => ({ path, reason: "Something was written there again." }))]
     if (rest) throw new Error(`${agreed.length - rest} of ${agreed.length} gone. Still there: ${[...left.map(({ path }) => path), ...stays.map(({ path, reason }) => `${path} (${reason})`)].join(", ")}`)
     return more
 }

@@ -43,7 +43,11 @@ async function readFolders(file) {
 // {folders: session id: its folders as they stand in JSON, unread: a sentence for each transcript that can't be read}
 async function foldersOfAll() {
     const files = [], unread = [], folders = new Map()
-    for (const project of await readdir(PROJECTS)) for (const name of await ifThere(readdir(join(PROJECTS, project)), []))
+    const list = folder => ifThere(readdir(folder), []).catch(({ code }) => {
+        unread.push(`${folder} can't be listed: ${code}.`)
+        return []
+    })
+    for (const project of await list(PROJECTS)) for (const name of await list(join(PROJECTS, project)))
         if (TRANSCRIPT.test(name)) files.push({ id: name.match(TRANSCRIPT)[1], file: join(PROJECTS, project, name) })
     const work = async () => {
         for (let next = files.pop(); next; next = files.pop()) {

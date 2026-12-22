@@ -1,7 +1,7 @@
 // Everything on this disk that belongs to one session, and what stays. Reading only.
 import { execFile } from "node:child_process"
 import { createHash } from "node:crypto"
-import { lstat, readdir, readFile } from "node:fs/promises"
+import { lstat, readdir, readFile, realpath } from "node:fs/promises"
 import { homedir, userInfo } from "node:os"
 import { dirname, join, normalize } from "node:path"
 import { promisify } from "node:util"
@@ -23,13 +23,17 @@ const SERVER_LOGS = process.env.AGENT_SHOP_CACHE ?? join(homedir(), ".cache/clau
 const EDITOR_STATE = join(homedir(), ".config/VSCodium/User/workspaceStorage")
 const run = promisify(execFile)
 
-const list = folder => readdir(folder).then(names => names, error => ["ENOENT", "ENOTDIR"].includes(error.code) ? [] : Promise.reject(error))
+// The names in a folder. One that can't be listed is named among what stays.
+const list = (folder, keep) => readdir(folder).then(names => names, ({ code }) => {
+    if (!["ENOENT", "ENOTDIR"].includes(code)) keep.push({ path: folder, reason: `It can't be listed (${code}), so what it has of this session isn't known.` })
+    return []
+})
 const read = file => readFile(file, "utf8").then(text => text, () => "")
 const readJson = async file => parse(await read(file)).then(value => value, () => null)
 
 // The registry entry and key of processes that are over or about to be ended.
-async function registryFiles(id, pid) {
-    const names = await list(REGISTRY), files = []
+async function registryFiles(id, pid, keep) {
+    const names = await list(REGISTRY, keep), files = []
     for (const name of names.filter(name => /^\d+\.json$/.test(name))) {
         const entry = await readJson(join(REGISTRY, name))
         const own = entry?.sessionId === id && (entry.pid === pid || await startOf(entry.pid) !== entry.procStart)
@@ -41,8 +45,8 @@ async function registryFiles(id, pid) {
 // Logs of the tool servers: one file per process. One that names other sessions, too, stays.
 async function serverLogs(id, projects, keep) {
     const found = []
-    for (const project of projects) for (const server of await list(join(SERVER_LOGS, project)))
-        for (const name of await list(join(SERVER_LOGS, project, server))) {
+    for (const project of projects) for (const server of await list(join(SERVER_LOGS, project), keep))
+        for (const name of await list(join(SERVER_LOGS, project, server), keep)) {
             const path = join(SERVER_LOGS, project, server, name)
             const ids = new Set([...(await read(path)).matchAll(/"sessionId":"([^"]*)"/g)].map(match => match[1]))
             if (ids.has(id) && ids.size === 1) found.push(path)
@@ -52,15 +56,22 @@ async function serverLogs(id, projects, keep) {
 }
 
 // {paths: what git tracks in the folder's .agent} or {unknown: why nobody can say}. Without any .git above it is nothing;
-// asking git instead wouldn't do, because it says "not a git repository" of a damaged one, too.
+// asking git instead wouldn't do, because it says "not a git repository" of a damaged one, too, or answers for a sound one
+// further up.
 async function trackedIn(folder) {
     const above = [folder]
     while (dirname(above.at(-1)) !== above.at(-1)) above.push(dirname(above.at(-1)))
     const found = await Promise.all(above.map(path => lstat(join(path, ".git")).then(() => true, ({ code }) => !["ENOENT", "ENOTDIR"].includes(code))))
-    if (!found.includes(true)) return { paths: new Set() }
+    const nearest = above[found.indexOf(true)]
+    if (!nearest) return { paths: new Set() }
     const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")))
-    return run("git", ["-C", folder, "ls-files", "-z", "--", ".agent"], { maxBuffer: 1 << 28, env: environment }).then(
-        ({ stdout }) => ({ paths: new Set(stdout.split("\0").filter(Boolean).map(name => join(folder, name))) }),
+    const git = async (...more) => (await run("git", ["-C", folder, ...more], { maxBuffer: 1 << 28, env: environment })).stdout
+    const ask = async () => {
+        const top = (await git("rev-parse", "--show-toplevel")).replace(/\n$/, "")
+        if (top !== await realpath(nearest)) throw new Error(`the repository in ${nearest} is damaged or belongs to another folder.`)
+        return (await git("ls-files", "-z", "--", ".agent")).split("\0").filter(Boolean)
+    }
+    return ask().then(names => ({ paths: new Set(names.map(name => join(folder, name))) }),
         ({ stderr, message }) => ({ unknown: `Git doesn't say what it tracks here: ${(stderr || message).trim().split("\n")[0]}` }))
 }
 
@@ -76,9 +87,9 @@ export async function sendWipeList(request, response, [, id]) {
     sendJson(response, 200, answer)
 }
 
-const projectsOf = async id => {
+const projectsOf = async (id, keep) => {
     const found = []
-    for (const project of await list(PROJECTS)) if ((await list(join(PROJECTS, project))).some(name => name === id || name === `${id}.jsonl`)) found.push(project)
+    for (const project of await list(PROJECTS, keep)) if ((await list(join(PROJECTS, project), keep)).some(name => name === id || name === `${id}.jsonl`)) found.push(project)
     return found
 }
 
@@ -87,11 +98,11 @@ const projectsOf = async id => {
 // sessions of the same folder he has seen in a list; with somebody else among them now the .agent folder stays.
 export async function belongings({ id, folder, pid = null, projects, former = null }) {
     const keep = [], found = []
-    const { lines, shared } = await historyOf(id), pasted = await list(join(CLAUDE_HOME, "paste-cache"))
+    const { lines, shared } = await historyOf(id), pasted = await list(join(CLAUDE_HOME, "paste-cache"), keep)
     const own = new Set(lines.flatMap(({ pasted }) => pasted).filter(name => !shared.has(name)))
     // The transcripts go last: as long as one is there, the session is seen.
     const paths = [
-        join(CLAUDE_HOME, "file-history", id), join(CLAUDE_HOME, "session-env", id), ...await registryFiles(id, pid),
+        join(CLAUDE_HOME, "file-history", id), join(CLAUDE_HOME, "session-env", id), ...await registryFiles(id, pid, keep),
         ...await serverLogs(id, projects, keep), ...pasted.filter(name => own.has(name.split(".")[0])).map(name => join(CLAUDE_HOME, "paste-cache", name)),
         join(BACKGROUNDS, `${id}.html`), ...["log", "prompt"].map(kind => join(SHOP_HOME, "starts", `${id}.${kind}`)),
         ...projects.flatMap(project => [join(TEMPORARY, project, id), join(PROJECTS, project, id)]),
@@ -116,9 +127,10 @@ export async function belongings({ id, folder, pid = null, projects, former = nu
 export async function wipeList(id) {
     const { sessions } = everything(), session = sessions.find(session => session.id === id)
     if (!session) return null
-    const holder = (await readHolders()).findLast(holder => holder.id === id) ?? null, projects = await projectsOf(id)
+    const holder = (await readHolders()).findLast(holder => holder.id === id) ?? null, unread = [], projects = await projectsOf(id, unread)
     const { found, keep, ended } = await belongings({ id, folder: session.folder, pid: holder?.pid, projects })
-    for (const project of projects) if ((await list(join(PROJECTS, project))).includes("memory"))
+    keep.push(...unread)
+    for (const project of projects) if ((await list(join(PROJECTS, project), keep)).includes("memory"))
         keep.push({ path: join(PROJECTS, project, "memory"), reason: "It belongs to the folder, not to one session." })
     if (transcriptOf(id)?.fromEditor) keep.push({ path: EDITOR_STATE, reason: "VSCodium's own state may still name the session." })
     if (session.team) keep.push({ path: `Team list ${session.team}`, reason: "It belongs to the team; its line stays." })

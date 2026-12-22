@@ -1,14 +1,14 @@
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawn } from "node:child_process"
 import { chmodSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
 import { at, ID, living, put, root, session, there } from "./world.js"
 
 put("home/hierarchy.json", "{}")
-const { newTranscript, readOn } = await import("../server/transcript.js"), { wipeList } = await import("../server/wipe-list.js")
+const { newTranscript, readOn } = await import("../server/transcript.js"), { agentRules, wipeList } = await import("../server/wipe-list.js")
 const { wipe } = await import("../server/wipe.js"), { applySettings, record, setHierarchy } = await import("../server/sessions.js"), { newJob, jobKind } = await import("../server/jobs.js")
-for (const number of [1, 2, 3, 4, 5, 6]) {
+for (const number of [1, 2, 3, 4, 5, 6, 7]) {
     session(number, at(`W${number}`))
     put(`W${number}/.agent/deep/file`)
     put(`claude/file-history/${ID(number)}/x`)
@@ -40,6 +40,14 @@ test("git that fails doesn't mean that nothing is tracked", async () => {
     assert.ok(whole(1) && !there(`claude/projects/p/${ID(1)}.jsonl`))
 })
 
+test("a damaged repository below a sound one doesn't mean that nothing is tracked", async () => {
+    put("O/in/.agent/file")
+    for (const folder of ["O", "O/in"]) execFileSync("git", ["init", "-q", at(folder)])
+    assert.equal((await agentRules(at("O/in"))).keep(at("O/in/.agent")), null)
+    put("O/in/.git/HEAD", "")
+    assert.match((await agentRules(at("O/in"))).keep(at("O/in/.agent")), /^Git doesn't say what it tracks here: the repository in .*O\/in is damaged/)
+})
+
 test("a session that comes after the list saves the .agent, and the outcome says so", async () => {
     const agreed = await agree(2), process = await living(9, at("W2"))
     const more = await wipe(agreed.what)
@@ -60,6 +68,22 @@ test("a folder without rights is named and the rest goes", async () => {
     assert.deepEqual(await wipe(agreed.what), [])
     chmodSync(at("W4/.agent/shut"), 0o700)
     assert.ok(there("W4/.agent/shut/file") && !there("W4/.agent/deep"))
+})
+
+test("a project folder that can't be listed is named", async () => {
+    mkdirSync(at("claude/projects/shut"))
+    chmodSync(at("claude/projects/shut"), 0)
+    const { list } = await agree(7)
+    chmodSync(at("claude/projects/shut"), 0o700)
+    assert.match(list.keep.find(({ path }) => path.endsWith("/shut")).reason, /can't be listed \(EACCES\)/)
+})
+
+test("a program that goes on writing never leaves a failure without a transcript to click on", async () => {
+    const agreed = await agree(7), writer = spawn("sh", ["-c", `while mkdir -p '${at("W7/.agent")}'; do echo x > '${at("W7/.agent/late")}'; sleep .002; done`])
+    const { more, error } = await wipe(agreed.what).then(more => ({ more }), error => ({ error }))
+    writer.kill()
+    assert.equal(Boolean(error), there(`claude/projects/p/${ID(7)}.jsonl`))
+    if (more) assert.ok(more.some(({ path }) => path === at("W7/.agent")) || !there("W7/.agent"))
 })
 
 test("switched off means stop, and the next click has a new list", async () => {
