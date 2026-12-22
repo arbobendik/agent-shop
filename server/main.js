@@ -13,7 +13,7 @@ import { sendFixedText, sendHisText } from "./messages.js"
 import { changeParent } from "./parents.js"
 import { apiRefusal, COMMON_HEADERS, LARGEST_BODY, readBody, Refusal, rightHost, sendJson } from "./requests.js"
 import { allowed, everything } from "./sessions.js"
-import { openShownFile, sendShownFile } from "./shown-files.js"
+import { openShownFile, sendShownFile, sendShownText } from "./shown-files.js"
 import { setViews, streamEvents } from "./streams.js"
 import { start } from "./watch.js"
 import { startWipe } from "./wipe.js"
@@ -51,6 +51,7 @@ const API = [
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/parent$/, changeParent, { needs: "buttons" }],
     ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/cancel$/, callOff, { needs: "buttons" }],
     ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/(approve|confirm|list|missing|resend)$/, answerJob, { needs: "buttons" }],
+    ["GET", /^\/api\/files\/([0-9a-f-]{36})\/text$/, sendShownText],
     ["POST", /^\/api\/files\/([0-9a-f-]{36})\/open$/, openShownFile, { needs: "chat" }],
     ...PANEL_API,
 ]

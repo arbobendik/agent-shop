@@ -74,7 +74,7 @@ test("what isn't a picture says why in a sentence, and nothing of it is read", a
         assert.deepEqual([(await fetched(file)).status, file.error], [404, sentence])
     }
     const { file, next } = shown("a/key.txt"), told = await next(), answer = await fetched(file)
-    assert.deepEqual([told.kind, told.error, answer.status, (await answer.text()).includes("secret")], [undefined, undefined, 404, false])
+    assert.deepEqual([told.kind, told.error, answer.status, (await answer.text()).includes("secret")], ["text/plain", undefined, 404, false])
 })
 
 test("a new version is told: written in place, moved over it, or after its folder was made anew", async () => {
