@@ -8,8 +8,8 @@ import { setTimeout as wait } from "node:timers/promises"
 import { at, ID, put, session, there } from "./world.js"
 
 put("home/hierarchy.json", "{}")
-const { newTranscript, readOn } = await import("../server/transcript.js"), { wipeList } = await import("../server/wipe-list.js"), { wipe } = await import("../server/wipe.js")
-const { applySettings, record, setHierarchy } = await import("../server/sessions.js"), { sweep } = await import("../server/sweep.js")
+const { resumeJobs } = await import("../server/jobs.js"), { newTranscript, readOn } = await import("../server/transcript.js"), { wipeList } = await import("../server/wipe-list.js"), { wipe } = await import("../server/wipe.js")
+const { applySettings, onChange, record, setHierarchy } = await import("../server/sessions.js"), { sweep } = await import("../server/sweep.js")
 applySettings({ buttons: true })
 setHierarchy({ parents: new Map(), managers: new Map(), teamOf: new Map(), unread: [] })
 
@@ -105,6 +105,27 @@ test("what nobody could know before is told in words, the conversation waits, an
     assert.deepEqual(again.keep.map(({ path }) => path), [file])
     assert.deepEqual(await wipe(again.what), [])
     assert.ok(!isThere(5) && existsSync(file))
+})
+
+test("the count is kept in the job, and after a restart it says at least", async t => {
+    await known(7)
+    for (let number = 0; number < 40; number++) put(`L7/.agent/${number}`)
+    const { what } = await agree(7), id = ID(70), saved = [], real = Date.now
+    let passed = 0
+    t.mock.method(Date, "now", () => real() + (passed += 100))
+    applySettings({ buttons: true })
+    await assert.rejects(wipe({ ...what, save() {
+        saved.push(what.gone.entries)
+        if (saved.length === 2) applySettings({ buttons: false })
+    } }), ({ message }) => message.includes(` Deleted so far: ${what.gone.entries} files and folders, `))
+    assert.ok(saved[0] > 0 && saved[1] > saved[0] && what.gone.entries >= saved[1], String([saved, what.gone.entries]))
+    applySettings({ buttons: true })
+    // What the job's file says when the service was killed after the first saving.
+    put(`home/jobs/${id}.json`, JSON.stringify({ ...what, id, kind: "wipe", session: ID(7), name: "seven", manager: null, step: "deleting", gone: { entries: saved[0], bytes: saved[0] } }))
+    const told = new Promise(resolve => onChange(({ type, job }) => type === "job" && ["done", "failed"].includes(job.step) && resolve(job.error ?? job.text)))
+    await resumeJobs()
+    // 40 files, .agent and the conversation, without those that went between the first saving and the end.
+    assert.match(await told, new RegExp(`^seven is deleted: at least ${42 - what.gone.entries + saved[0]} files and folders, `))
 })
 
 test("a program that goes on writing is named", async () => {

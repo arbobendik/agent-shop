@@ -85,7 +85,7 @@ async function sweepEntry(parent, name, path, from, rules, found) {
         const reason = rules.keep(path, stat) ?? parent.mayGo(stat) ?? (isRefused ? before.reason : null)
         if (reason) return stay(reason)
         if (stat.isDirectory()) return withHandle(await open(place, FOLDER), folder => walkFolder(folder, place))
-        await rules.act?.()
+        await rules.act?.(found)
         if (rules.act) await parent.open()
         if (rules.act) await ifThere(unlink(place))
         found.entries++
@@ -104,7 +104,7 @@ async function sweepEntry(parent, name, path, from, rules, found) {
             let isEmpty = true
             for (const child of names) if (!await sweepEntry(exit, child, join(path, child), from, rules, found)) isEmpty = false
             if (!isEmpty) return false
-            await rules.act?.()
+            await rules.act?.(found)
             if (rules.act) await parent.open()
             if (rules.act) await ifThere(rmdir(place))
             found.entries++
@@ -118,7 +118,7 @@ async function sweepEntry(parent, name, path, from, rules, found) {
 }
 
 // {entries and links: how many go, bytes, kept: [{path, reason}]}, or null when there is nothing at this path. act: missing for
-// a list, otherwise called before every single removal; it stops the walk by throwing. opens: folders of his own inside that lack only
+// a list, otherwise called before every single removal with what went so far; it stops the walk by throwing. opens: folders of his own inside that lack only
 // the right to write get it.
 export async function sweep(path, { act = null, opens = false, keepOwnLink = false, keepCheckouts = false, keep = () => null } = {}) {
     const folder = dirname(path), found = { entries: 0, bytes: 0, links: 0, kept: [] }
