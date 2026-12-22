@@ -4,6 +4,7 @@
 // It asks the gate, then becomes the real program: same process number, same input and output.
 import { setTimeout as wait } from "node:timers/promises"
 import { claim } from "../server/gate.js"
+import { ownOf, versionIn } from "./own.js"
 import { answerProbe, recall } from "./probe.js"
 import { parentOf } from "./process.js"
 
@@ -35,8 +36,17 @@ if (writesSession) {
         process.exit(1)
     }
 }
+// The extension names neither the model nor the effort of the session it resumes, and its permission mode only when it was open
+// here before. Claude Code would take his defaults then.
+const own = args.includes("--resume") ? await ownOf(session, versionIn(program)) : null
+const MODE = "--permission-mode="
+const mayBypass = args.includes("--allow-dangerously-skip-permissions")
+const mode = own?.mode === "bypassPermissions" && !mayBypass ? null : own?.mode
+const missing = [["--model", own?.model], ["--effort", own?.effort]].filter(([name, value]) => value && !args.some(arg => arg.split("=")[0] === name))
+const started = [...args.map(arg => (mode && arg.startsWith(MODE) ? MODE + mode : arg)), ...missing.flat()]
+
 const { AGENT_SHOP_INNER_WRAPPER: wrapper, ...environment } = process.env
 // His wrapper adds options for sessions, which "claude plugin list" and the like don't know.
 const isSession = args[0]?.startsWith("-")
-const command = [...(wrapper && isSession ? [wrapper] : []), program, ...args]
+const command = [...(wrapper && isSession ? [wrapper] : []), program, ...started]
 process.execve(command[0], command, environment)
