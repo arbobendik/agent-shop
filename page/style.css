@@ -170,7 +170,7 @@ dialog select:focus-visible { outline: 2px solid var(--focus); }
 #news > button { flex: none; width: 28px; height: 28px; padding: 5px; border: 0; border-radius: 9px; background: none; color: inherit; cursor: pointer; }
 #news button:focus-visible { outline: 2px solid var(--focus); }
 
-.beyond { --corner: 10px; position: absolute; min-height: 24px; padding: 0 12px; border: 0; background: var(--focus); color: var(--page); font: inherit; }
+.beyond { --corner: 10px; white-space: nowrap; position: absolute; min-height: 24px; padding: 0 12px; border: 0; background: var(--focus); color: var(--page); font: inherit; }
 #beyond-left { left: 0; }
 #beyond-right { right: 0; }
 #beyond-top { top: 0; }
@@ -255,7 +255,7 @@ dialog select:focus-visible { outline: 2px solid var(--focus); }
 .later[hidden], .later :is([hidden], p:empty) { display: none; }
 .reader form { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; padding: 10px 12px; border-top: 1px solid var(--area); }
 .reader form[hidden] { display: none; }
-.reader textarea { resize: none; padding: 7px 10px; border: 1px solid var(--line); background: var(--page); color: inherit; font: inherit; }
+.reader textarea { resize: none; min-width: 0; width: 100%; padding: 7px 10px; border: 1px solid var(--line); background: var(--page); color: inherit; font: inherit; }
 .reader textarea:focus-visible { outline: 2px solid var(--focus); }
 .reader form p { grid-column: 1 / -1; color: var(--soft); font-size: 12px; }
 .reader form p:empty { display: none; }
