@@ -5,6 +5,7 @@ import { mkdirSync, readdirSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { Background } from "./background.js"
 import { installedExtension } from "./extension.js"
+import { Parcels } from "./parcels.js"
 import { parentOf } from "./process.js"
 import { SOCKETS, startUnit } from "./unit.js"
 import { FRAMES_PORT } from "../server/config.js"
@@ -21,6 +22,7 @@ export class Panels {
     // emit puts an event of the contract on the stream.
     constructor(emit) {
         this.emit = emit
+        this.parcels = new Parcels(emit)
         mkdirSync(SOCKETS, { recursive: true, mode: 0o700 })
         // The background processes that outlived the last service.
         for (const key of readdirSync(SOCKETS)) this.add(key).connect(join(SOCKETS, key))
@@ -29,6 +31,7 @@ export class Panels {
     add(key) {
         const background = new Background({
             onMessage: (from, message) => this.receive(from, message),
+            takeWhole: line => this.parcels.take(line),
             onEnd: (from, reason) => {
                 for (const panel of from.panels.keys()) this.emit({ type: "closed", panel, reason })
                 if (this.backgrounds.get(key) !== from) return

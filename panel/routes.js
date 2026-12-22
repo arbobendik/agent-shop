@@ -85,7 +85,15 @@ async function sendFile(request, response, [, area, name]) {
     response.end(await readFile(file))
 }
 
+function sendParcel(request, response, [, id]) {
+    const line = panels.parcels.fetch(id)
+    if (!line) throw new Refusal(404, "This part of the chat isn't there any more.")
+    response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store", "content-length": line.length })
+    response.end(line)
+}
+
 export const PANEL_API = [
+    ["GET", new RegExp(`^/api/parcels/${PANEL}$`), sendParcel],
     ["GET", /^\/api\/panels$/, (request, response) => sendJson(response, 200, panels.list())],
     ["POST", /^\/api\/panels$/, openPanel],
     [
