@@ -1,0 +1,40 @@
+#!/usr/bin/env node
+// Without an ending in its name: the extension runs a .js file in a way of its own.
+// The extension starts every program of a session through this one (claudeCode.claudeProcessWrapper).
+// It asks the gate, then becomes the real program: same process number, same input and output.
+import { setTimeout as wait } from "node:timers/promises"
+import { claim } from "../server/gate.js"
+import { answerProbe, recall } from "./probe.js"
+import { parentOf } from "./process.js"
+
+const RESUME = /^--resume=(.+)$/
+const LONGEST_WAIT = 10_000
+const [program, ...given] = process.argv.slice(2)
+// "--resume ID" with a space: wake.sh of the other teams looks for that spelling.
+const args = given.flatMap(arg => (RESUME.test(arg) ? ["--resume", RESUME.exec(arg)[1]] : [arg]))
+const session = args[args.indexOf("--resume") + 1]
+const writesSession = args.includes("--resume") && !args.includes("--fork-session")
+
+const known = process.env.CLAUDE_CODE_CONFIG_PROBE && recall(process.env.AGENT_SHOP_HOME, process.cwd())
+if (known) {
+    await answerProbe(known)
+    process.exit(0)
+}
+
+if (writesSession) {
+    const until = Date.now() + LONGEST_WAIT
+    let answer = await claim(session)
+    // A view that starts anew has just ended its earlier program, a sibling of this one: wait until that is gone.
+    while (!answer.ok && [process.ppid, undefined].includes(parentOf(answer.held.pid)) && Date.now() < until) {
+        await wait(100)
+        answer = await claim(session)
+    }
+    if (!answer.ok) {
+        const { pid, kind, name } = answer.held
+        console.error(`agent-shop: session ${session} is held by process ${pid} (${name ?? kind}); not started.`)
+        process.exit(1)
+    }
+}
+const { AGENT_SHOP_INNER_WRAPPER: wrapper, ...environment } = process.env
+const command = [...(wrapper ? [wrapper] : []), program, ...args]
+process.execve(command[0], command, environment)
