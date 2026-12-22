@@ -1,0 +1,85 @@
+// What the service knows of a session from its transcript: the end of the file, then only what is appended.
+import { constants, open } from "node:fs/promises"
+import { readFacts } from "./facts.js"
+import { eachLine, findStart, parse } from "./tail.js"
+
+// Facts are counted over the last two hours before the session's last entry.
+const WINDOW = 2 * 3600e3
+const HEAD = 1 << 18
+const TITLE_LENGTH = 100
+
+export const newTranscript = file => ({
+    file, offset: 0, since: null, title: null, prompt: null, folder: null, model: null, effort: null, lastActivity: null,
+    errors: [], failedTests: [], calls: new Map(), unreadable: 0,
+    // Trouble that lasts until the next good outcome of the same kind.
+    apiTrouble: null, testTrouble: null, turnOpen: false,
+})
+
+const promptText = content => {
+    const text = typeof content === "string" ? content : content.find(part => part.type === "text")?.text ?? ""
+    return (text.match(/<command-args>([^]*?)<\/command-args>/)?.[1] ?? text).replace(/^(?:\s*\/\w+)+\s+/, "").trim()
+}
+
+function describe(transcript, entry) {
+    if (entry.type === "ai-title") transcript.title = entry.aiTitle
+    if (entry.type === "custom-title") transcript.title = entry.customTitle
+    if (entry.cwd && !entry.isSidechain) transcript.folder ??= entry.cwd
+    if (entry.type === "assistant" && !entry.isSidechain && entry.message.model !== "<synthetic>") {
+        transcript.model = entry.message.model
+        transcript.effort = entry.effort ?? null
+    }
+    if (entry.type === "user" && !entry.isMeta && !entry.isSidechain && !transcript.prompt) {
+        const text = promptText(entry.message.content)
+        if (text && !text.startsWith("<")) transcript.prompt = Buffer.from(text.split("\n")[0].slice(0, TITLE_LENGTH)).toString()
+    }
+}
+
+// Whether the session still owed an answer after this entry.
+function turnOpen(entry, before) {
+    if (entry.type === "assistant") return !["end_turn", "stop_sequence", "max_tokens", "refusal"].includes(entry.message.stop_reason)
+    if (entry.type !== "user" || entry.isMeta) return before
+    return !/^(?:<local-command|\[Request interrupted)/.test(promptText(entry.message.content))
+}
+
+function add(transcript, entry) {
+    describe(transcript, entry)
+    const at = Date.parse(entry.timestamp)
+    if (entry.isSidechain || !["user", "assistant", "system"].includes(entry.type) || !at) return
+    transcript.since ??= at
+    transcript.lastActivity = at
+    transcript.turnOpen = turnOpen(entry, transcript.turnOpen)
+    const { error, failedTest, passedTest } = readFacts(entry, transcript.calls)
+    if (entry.type === "assistant") transcript.apiTrouble = entry.isApiErrorMessage ? { text: error, at } : null
+    if (failedTest) transcript.testTrouble = { text: `The newest test run failed: ${failedTest}`, at }
+    if (passedTest) transcript.testTrouble = null
+    if (error) transcript.errors.push({ text: error, at })
+    // The same result looked at twice is one failed test run.
+    if (failedTest && !transcript.failedTests.some(seen => seen.text === failedTest)) transcript.failedTests.push({ text: failedTest, at })
+    transcript.since = Math.max(transcript.since, at - WINDOW)
+    for (const list of [transcript.errors, transcript.failedTests]) while (list[0]?.at < at - WINDOW) list.shift()
+}
+
+// Reads what is new. Answers false when the file is gone.
+export async function readOn(transcript) {
+    // Without waiting for the other end, should it be a pipe.
+    const handle = await open(transcript.file, constants.O_RDONLY | constants.O_NONBLOCK).then(opened => opened, error => error.code === "ENOENT" ? null : Promise.reject(error))
+    if (!handle) return false
+    const failure = await readNew(transcript, handle).then(() => null, error => error)
+    await handle.close()
+    if (failure) throw failure
+    return true
+}
+
+async function readNew(transcript, handle) {
+    const stat = await handle.stat(), { size } = stat
+    if (!stat.isFile()) throw new Error("This isn't a file")
+    if (size < transcript.offset) Object.assign(transcript, newTranscript(transcript.file))
+    const take = use => line => parse(line).then(entry => use(transcript, entry)).catch(() => { transcript.unreadable++ })
+    if (!transcript.offset) {
+        transcript.offset = await findStart(handle, size, WINDOW)
+        await eachLine(handle, 0, Math.min(HEAD, transcript.offset), take(describe))
+        // The first line of the tail is cut; it doesn't count as unreadable.
+        if (transcript.offset) transcript.unreadable = -1
+    }
+    transcript.offset = await eachLine(handle, transcript.offset, size, take(add))
+}
