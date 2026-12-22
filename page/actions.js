@@ -65,6 +65,7 @@ export function createActions() {
       const button = element("button", { class: "squircle", tabindex: buttons[0].getAttribute("tabindex") }, label);
       button.addEventListener("click", async () => {
         const problem = await press();
+        words.querySelector(".problem")?.remove();
         if (problem) words.append(element("span", { class: "problem" }, problem));
       });
       return button;
