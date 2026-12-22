@@ -8,11 +8,11 @@ export const sizeOf = (bytes) => {
 
 // A question in the middle of the page. The browser keeps the focus inside and lets Escape cancel. Cancel has the focus
 // at the start and nothing here is a form, so Enter never does what the coloured button does.
-export function openDialog(title, doIt, act) {
+export function openDialog(title, doIt, act, { tone = "dangerous", leave = "Cancel" } = {}) {
   const content = element("div", { class: "content", tabindex: "-1" });
   const trouble = element("p", { class: "stopped", role: "alert" });
-  const cancel = element("button", { class: "squircle", autofocus: "" }, "Cancel");
-  const go = element("button", { class: "squircle dangerous", disabled: "" }, doIt);
+  const cancel = element("button", { class: "squircle", autofocus: "" }, leave);
+  const go = element("button", { class: `squircle ${tone}`, disabled: "" }, doIt);
   const node = element("dialog", { class: "squircle", "aria-label": title }, element("h2", {}, title), content, trouble, element("footer", {}, cancel, go));
   cancel.addEventListener("click", () => node.close());
   go.addEventListener("click", async () => {

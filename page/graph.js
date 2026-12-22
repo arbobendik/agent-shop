@@ -141,7 +141,7 @@ export const settleAction = (event) => boxes.get(event.id)?.actions.settled(even
 export function showSession(session, managerName) {
   const box = boxes.get(session.id);
   updateBox(box, session, managerName);
-  box.actions.update(session, actionsOn);
+  box.actions.update(session, actionsOn, managerName);
 }
 
 export function markFound(found) {
