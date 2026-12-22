@@ -98,8 +98,9 @@ main { flex: 1; min-height: 0; display: flex; }
 .picture.old { filter: grayscale(.6) brightness(.6); }
 .whole { opacity: 0; background: #121214; }
 .edge, .words-shown, .whole, .picture { transition: opacity .2s .1s, filter .2s .1s; }
-/* Under the mouse or with the focus a box shows its whole picture. Over card and buttons everything stays to be read, as does a question. */
-.box:has(.whole):is(:hover:not(:has(:is(.edge, .actions):hover)), :has(.open:focus-visible)):not(:has(.line:not([hidden]))) { .edge, .words-shown { opacity: 0; } .whole { opacity: 1; } .picture { filter: none; } }
+/* Under the mouse a box shows its whole picture. Over card and buttons everything stays to be read, as does a question; with the focus, too,
+   which rests on a box and has to say on which. */
+.box:has(.whole):hover:not(:has(:is(.edge, .actions):hover)):not(:has(.line:not([hidden]))) { .edge, .words-shown { opacity: 0; } .whole { opacity: 1; } .picture { filter: none; } }
 .has-picture .background { cursor: zoom-in; }
 .has-picture .background:hover { text-decoration: underline; }
 
