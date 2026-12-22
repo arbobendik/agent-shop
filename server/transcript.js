@@ -1,7 +1,7 @@
 // What the service knows of a session from its transcript: the end of the file, then only what is appended.
 import { basename } from "node:path"
 import { readFacts } from "./facts.js"
-import { pictureIn } from "./seen.js"
+import { lastSentence, pictureIn } from "./seen.js"
 import { eachLine, findStart, openFile, parse } from "./tail.js"
 
 // Facts are counted over the last two hours before the session's last entry.
@@ -14,8 +14,8 @@ export const newTranscript = file => ({
     errors: [], failedTests: [], calls: new Map(), unreadable: 0,
     // Trouble that lasts until the next good outcome of the same kind.
     apiTrouble: null, testTrouble: null, turnOpen: false,
-    // The newest picture it has seen, and when it was given what it works on now.
-    picture: null, taskSince: null,
+    // The newest picture it has seen, when it was given what it works on now, and the last sentence it said.
+    picture: null, taskSince: null, said: null,
 })
 
 const promptText = content => {
@@ -59,7 +59,12 @@ const isTask = ({ type, isMeta, origin, message }) => type === "user" && (!isMet
 
 function noteWork(transcript, entry, position, wasOpen, at) {
     transcript.picture = pictureIn(entry, position, basename(transcript.file, ".jsonl")) ?? transcript.picture
-    if (!wasOpen && isTask(entry)) transcript.taskSince = at
+    if (!wasOpen && isTask(entry)) {
+        transcript.taskSince = at
+        transcript.calls.clear()
+    }
+    const text = entry.type === "assistant" && entry.message.content.findLast(part => part.type === "text")?.text
+    if (text) transcript.said = lastSentence(text)
 }
 
 function add(transcript, entry, position) {

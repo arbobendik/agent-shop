@@ -1,4 +1,5 @@
 // What went wrong in a session, read from the entries of its transcript.
+import { callText } from "./seen.js"
 
 // A command whose last part is one of these says "no match" or "different" with exit code 1; that is an answer, not an error.
 const ASKING_COMMAND = /^\s*(?:\w+=\S*\s+)*(?:grep|egrep|rg|pgrep|diff|cmp|test|\[|\[\[|which|git diff|git grep)(?:\s|$)/
@@ -62,7 +63,7 @@ export function readFacts(entry, calls) {
     if (entry.type === "assistant") {
         if (entry.isApiErrorMessage) return { error: shorten(plain(entry.message.content)) }
         for (const part of entry.message.content)
-            if (part.type === "tool_use") calls.set(part.id, { tool: part.name, command: part.input?.command ?? "" })
+            if (part.type === "tool_use") calls.set(part.id, { tool: part.name, command: part.input?.command ?? "", text: callText(part.name, part.input) })
     }
     if (entry.type !== "user" || !Array.isArray(entry.message.content)) return {}
     const facts = {}

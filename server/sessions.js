@@ -42,10 +42,13 @@ function trouble({ transcript, holder }) {
     return transcript.testTrouble && { kind: "tests", ...transcript.testTrouble }
 }
 
-// What its box shows first.
-function show({ transcript }) {
-    const { place, at } = transcript?.picture ?? {}
-    return { picture: place ? { address: `/picture/${basename(transcript.file, ".jsonl")}/${place}`, at, before: at < transcript.taskSince } : null }
+// What its box shows first, as the service finds it: what it does just now or said last, and the newest picture it has seen.
+function show({ transcript, holder }) {
+    const call = holder && transcript?.turnOpen ? [...transcript.calls.values()].at(-1) : null, { place, at } = transcript?.picture ?? {}
+    return {
+        text: call?.text ?? transcript?.said ?? call?.tool ?? null, bad: Boolean(transcript?.apiTrouble), own: "found",
+        picture: place ? { address: `/picture/${basename(transcript.file, ".jsonl")}/${place}`, at, before: at < transcript.taskSince } : null,
+    }
 }
 
 function describe(id) {
