@@ -101,6 +101,23 @@ main { flex: 1; min-height: 0; display: flex; }
 @container (width < 90px) { .facts li:nth-child(3) { display: none; } }
 @media (prefers-reduced-motion: reduce) { .box, #alone { transition: none; } }
 
+.actions { position: absolute; left: 5.5cqw; right: 5.5cqw; bottom: 5.5cqw; cursor: default; }
+.actions[hidden], .line[hidden] { display: none; }
+.buttons { display: flex; justify-content: space-between; }
+.buttons button { --corner: 46%; position: relative; width: 15.5cqw; height: 15.5cqw; border: 0; background: var(--tone); color: var(--ink); cursor: pointer; }
+/* An edge in the colour of the state, like the card's: seen on any background. */
+.actions .face { display: block; background: var(--card); }
+.buttons .face { --corner: 46%; position: absolute; inset: max(1px, .6cqw); display: grid; place-items: center; }
+.buttons svg { width: 60%; height: 60%; }
+.buttons button:hover .face { background: var(--empty); }
+.buttons button:focus-visible { outline: 0; }
+.buttons button:focus-visible .face { background: var(--focus); color: var(--page); }
+.buttons button:disabled { opacity: .5; cursor: default; }
+.line { --corner: 6cqw; margin-bottom: 2cqw; padding: max(1.5px, .7cqw); background: var(--tone); font-size: clamp(9.5px, calc(4.1cqw + 4px), 16px); line-height: 1.16; }
+.line .face { padding: 1.6cqw 3.5cqw; max-height: 38cqw; overflow: auto; overflow-wrap: anywhere; }
+.line.failed { color: var(--stopped); cursor: pointer; }
+.line.waits { color: var(--waiting); }
+
 .beyond { --corner: 12px; position: absolute; min-height: 32px; padding: 0 14px; border: 0; background: var(--focus); color: var(--page); font: inherit; }
 #beyond-left { left: 10px; top: 50%; }
 #beyond-right { right: 10px; top: 50%; }
