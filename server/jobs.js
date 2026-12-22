@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { SHOP_HOME } from "./config.js"
 import { attempt } from "./queue.js"
 import { Refusal } from "./requests.js"
-import { setJob, tell } from "./sessions.js"
+import { allowed, setJob, tell } from "./sessions.js"
 import { parse } from "./tail.js"
 
 export const JOBS = join(SHOP_HOME, "jobs")
@@ -13,6 +13,12 @@ const open = new Map() // session: its job, also one that failed
 const kinds = new Map() // kind: the function that goes on with a job of this kind
 
 export const jobKind = (kind, goOn) => kinds.set(kind, goOn)
+
+// Asked before every step that changes something. What it stopped goes on only by a new click with a new list.
+export class Stopped extends Error {}
+export const mayGoOn = () => {
+    if (!allowed.buttons) throw new Stopped(`Stopped: "buttons" is switched off.`)
+}
 
 const fileOf = ({ id }) => join(JOBS, `${id}.json`)
 
@@ -37,8 +43,12 @@ export async function finishJob(job, text) {
     publishJob({ ...job, step: "done", text, since: Date.now() })
 }
 
-// A failure stops the job where it is; the page shows the sentence.
-const goOn = job => attempt(`Job ${job.kind} of ${job.name}`, () => kinds.get(job.kind)(job).catch(error => saveJob(job, { error: error.message, step: "failed" })))
+// A failure stops the job where it is; the page shows the sentence, also when the disk is full.
+const goOn = job => attempt(`Job ${job.kind} of ${job.name}`, () => kinds.get(job.kind)(job).catch(({ message }) =>
+    saveJob(job, { error: message, step: "failed" }).catch(error => {
+        publishJob(job)
+        throw error
+    })))
 
 // One job per session at a time. A failed one gives way.
 export async function newJob(kind, more) {
@@ -46,8 +56,12 @@ export async function newJob(kind, more) {
     if (before && before.step !== "failed") throw new Refusal(409, `A ${before.kind} of this session is running already.`)
     const job = { id: randomUUID(), kind, step: "new", text: "", ...more }
     open.set(job.session, job)
+    await saveJob(job).catch(({ code }) => {
+        before ? open.set(job.session, before) : open.delete(job.session)
+        setJob(job.session, null)
+        throw new Refusal(507, `Nothing was done: the job can't be saved on the disk (${code}).`)
+    })
     if (before) await rm(fileOf(before), { force: true })
-    await saveJob(job)
     goOn(job)
     return job
 }
