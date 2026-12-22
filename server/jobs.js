@@ -39,7 +39,7 @@ export async function callOff(request, response, [, id]) {
     sendJson(response, 200, {})
 }
 
-const fileOf = ({ id }) => join(JOBS, `${id}.json`)
+export const fileOf = ({ id }) => join(JOBS, `${id}.json`)
 // Texts that agents write for a job.
 export const folderOf = id => join(JOBS, id)
 
@@ -64,8 +64,8 @@ export function saveJob(job, change = {}) {
 }
 
 function publishJob(job) {
-    const { id, kind, session, name, step, text, since, needs = null, draft, list, missing, newSession, error = null } = job
-    const shown = { id, kind, session, name, step, text, since, needs, draft, list, missing, newSession, error, keepsAgent: keepsAgent(job), takesAgent: job.takesAgent === true }
+    const { id, kind, session, name, step, text, since, needs = null, draft, list, missing, newSession, error = null, willDelete, willStay } = job
+    const shown = { id, kind, session, name, step, text, since, needs, draft, list, missing, newSession, error, willDelete, willStay, takesAgent: job.takesAgent === true }
     setJob(session, step === "done" ? null : shown)
     tell({ type: "job", job: shown })
 }

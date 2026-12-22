@@ -1,6 +1,6 @@
 // What the service writes to an agent and its manager during a copy or a swap.
 import { join } from "node:path"
-import { keepsAgent } from "./jobs.js"
+import { fileOf, keepsAgent } from "./jobs.js"
 import { quoted } from "./quoted.js"
 import { transcriptOf } from "./sessions.js"
 
@@ -45,13 +45,13 @@ export const itIsOff = ({ kind, name, session }) => `${FROM} the ${kind} of sess
 
 export const tellManager = (job, holder) => `${FROM} the copy of ${agent(job)} runs: session ${job.newSession}, folder ${quoted(job.newFolder)}. You are its manager. ${reach(holder, job.newSession)}`
 
-// What the deletion leaves of the folder, for the manager to judge.
+// What goes and what stays, for the manager to judge.
 function whatStays(job) {
     const folder = join(job.folder, ".agent")
     if (keepsAgent(job)) return `Nothing in its folder is deleted: ${quoted(folder)} stays whole, because the new session goes on working there.`
-    if (job.agreed.includes(folder)) return `Of its folder ${quoted(folder)} is deleted, too, as the owner chose${job.newFolder === job.folder ? "; what was made or changed there since the new session's start stays" : ""}. Everything else in the folder stays.`
+    if (job.willDelete.some(({ path }) => path === folder)) return `Of its folder ${quoted(folder)} is deleted, too, as the owner chose${job.newFolder === job.folder ? "; what was made or changed there since the new session's start stays" : ""}. Everything else in the folder stays.`
     return `Nothing in its folder is deleted without a further question to the owner.`
 }
 
 export const askManagerToConfirm = (job, holder, path) => `${FROM} the replacement of ${agent(job)} runs: session ${job.newSession}, folder ${quoted(job.newFolder)}, transcript ${quoted(job.newTranscript)}. You are its manager. ${reach(holder, job.newSession)}
-Look whether it has understood its prompt and works. If so, write one sentence on what you saw with the Write tool to ${path}; only your own Write call counts. The old session is then permanently deleted without a further question. ${whatStays(job)} If not, don't write it and tell the owner; nothing is deleted until then.`
+Look whether it has understood its prompt and works. If so, write one sentence on what you saw with the Write tool to ${path}; only your own Write call counts. The old session is then permanently deleted without a further question. ${whatStays(job)} Exactly what goes (${job.willDelete.length} entries) and what stays stands in ${fileOf(job)} under willDelete and willStay; agreed there is only what the owner agreed to at the click. If not, don't write it and tell the owner; nothing is deleted until then.`

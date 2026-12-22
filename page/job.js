@@ -1,10 +1,10 @@
 import { element } from "/box.js";
 import { openDialog, waysToGoOn } from "/dialog.js";
 import { goalFields } from "/goal.js";
-import { askWhatNow, leftToHeir } from "/missing.js";
+import { askWhatNow } from "/missing.js";
 import { newChatButton } from "/new-chat.js";
 import { call } from "/stream.js";
-import { confirmWithList } from "/wipe.js";
+import { confirmWithList, whatGoes } from "/wipe.js";
 
 // These can't be called off any more, unless something is asked first.
 const FIRM = ["deleting", "failed"];
@@ -22,7 +22,7 @@ function checkText(session, job) {
 
 function confirmNew(session, job) {
   const dialog = openDialog("Does the new session work?", `It works, delete ${session.name}`, () => answer(job, "confirm", {}), { leave: "Later", job });
-  dialog.fill(element("p", {}, `${reason(session, job)} ${session.name} is then deleted for good, as you saw it in the list.${leftToHeir(session, job)}`), newChatButton(job, dialog.close));
+  dialog.fill(element("p", {}, `${reason(session, job)} ${session.name} is then deleted for good, as listed here.`), newChatButton(job, dialog.close), ...whatGoes(job));
 }
 
 const showNewList = (session, job) => confirmWithList(session, {

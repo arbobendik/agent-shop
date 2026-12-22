@@ -101,8 +101,22 @@ const hasNews = (list, { seen, former, kept, folder }) => list.delete.some(({ ki
     || list.formerSessions.some(({ id }) => !former.includes(id))
     || list.keep.some(({ path, reason }) => `${path}/`.startsWith(`${folder}/.agent/`) && ![FROM_SUCCESSOR, FOR_SUCCESSOR].includes(reason) && !kept.includes(path))
 
+const successorOf = job => job.newFolder === job.folder ? { id: job.newSession, since: job.startedAt, keepsAgent: keepsAgent(job) } : null
+
+// Whoever confirms the new session reads in the job's record what goes then, by the rule in force and not by what was agreed to at
+// the click. It is made anew before the manager is asked, and when the service starts while a job waits for the answer.
+async function foresee(job) {
+    const list = await wipeList(job.session, successorOf(job))
+    if (!list) throw new Error("The old session isn't there any more.")
+    const isLater = ({ kind, path }) => kind === "agent" && !job.agreed.includes(path)
+    await saveJob(job, {
+        willDelete: list.delete.filter(entry => !isLater(entry)),
+        willStay: [...list.delete.filter(isLater).map(({ path }) => ({ path, reason: "It goes only if the owner says so in a further question." })), ...list.keep],
+    })
+}
+
 async function deleteOld(job) {
-    const successor = job.newFolder === job.folder ? { id: job.newSession, since: job.startedAt, keepsAgent: keepsAgent(job) } : null
+    const successor = successorOf(job)
     while (!job.deleting) {
         await waitForFirstAnswer(job, job.newSession)
         const list = await wipeList(job.session, successor)
@@ -124,12 +138,16 @@ async function deleteOld(job) {
     await saveJob(job, { more: alsoStays(await wipe({ ...job, id: job.session, successor })) })
 }
 
-const writeToConfirm = job => async () => texts.askManagerToConfirm(job, holderOf(job.newSession), await newDecision(job, "confirmed"))
+const writeToConfirm = job => async () => {
+    await foresee(job)
+    return texts.askManagerToConfirm(job, holderOf(job.newSession), await newDecision(job, "confirmed"))
+}
 const askToConfirm = async job => {
     await waitForFirstAnswer(job, job.newSession)
     await send(job, job.manager.id, writeToConfirm(job))
 }
 async function confirm(job) {
+    await foresee(job)
     if (!job.manager) return ask(job, "confirm", {})
     const { his, ...file } = await waitOrAsk(job, {
         who: job.manager, role: "manager", what: "confirmation", isIt: name => isDecision(job, "confirmed")(name), write: writeToConfirm(job), accept: () => true,
