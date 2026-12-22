@@ -82,7 +82,12 @@ export class Background {
             if (message.viewType === CHAT_VIEW && this.opening.length > 0) this.opening.shift()(message)
             else this.onMessage(this, message)
         },
-        reveal: message => (this.opening.length > 0 ? this.opening.shift()(message) : this.onMessage(this, message)),
+        // A chat that is there already. The last service may have ended before it heard of it; then this one hears of it here.
+        reveal: message => {
+            if (!this.panels.has(message.panel)) this.panels.set(message.panel, {})
+            if (this.opening.length > 0) this.opening.shift()(message)
+            else this.onMessage(this, message)
+        },
         unopened: ({ reason }) => this.opening.shift()?.(reason),
         view: ({ request, ...view }) => {
             this.views.get(request)(view)
@@ -99,7 +104,7 @@ export class Background {
     }
     receive(message) {
         // Said about a panel that is closed by now.
-        if (message.panel && message.type !== "opened" && !this.panels.has(message.panel)) return
+        if (message.panel && !["opened", "reveal"].includes(message.type) && !this.panels.has(message.panel)) return
         const handle = this.RECEIVE[message.type]
         if (handle) handle(message)
         else this.onMessage(this, message)
