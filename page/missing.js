@@ -25,7 +25,7 @@ export function askWhatNow(session, job, send) {
   const dialog = openDialog(`${name} didn't ${confirms ? "confirm the new session" : "write the text"}`, Object.values(ways)[0].doIt,
     () => send({ choice: chosen(), ...(chosen() === "write" && goal && { text: goal.text() }) }), { tone: "calm", leave: "Later", job });
   dialog.fill(
-    element("p", {}, confirms ? "So nothing is deleted. Perhaps it had a reason:" : `${job.text}.`),
+    element("p", {}, confirms && answer ? "So nothing is deleted. Perhaps it had a reason:" : `${job.text}.`),
     ...(answer ? [element("section", {}, element("h3", {}, "It said last"), element("blockquote", {}, answer))] : []),
     ...(confirms ? [newChatButton(job, dialog.close)] : []),
     node,
