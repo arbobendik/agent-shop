@@ -23,7 +23,7 @@ async function removeOne({ path, kind }, { id, folder, projects, successor }) {
     mayGoOn()
     if (kind === "lines") return eraseHistory(id, HISTORY)
     if (kind === "entry") return setParent(id, undefined)
-    const isAgent = kind === "agent" && isAbsolute(folder) && folder === normalize(folder) && path === join(folder, ".agent")
+    const isAgent = kind === "agent" && !successor?.keepsAgent && isAbsolute(folder) && folder === normalize(folder) && path === join(folder, ".agent")
     if (!isAgent && !isOwnPlace(path, id)) throw new Error(`${path} isn't a place of this session; nothing there is touched.`)
     const doubt = isAgent && await folderDoubt(id, folder, projects)
     // The transcript goes last, so all has gone once; what somebody wrote anew stays, and the end tells it.
@@ -33,7 +33,7 @@ async function removeOne({ path, kind }, { id, folder, projects, successor }) {
 }
 
 // what: {id, folder, process, projects, agreed: the paths he saw, former: the ended sessions he saw, kept: the paths of which he
-// saw that they stay, successor: {id, since} after a swap}. Nothing goes that isn't agreed. Answers what else stayed: [{path, reason}].
+// saw that they stay, successor: {id, since, keepsAgent} after a swap}. Nothing goes that isn't agreed. Answers what else stayed: [{path, reason}].
 export async function wipe({ id, folder, process, projects, agreed, former = [], kept = [], successor = null }) {
     const lock = join(SHOP_HOME, "locks", id), isAgent = path => path === join(folder ?? "", ".agent"), isTranscript = path => basename(path) === `${id}.jsonl`
     const now = async () => {

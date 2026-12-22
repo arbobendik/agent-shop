@@ -79,6 +79,7 @@ async function trackedIn(folder) {
 // The rules for a folder .agent: checkouts and what git tracks stay, and the folder itself if it is a link.
 // Of a successor, who started in the same folder, stays what was made or changed since then.
 export const FROM_SUCCESSOR = "It is from after the new session's start."
+export const FOR_SUCCESSOR = "Its successor goes on working there."
 export async function agentRules(folder, successor = null) {
     const { paths, unknown } = await trackedIn(folder)
     return { keepOwnLink: true, keepCheckouts: true, keep: (path, stat) => unknown ?? (paths.has(path) ? "Git tracks it."
@@ -101,6 +102,7 @@ const projectsOf = async (id, keep) => {
 // What lies there now: {found: [{path, kind, bytes, links}], keep: [{path, reason}], ended}. projects: folders in
 // ~/.claude/projects that had files of the session; they give the names of its temporary folders and logs. former: the ended
 // sessions of the same folder he has seen in a list; with somebody else among them now the .agent folder stays.
+// successor: {id, since, keepsAgent: the .agent folder is its own now}.
 export async function belongings({ id, folder, pid = null, projects, former = null, successor = null }) {
     const keep = [], found = []
     const { lines, shared } = await historyOf(id), pasted = await list(join(CLAUDE_HOME, "paste-cache"), keep)
@@ -112,7 +114,8 @@ export async function belongings({ id, folder, pid = null, projects, former = nu
         join(BACKGROUNDS, `${id}.html`), ...["log", "prompt", "wrapped"].map(kind => join(SHOP_HOME, "starts", `${id}.${kind}`)), join(SHOP_HOME, "kept", `${id}.json`),
         ...projects.flatMap(project => [join(TEMPORARY, project, id), join(PROJECTS, project, id)]),
     ]
-    const agent = folder && join(folder, ".agent"), inAgent = agent && await sweep(agent, await agentRules(folder, successor))
+    const agent = folder && join(folder, ".agent"), inAgent = agent && !successor?.keepsAgent && await sweep(agent, await agentRules(folder, successor))
+    if (agent && successor?.keepsAgent) keep.push({ path: agent, reason: FOR_SUCCESSOR })
     const others = inAgent ? await neighbours(id, folder, pid, successor) : { reason: null, ended: [] }, { ended } = others
     const unseen = former && ended.find(({ id }) => !former.includes(id))
     const reason = others.reason ?? (unseen ? `${unseen.name} worked in this folder, too, which the list didn't say.` : null)

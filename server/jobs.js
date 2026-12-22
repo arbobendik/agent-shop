@@ -78,6 +78,9 @@ export async function finishJob(job, text) {
     publishJob({ ...job, needs: null, draft: undefined, list: undefined, missing: undefined, step: "done", text, since: Date.now() })
 }
 
+// A successor in the same folder goes on working in its .agent, so that stays, unless he ticked it in the popup of the swap.
+export const keepsAgent = ({ kind, folder, newFolder, takesAgent }) => kind === "swap" && newFolder === folder && takesAgent !== true
+
 // A failure stops the job where it is; the page shows the sentence, also when the disk is full.
 const goOn = job => attempt(`Job ${job.kind} of ${job.name}`, () => kinds.get(job.kind)(job).catch(({ message }) =>
     saveJob(job, { error: message, step: "failed" }).catch(error => {

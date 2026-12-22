@@ -9,11 +9,11 @@ import { isWrapped, startSession } from "./gate.js"
 import { replaceManager, setParent } from "./hierarchy.js"
 import { ask, goThrough, send } from "./job-steps.js"
 import { waitOrAsk } from "./missing.js"
-import { folderOf, jobKind, saveJob, stopIfCalledOff } from "./jobs.js"
+import { folderOf, jobKind, keepsAgent, saveJob, stopIfCalledOff } from "./jobs.js"
 import { Refusal } from "./requests.js"
 import { environment, holderOf, sessionOfId, transcriptOf } from "./sessions.js"
 import { waitForFirstAnswer } from "./waiting.js"
-import { FROM_SUCCESSOR, wipeList } from "./wipe-list.js"
+import { FOR_SUCCESSOR, FROM_SUCCESSOR, wipeList } from "./wipe-list.js"
 import { agreedPaths, alsoStays, notice, seenIn, wipe } from "./wipe.js"
 
 const FOLDER_LINE = /^folder:[ \t]*(\/[^\r\n]*?)[ \t]*(?:\r?\n|$)/i
@@ -55,9 +55,11 @@ async function readText(job, text) {
     if (typeof text !== "string") throw new Refusal(400, "The text is missing.")
     const [line, folder = job.folder] = text.match(FOLDER_LINE) ?? [""], prompt = text.slice(line.length).trim()
     if (!line && ANY_FOLDER_LINE.test(text)) throw new Refusal(400, "The folder must be a whole path that begins with /.")
-    if (!(await stat(folder).then(found => found.isDirectory(), () => false))) throw new Refusal(400, `The folder ${folder} doesn't exist.`)
+    const [found, old] = await Promise.all([folder, job.folder].map(path => stat(path).then(found => found, () => null)))
+    if (!found?.isDirectory()) throw new Refusal(400, `The folder ${folder} doesn't exist.`)
     if (!prompt) throw new Refusal(400, "The text is empty.")
-    return { newFolder: folder, prompt }
+    // The same folder under another name is the same one: what is in it belongs to the new session, too.
+    return { newFolder: found.dev === old?.dev && found.ino === old.ino ? job.folder : folder, prompt }
 }
 
 const askToApprove = job => send(job, job.manager.id, writeForApproval(job))
@@ -97,10 +99,10 @@ async function start(job) {
 // they are the session's, and what the new session made there stays anyway.
 const hasNews = (list, { seen, former, kept, folder }) => list.delete.some(({ kind, path }) => kind === "agent" && !seen.includes(path))
     || list.formerSessions.some(({ id }) => !former.includes(id))
-    || list.keep.some(({ path, reason }) => `${path}/`.startsWith(`${folder}/.agent/`) && reason !== FROM_SUCCESSOR && !kept.includes(path))
+    || list.keep.some(({ path, reason }) => `${path}/`.startsWith(`${folder}/.agent/`) && ![FROM_SUCCESSOR, FOR_SUCCESSOR].includes(reason) && !kept.includes(path))
 
 async function deleteOld(job) {
-    const successor = job.newFolder === job.folder ? { id: job.newSession, since: job.startedAt } : null
+    const successor = job.newFolder === job.folder ? { id: job.newSession, since: job.startedAt, keepsAgent: keepsAgent(job) } : null
     while (!job.deleting) {
         await waitForFirstAnswer(job, job.newSession)
         const list = await wipeList(job.session, successor)
