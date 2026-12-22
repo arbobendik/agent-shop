@@ -21,6 +21,8 @@ export const mayGoOn = () => {
 }
 
 const fileOf = ({ id }) => join(JOBS, `${id}.json`)
+// Texts that agents write for a job.
+export const folderOf = id => join(JOBS, id)
 
 // Written beside and renamed, so that a crash leaves the old state or the new one.
 export async function saveJob(job, change = {}) {
@@ -31,8 +33,8 @@ export async function saveJob(job, change = {}) {
     publishJob(job)
 }
 
-function publishJob({ id, kind, session, name, step, text, since, needs = null, error = null }) {
-    const shown = { id, kind, session, name, step, text, since, needs, error }
+function publishJob({ id, kind, session, name, step, text, since, needs = null, draft, list, newSession, error = null }) {
+    const shown = { id, kind, session, name, step, text, since, needs, draft, list, newSession, error }
     setJob(session, step === "done" ? null : shown)
     tell({ type: "job", job: shown })
 }
@@ -40,7 +42,8 @@ function publishJob({ id, kind, session, name, step, text, since, needs = null, 
 export async function finishJob(job, text) {
     open.delete(job.session)
     await rm(fileOf(job), { force: true })
-    publishJob({ ...job, step: "done", text, since: Date.now() })
+    await rm(folderOf(job.id), { recursive: true, force: true })
+    publishJob({ ...job, needs: null, draft: undefined, list: undefined, step: "done", text, since: Date.now() })
 }
 
 // A failure stops the job where it is; the page shows the sentence, also when the disk is full.
@@ -61,7 +64,7 @@ export async function newJob(kind, more) {
         setJob(job.session, null)
         throw new Refusal(507, `Nothing was done: the job can't be saved on the disk (${code}).`)
     })
-    if (before) await rm(fileOf(before), { force: true })
+    if (before) await Promise.all([fileOf(before), folderOf(before.id)].map(path => rm(path, { recursive: true, force: true })))
     goOn(job)
     return job
 }
