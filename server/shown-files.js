@@ -42,7 +42,7 @@ async function describe(path) {
     const real = await realpath(path), file = await stat(real)
     await access(real, constants.R_OK)
     const error = objection(path, file), isTorn = !error && await lacksItsEnd(real, file.size, END_MARKS[typeOf(path)])
-    return { real, size: file.size, version: `${file.ino}-${file.ctimeMs}-${file.size}`, error, isTorn, kind: typeOf(path) ?? (await isText(path, real) ? TEXT : undefined),
+    return { real, size: file.size, changed: Math.round(file.mtimeMs), version: `${file.ino}-${file.ctimeMs}-${file.size}`, error, isTorn, kind: typeOf(path) ?? (await isText(path, real) ? TEXT : undefined),
         edits: file.isFile(), viewer: file.isFile() ? await viewerOf(real, file.size) : null }
 }
 

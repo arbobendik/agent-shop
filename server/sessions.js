@@ -3,7 +3,7 @@ import { basename } from "node:path"
 import { isAbove } from "./hierarchy.js"
 import { starterOf } from "./starters.js"
 
-const records = new Map() // id: {transcript, subagents, holder, background, job, kept, published}
+const records = new Map() // id: {transcript, subagents, holder, background, status, job, kept, published}
 const listeners = new Set()
 let hierarchy = { parents: new Map(), managers: new Map(), teamOf: new Map(), unread: ["hierarchy.json"] }
 // chat: what he does inside a chat window. buttons: the five buttons, and who is whose manager.
@@ -12,7 +12,7 @@ export const allowed = { chat: false, buttons: false }
 export let environment = {}
 
 export const record = id => {
-    if (!records.has(id)) records.set(id, { transcript: null, subagents: 0, holder: null, background: null, job: null, kept: null, published: null })
+    if (!records.has(id)) records.set(id, { transcript: null, subagents: 0, holder: null, background: null, status: null, job: null, kept: null, published: null })
     return records.get(id)
 }
 
@@ -42,13 +42,14 @@ function trouble({ transcript, holder }) {
     return transcript.testTrouble && { kind: "tests", ...transcript.testTrouble }
 }
 
-// What its box shows first, as the service finds it: what it does just now or said last, and the newest picture it has seen.
-function show({ transcript, holder }) {
-    const call = holder && transcript?.turnOpen ? [...transcript.calls.values()].at(-1) : null, { place, at } = transcript?.picture ?? {}
-    return {
-        text: call?.text ?? transcript?.said ?? call?.tool ?? null, bad: Boolean(transcript?.apiTrouble), own: "found",
-        picture: place ? { address: `/picture/${basename(transcript.file, ".jsonl")}/${place}`, at, before: at < transcript.taskSince } : null,
-    }
+// What its box shows first: its own words and picture where it has a status file, otherwise what the service finds.
+function show({ transcript, holder, status }) {
+    const call = holder && transcript?.turnOpen ? [...transcript.calls.values()].at(-1) : null, found = transcript?.picture
+    const seen = found ? { address: `/picture/${basename(transcript.file, ".jsonl")}/${found.place}`, at: found.at } : null
+    const { address, at, problem } = status?.picture ?? {}, picture = address ? { address, at } : seen
+    const words = status?.text ? { text: status.text, bad: status.bad, own: "status" }
+        : { text: call?.text ?? transcript?.said ?? call?.tool ?? null, bad: Boolean(transcript?.apiTrouble), own: "found" }
+    return { eta: status?.eta ?? null, ...words, picture: picture && { ...picture, before: picture.at < transcript?.taskSince }, problem: status?.problem ?? problem ?? null }
 }
 
 function describe(id) {
@@ -87,7 +88,8 @@ export function publish(id) {
     const entry = records.get(id)
     if (!known(id)) {
         if (entry.published) tell({ type: "gone", id })
-        if (!entry.transcript) records.delete(id)
+        // What it has put there for its box may come before the session is seen.
+        if (!entry.transcript && !entry.background && !entry.status) records.delete(id)
         entry.published = null
         return
     }
