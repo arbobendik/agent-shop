@@ -39,6 +39,8 @@ export const isWrapped = async (id, { fromEditor, ownPrompt }) => !ownPrompt && 
 
 const unitArguments = (unit, folder, environment, files) => [
     "--user", "--quiet", "--collect", "--slice=agents.slice", `--unit=${unit}`, `--working-directory=${folder}`,
+    // Nobody but the service has started it, whatever the user's systemd was once told.
+    "--property=UnsetEnvironment=CLAUDE_CODE_SESSION_ID",
     // What the session leaves running in the background outlives it, as when it is started by hand.
     "--property=Type=exec", "--property=KillMode=process", "--property=OOMPolicy=continue",
     `--property=StandardInput=file:${files}.prompt`, `--property=StandardOutput=truncate:${files}.log`, `--property=StandardError=append:${files}.log`,

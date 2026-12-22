@@ -1,5 +1,7 @@
 // What is known of every session, and who gets told when it changes.
 import { basename } from "node:path"
+import { isAbove } from "./hierarchy.js"
+import { starterOf } from "./starters.js"
 
 const records = new Map() // id: {transcript, subagents, holder, background, job, kept, published}
 const listeners = new Set()
@@ -16,9 +18,19 @@ export const record = id => {
 
 export const known = id => Boolean(records.get(id)?.holder || records.get(id)?.transcript?.lastActivity)
 
-// Who stands above a session: whom he set by hand, then the manager of its team. One that doesn't exist any more counts for nothing.
-export const managerOf = (id, { parents, managers } = hierarchy) =>
-    parents.get(id) === null ? null : [parents.get(id), managers.get(id)].find(manager => manager && known(manager)) ?? null
+// Who stands above a session: whom he set by hand, then the manager of its team, then whoever started it. One that doesn't exist
+// any more counts for nothing.
+// undefined: neither by hand nor by a team.
+const setFor = (id, { parents, managers }) => parents.get(id) === null ? null : [parents.get(id), managers.get(id)].find(manager => manager && known(manager))
+export function managerOf(id, read = hierarchy) {
+    const above = other => {
+        const chosen = setFor(other, read), starter = starterOf(other)
+        return chosen !== undefined ? chosen : starter && known(starter) ? starter : null
+    }
+    const manager = above(id)
+    // Whoever started it can have been put below it since.
+    return setFor(id, read) === undefined && manager && isAbove(id, manager, above) ? null : manager
+}
 
 const DIED = "Its process ended in the middle of a turn"
 
