@@ -9,6 +9,7 @@ import { parentOf } from "./process.js"
 import { SOCKETS, startUnit } from "./unit.js"
 import { FRAMES_PORT } from "../server/config.js"
 import { deliver } from "../server/messages.js"
+import { allowed } from "../server/sessions.js"
 
 const keyOf = folder => createHash("sha256").update(folder).digest("hex").slice(0, 16)
 const urlOf = panel => `http://127.0.0.1:${FRAMES_PORT}/panel/${panel}`
@@ -71,7 +72,7 @@ export class Panels {
         return { panel, url: urlOf(panel) }
     }
     async say({ request, session, text }, from) {
-        const outcome = await deliver(session, text).then(
+        const outcome = await deliver(session, text, { his: true, wanted: () => allowed.chat }).then(
             result => result,
             error => ({ error: `Not delivered: ${error.message}` }),
         )
