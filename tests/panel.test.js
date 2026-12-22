@@ -109,6 +109,14 @@ test("what is said to a background process before it listens reaches it, a late 
     close()
 })
 
+test("a chat that was begun for a service that ended meanwhile is found by the next one", async () => {
+    const { one, close } = await background(say => say({ ...HELLO, panels: [] }), say => say({ type: "reveal", panel: "begun" }), (_, socket) => socket.destroy())
+    assert.equal(await one.open("s"), "begun")
+    assert.equal(one.panels.get("begun").session, "s")
+    one.send({ type: "enough" })
+    close()
+})
+
 test("a question stands until it is answered, the first answer counts", async () => {
     const sent = [], window = new Window({ send: event => sent.push(event) })
     window.speaker = "p"
