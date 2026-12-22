@@ -173,10 +173,11 @@ test("a terminal command waits for his click, a file tile closes once", async ()
     assert.deepEqual(sent.slice(1).map(({ tile }) => tile), [{ id, kind: "close" }])
 })
 
-test("a picture isn't read as text: the page gets its place and shows it itself", async () => {
+test("a picture or a PDF isn't read as text: the page gets its place and shows it itself", async () => {
     const sent = [], window = new Window({ folder: "/x", send: event => sent.push(event) })
     const picture = Uri.file("/x/plot 1.PNG")
-    await assert.rejects(window.showTextDocument(picture), /This is a picture/)
+    await assert.rejects(window.showTextDocument(picture), /This isn't a text/)
+    await assert.rejects(window.showTextDocument(Uri.file("/x/paper.pdf")), /This isn't a text/)
     await window.showFile(picture)
     assert.deepEqual(sent.map(({ tile }) => tile), [{ id: picture.toString(), kind: "file", path: "/x/plot 1.PNG", title: "plot 1.PNG" }])
     await window.act(picture.toString(), "close")
