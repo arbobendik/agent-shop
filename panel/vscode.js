@@ -37,7 +37,7 @@ export function createVscode({ folder, settings, memory, noteSaid, drafts, send,
         "workbench.action.files.saveAs": layout,
         "vscode.diff": (original, modified, title) => window.showDiff(original, modified, title),
         "vscode.changes": (title, changes) => window.showChanges(title, changes),
-        "vscode.open": uri => window.showTextDocument(uri),
+        "vscode.open": uri => window.showFile(uri),
         "workbench.action.reloadWindow": async () => send({ type: "restart" }),
     }
     const executeCommand = async (id, ...args) => {
