@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto"
 import { existsSync, watch } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
+import { answers } from "./address.js"
 import { SHOP_HOME } from "../server/config.js"
 
 const EDITOR_SETTINGS = process.env.AGENT_SHOP_EDITOR_SETTINGS ?? join(homedir(), ".config", "VSCodium", "User", "settings.json")
@@ -33,16 +34,21 @@ export function startUnit(folder, key, extension) {
             clearTimeout(timer)
             resolve(reason)
         }
-        // Its socket appears when it listens.
+        // Its socket appears once it listens.
         const watcher = watch(SOCKETS, (_, name) => name === key && existsSync(socketFile) && end(null))
         const timer = setTimeout(() => {
             execFile("systemctl", ["--user", "stop", unit])
             end(`The background process of ${folder} didn't start; see journalctl --user -u ${unit}.`)
         }, LONGEST_START)
-        execFile(
-            "systemd-run",
-            [...how, ...settings, "--", ...command],
-            error => error && end(`The background process of ${folder} can't start: ${error.message}`),
-        )
+        // One may be there by now, begun for a service before this one.
+        const isThere = existsSync(socketFile) ? answers(socketFile) : Promise.resolve(false)
+        isThere.then(there => {
+            if (there) return end(null)
+            execFile(
+                "systemd-run",
+                [...how, ...settings, "--", ...command],
+                error => error && end(`The background process of ${folder} can't start: ${error.message}`),
+            )
+        })
     })
 }

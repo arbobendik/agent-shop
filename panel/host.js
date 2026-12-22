@@ -1,10 +1,11 @@
 // The background process of one folder: runs the installed extension's background part against our replacement.
 // Started by panels.js as a unit of its own, so that it outlives a restart of the service; both talk over a socket.
-import fs, { mkdirSync, readFileSync } from "node:fs"
+import fs, { mkdirSync, readFileSync, rmSync } from "node:fs"
 import { createRequire } from "node:module"
 import Module from "node:module"
 import { createServer } from "node:net"
 import { dirname, join } from "node:path"
+import { answers, listenAs } from "./address.js"
 import { Uri } from "./basics.js"
 import { talk } from "./lines.js"
 import { draftsFile, Memory } from "./memory.js"
@@ -15,6 +16,8 @@ import { forced, Settings } from "./settings.js"
 import { createVscode } from "./vscode.js"
 
 const { folder, extension, home, editorSettings, socketFile, key } = JSON.parse(process.argv[2])
+// Never two for one folder: the one that is there keeps its chats, and the service finds it.
+if (await answers(socketFile)) process.exit(0)
 const START_PROGRAM = join(import.meta.dirname, "start")
 const EXTENSION_FILE = join(extension, "extension.js")
 const EDITOR_LOCK = /\/ide\/\d+\.lock$/
@@ -105,13 +108,18 @@ const hello = () => ({
     panels: [...window.panels.values()].map(describe),
 })
 
-async function endIfUnused() {
-    if (window.panels.size > 0 || !server.listening) return
-    server.close()
-    send({ type: "ending" })
+async function end() {
     await deactivate()
     for (const part of context.subscriptions.toReversed()) part.dispose()
     process.exit(0)
+}
+async function endIfUnused() {
+    if (window.panels.size > 0 || !server.listening) return
+    // Gone before the service hears of it: the next process puts its own there.
+    rmSync(socketFile, { force: true })
+    server.close()
+    send({ type: "ending" })
+    await end()
 }
 
 // Closing the chat ends nothing: a panel with a running process stays here, unseen, and opens again as it was.
@@ -181,4 +189,4 @@ const server = createServer(socket => {
     })
     send(hello())
 })
-server.listen(socketFile)
+if (!(await listenAs(server, socketFile, join(storage, `${key}.${process.pid}`)))) await end()
