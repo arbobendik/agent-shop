@@ -2,9 +2,15 @@ import { bestShape, layout } from "/layout.js";
 import { createBox, updateBox } from "/box.js";
 
 const MARGIN = 20;
+const LARGEST = 480;
 const SMALLEST_FIT = 84;
 const LARGEST_FIT = 300;
+const ZOOM_STEP = 1.25;
+const WHEEL_SPEED = 0.0015;
 const REARRANGE_GAIN = 1.25;
+const DRAG_START = 4;
+const SETTLE_MS = 150;
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 const GRAPH = document.querySelector("#graph");
 const WORLD = document.querySelector("#world");
@@ -94,5 +100,99 @@ export const showSession = (session, managerName) => updateBox(boxes.get(session
 export function markFound(found) {
   for (const [id, { node }] of boxes) node.classList.toggle("other", !found(id));
 }
+
+function zoomTo(wanted, x, y) {
+  const { width, height } = room();
+  const smallest = Math.min(SMALLEST_FIT, width / placed.width, height / placed.height);
+  const side = Math.min(LARGEST, Math.max(smallest, wanted));
+  view.left = x - ((x - view.left) * side) / view.side;
+  view.top = y - ((y - view.top) * side) / view.side;
+  view.side = side;
+  view.fitted = false;
+}
+
+export function zoomStep(steps) {
+  zoomTo(view.side * ZOOM_STEP ** steps, GRAPH.clientWidth / 2, GRAPH.clientHeight / 2);
+  settle();
+}
+
+function bringIntoView({ x, y }) {
+  const shift = (start, size) => Math.max(0, MARGIN - start) + Math.min(0, size - MARGIN - start - view.side);
+  const across = shift(view.left + x * view.side, GRAPH.clientWidth);
+  const down = shift(view.top + y * view.side, GRAPH.clientHeight);
+  if (!across && !down) return;
+  view.left += across;
+  view.top += down;
+  view.fitted = false;
+  showView();
+}
+
+export const focusBox = (id) => boxes.get(id).node.focus({ preventScroll: true });
+
+function neighbour(id, [right, down]) {
+  const from = placed.boxes.get(id);
+  let best = { distance: Infinity };
+  for (const [other, { x, y }] of placed.boxes) {
+    const along = (x - from.x) * right + (y - from.y) * down;
+    const aside = Math.abs((x - from.x) * down) + Math.abs((y - from.y) * right);
+    const distance = along + 3 * aside;
+    if (along > 0.5 && distance < best.distance) best = { distance, id: other };
+  }
+  return best.id;
+}
+
+GRAPH.addEventListener("focusin", ({ target }) => {
+  const node = target.closest(".box");
+  WORLD.querySelector('.box[tabindex="0"]').setAttribute("tabindex", "-1");
+  node.setAttribute("tabindex", "0");
+  if (node.matches(":focus-visible")) bringIntoView(placed.boxes.get(node.dataset.id));
+});
+
+GRAPH.addEventListener("keydown", (event) => {
+  const id = event.target.dataset.id;
+  if (event.ctrlKey || event.altKey || event.metaKey || !id) return;
+  if (event.key === "+" || event.key === "-") {
+    zoomStep(event.key === "+" ? 1 : -1);
+    bringIntoView(placed.boxes.get(id));
+  }
+  if (!ARROWS[event.key]) return;
+  event.preventDefault();
+  const next = neighbour(id, ARROWS[event.key]);
+  if (next) focusBox(next);
+});
+
+GRAPH.addEventListener("wheel", (event) => {
+  event.preventDefault();
+  const { left, top } = GRAPH.getBoundingClientRect();
+  const pixels = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 33 : event.deltaY;
+  zoomTo(view.side * Math.exp(-pixels * WHEEL_SPEED), event.clientX - left, event.clientY - top);
+  showView();
+  clearTimeout(settling);
+  settling = setTimeout(settle, SETTLE_MS);
+}, { passive: false });
+
+GRAPH.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
+  const start = { x: event.clientX - view.left, y: event.clientY - view.top };
+  const stop = new AbortController();
+  const move = ({ clientX, clientY, pointerId }) => {
+    if (!GRAPH.classList.contains("moving")) {
+      if (Math.hypot(clientX - event.clientX, clientY - event.clientY) < DRAG_START) return;
+      GRAPH.classList.add("moving");
+      GRAPH.setPointerCapture(pointerId);
+      view.fitted = false;
+    }
+    view.left = clientX - start.x;
+    view.top = clientY - start.y;
+    showView();
+  };
+  const end = () => {
+    GRAPH.classList.remove("moving");
+    stop.abort();
+  };
+  GRAPH.addEventListener("pointermove", move, stop);
+  GRAPH.addEventListener("pointerup", end, stop);
+  GRAPH.addEventListener("pointercancel", end, stop);
+});
 
 new ResizeObserver(() => view.fitted && shape && showAll()).observe(GRAPH);
