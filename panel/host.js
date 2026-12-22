@@ -11,7 +11,7 @@ import { draftsFile, Memory } from "./memory.js"
 import { missingCalls } from "./missing.js"
 import { remember } from "./probe.js"
 import { parentOf } from "./process.js"
-import { Settings } from "./settings.js"
+import { forced, Settings } from "./settings.js"
 import { createVscode } from "./vscode.js"
 
 const { folder, extension, home, editorSettings, socketFile, key } = JSON.parse(process.argv[2])
@@ -33,7 +33,7 @@ const settings = new Settings({
     editorFile: editorSettings,
     ownFile: join(storage, "settings.json"),
     manifest,
-    forced: { "claudeCode.claudeProcessWrapper": START_PROGRAM, "claudeCode.preferredLocation": "panel" },
+    forced: forced(START_PROGRAM),
 })
 // start runs his own wrapper program inside ours.
 const passWrapper = () => {
