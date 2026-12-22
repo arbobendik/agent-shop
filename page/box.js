@@ -1,3 +1,5 @@
+import { createShow } from "/show.js";
+
 export const FRAMES = `http://127.0.0.1:${Number(location.port) + 1}`;
 const STALE_MS = 15 * 60_000;
 
@@ -72,12 +74,13 @@ export function symbols({ state, trouble }) {
   return shown;
 }
 
-export function factItems({ state, lastActivity, facts, background }) {
+export function factItems({ state, lastActivity, facts, background, show }) {
+  const shownAt = Math.max(background?.at ?? 0, show.picture?.at ?? 0);
   const old = state === "busy" && background && Date.now() - background.at > STALE_MS;
   return [
     count("errors", facts.errors, "errors", facts.since, facts.lastError),
     count("tests", facts.failedTests, "failed tests", facts.since, facts.lastFailedTest),
-    fact("background", background ? ago(background.at) : "–", background ? "since the last background" : "no background yet", old ? "old" : ""),
+    fact("background", shownAt ? ago(shownAt) : "–", shownAt ? "since the last picture" : "no picture yet", old ? "old" : ""),
     fact("activity", ago(lastActivity), "since the last activity", ""),
   ];
 }
@@ -89,31 +92,34 @@ const card = (session, managerName) => [
 ];
 
 export function createBox() {
-  const field = element("div", { class: "field squircle", inert: "" });
+  const show = createShow();
+  const frames = element("div", { class: "frames" });
+  const field = element("div", { class: "field squircle", inert: "" }, show.picture, frames, ...show.nodes);
   const front = element("div", { class: "card squircle" });
   const edge = element("div", { class: "edge squircle" }, front);
   const open = element("button", { class: "open", tabindex: "-1" });
   const node = element("article", { class: "box" },
     element("div", { class: "halo squircle" }), element("div", { class: "rim squircle" }), field, open, edge);
-  return { node, field, open, front, backgroundAt: null };
+  return { node, frames, show, open, front, backgroundAt: null };
 }
 
 // The old background stays, on top, until the new one is there.
 function showBackground(box, { id, background }) {
   box.backgroundAt = background?.at ?? null;
-  const old = [...box.field.children];
-  if (!background) return box.field.replaceChildren();
+  const old = [...box.frames.children];
+  if (!background) return box.frames.replaceChildren();
   const frame = element("iframe", { sandbox: "", title: "", src: `${FRAMES}/background/${id}?at=${background.at}` });
   frame.onload = () => old.forEach((previous) => previous.remove());
-  box.field.prepend(frame);
+  box.frames.prepend(frame);
 }
 
 export function updateBox(box, session, managerName) {
   const { name, title, state, trouble, facts } = session;
-  const words = [`Open ${name}`, STATES[state], trouble && `${TROUBLE[trouble.kind]}: ${trouble.text}`, title, `${facts.errors} errors`, `${facts.failedTests} failed tests`];
+  const shown = box.show.update(session);
+  const words = [`Open ${name}`, STATES[state], trouble && `${TROUBLE[trouble.kind]}: ${trouble.text}`, shown, title, `${facts.errors} errors`, `${facts.failedTests} failed tests`];
   box.node.dataset.look = look(session);
-  box.node.classList.toggle("bare", !session.background);
   box.open.setAttribute("aria-label", words.filter(Boolean).join(", "));
+  box.open.title = shown;
   box.front.replaceChildren(...card(session, managerName));
   if ((session.background?.at ?? null) !== box.backgroundAt) showBackground(box, session);
 }
