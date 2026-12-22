@@ -96,9 +96,16 @@ function findLog() {
 // size, because another chat opens beside it, the text moves and the view would take that for his scrolling. The browser tells
 // a new size before it tells the scrolling, so the end is found again in between. A place further up the browser keeps itself.
 let atEnd = true
+let lastTop = 0
 window.addEventListener(
     "scroll",
-    ({ target }) => target === findLog() && (atEnd = target.scrollHeight - target.scrollTop - target.clientHeight < NEAR_END),
+    ({ target }) => {
+        if (target !== findLog()) return
+        const isNear = target.scrollHeight - target.scrollTop - target.clientHeight < NEAR_END
+        // The view glides down to a new message; only a movement upwards leaves the end.
+        if (isNear || target.scrollTop < lastTop) atEnd = isNear
+        lastTop = target.scrollTop
+    },
     { capture: true, passive: true },
 )
 window.addEventListener("resize", () => {
