@@ -130,7 +130,7 @@ export function createReader(id, onPath) {
     const { path, line } = event.target.closest(".path")?.dataset ?? {};
     if (!path || (event.key && event.key !== "Enter")) return;
     event.preventDefault();
-    onPath(/^[~/]/.test(path) ? path : `${folder}/${path}`, Number(line) || null);
+    onPath(/^[~/]/.test(path) || !folder ? path : `${folder}/${path}`, Number(line) || null);
   }
   list.addEventListener("click", openPath);
   list.addEventListener("keydown", openPath);
