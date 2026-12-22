@@ -14,6 +14,18 @@ const withTranscript = (id, job) => inTurn(async () => {
 
 export const endOf = id => withTranscript(id, async (_, size) => size)
 
+const LAST_PART = 1 << 20
+// The last text a session wrote since a time, or null.
+export const lastWords = (id, since) => withTranscript(id, async (handle, size) => {
+    let words = null
+    await eachLine(handle, Math.max(0, size - LAST_PART), size, async line => {
+        const entry = await parse(line).then(value => value, () => null)
+        if (entry?.type !== "assistant" || entry.isSidechain || Date.parse(entry.timestamp) < since) return
+        words = entry.message.content.filter(({ type }) => type === "text").map(({ text }) => text).join("\n").trim() || words
+    })
+    return words
+})
+
 // Whether a text for which isIt says yes stands behind the position from.
 export const wasGiven = (id, from, isIt) => withTranscript(id, async (handle, size) => {
     let found = false

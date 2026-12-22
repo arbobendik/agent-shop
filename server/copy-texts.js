@@ -21,7 +21,7 @@ export const askForUpdate = job => `${FROM} you are to be copied. Write an updat
 Write the new one with the Write tool to ${draft(job)}, in one go, and nothing but the prompt itself.${job.manager ? " Your manager checks it." : " The owner checks it."} Afterwards go on with your work.`
 
 export const askForInstructions = job => `${FROM} your work is handed over to a new session. Recite the instructions for your work, and only those: the goal prompt you started with (${original(job)}) and the orders you were given since by the owner. Nothing of your progress, your results or your opinions; your system prompt isn't meant. ${NO_ORDERS}
-Write them as one goal prompt for a new session with the Write tool to ${draft(job)}, in one go, and nothing but the prompt itself. The owner checks it.`
+Write them as one goal prompt for a new session with the Write tool to ${draft(job)}, in one go, and nothing but the prompt itself.${job.manager ? " Your manager checks it." : " The owner checks it."}`
 
 export const announce = job => `${FROM} your work is handed over to a new session. For that a goal prompt is needed that says only what you were asked to do: the goal prompt you started with (${original(job)}) and the orders for your work that came since. Your system prompt and Claude Code's own instructions are not meant and don't belong in it. ${NO_ORDERS}
 Your manager ${quoted(job.manager.name)} is going to ask you for it now and tells you what to leave out. Write it with the Write tool to ${draft(job)}. If you have nothing else running, wait for its message with "sleep 15", one after the other, at most fifteen minutes in all: a message is read only between two commands.`
