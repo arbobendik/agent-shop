@@ -125,7 +125,10 @@ export function showOpen(sessions, chat) {
   for (const [id, view] of views) {
     const { tile, reader } = view;
     const session = sessions.get(id);
-    if (!session) continue;
+    if (!session) {
+      reader?.gone();
+      continue;
+    }
     tile.title.textContent = session.name;
     tile.about.textContent = tile.about.title = session.title ?? "";
     tile.symbols.replaceChildren(...symbols(session));
