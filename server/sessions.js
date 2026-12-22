@@ -42,6 +42,12 @@ function trouble({ transcript, holder }) {
     return transcript.testTrouble && { kind: "tests", ...transcript.testTrouble }
 }
 
+// What its box shows first.
+function show({ transcript }) {
+    const { place, at } = transcript?.picture ?? {}
+    return { picture: place ? { address: `/picture/${basename(transcript.file, ".jsonl")}/${place}`, at, before: at < transcript.taskSince } : null }
+}
+
 function describe(id) {
     const { transcript, subagents, holder, background, job, kept } = records.get(id)
     const folder = transcript?.folder ?? holder?.folder ?? null
@@ -55,7 +61,7 @@ function describe(id) {
             errors: transcript?.errors.length ?? 0, lastError: transcript?.errors.at(-1) ?? null,
             failedTests: transcript?.failedTests.length ?? 0, lastFailedTest: transcript?.failedTests.at(-1) ?? null,
         },
-        trouble: trouble(records.get(id)), background, job,
+        trouble: trouble(records.get(id)), show: show(records.get(id)), background, job,
         // His message that waits for the end of the turn, and whether one can: only where the process ends with the turn.
         kept, canKeep: holder?.endsWithTurn === true,
     }

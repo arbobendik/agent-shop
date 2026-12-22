@@ -12,6 +12,7 @@ import { resumeKept, takeBack } from "./kept.js"
 import { sendFixedText, sendHisText } from "./messages.js"
 import { changeParent } from "./parents.js"
 import { apiRefusal, COMMON_HEADERS, LARGEST_BODY, readBody, Refusal, rightHost, sendJson } from "./requests.js"
+import { sendSeenPicture } from "./seen.js"
 import { allowed, everything } from "./sessions.js"
 import { openShownFile, sendShownFile, sendShownText } from "./shown-files.js"
 import { setViews, streamEvents } from "./streams.js"
@@ -57,6 +58,7 @@ const API = [
 ]
 const FRAMES = [
     ["GET", /^\/background\/([0-9a-f-]{36})$/, sendBackground],
+    ["GET", /^\/picture\/([0-9a-f-]{36})\/(\d+-\d+)$/, sendSeenPicture],
     ["GET", /^\/file\/([0-9a-f-]{36})$/, sendShownFile],
     ...PANEL_FRAMES,
 ]
