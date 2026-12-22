@@ -54,3 +54,54 @@ function placeTree(node, rows, x, y, out) {
   for (const joint of joints) out.lines.push(`M${centre} ${y + 1}V${childTop - GAP / 2}H${joint}`);
   return { width, bottom, joint: centre };
 }
+
+function placeAlone(nodes, columns, x, y, out) {
+  const step = 1 + GAP;
+  const width = Math.min(columns, nodes.length) * step - GAP;
+  const height = Math.ceil(nodes.length / columns) * step - GAP;
+  nodes.forEach((node, index) => out.boxes.set(node.id, { x: x + (index % columns) * step, y: y + Math.floor(index / columns) * step }));
+  out.alone = { x: x - AREA_PAD, y: y - AREA_HEAD, width: width + 2 * AREA_PAD, height: height + AREA_HEAD + AREA_PAD };
+}
+
+// `beside` puts the sessions without a manager next to the topmost box, otherwise they stand below everything.
+function place({ trees, alone }, { rows, columns, beside }) {
+  const out = { boxes: new Map(), lines: [], alone: null };
+  const aloneHeight = AREA_HEAD + Math.ceil(alone.length / columns) * (1 + GAP) - GAP + AREA_PAD;
+  const top = alone.length && beside ? Math.max(0, aloneHeight - 1 - LEVEL_GAP / 2) : 0;
+  let left = 0;
+  let bottom = top;
+  for (const tree of trees) {
+    const placed = placeTree(tree, rows, left, top, out);
+    left += placed.width + 2 * GROUP_GAP;
+    bottom = Math.max(bottom, placed.bottom);
+  }
+  if (alone.length && beside) {
+    const last = trees.length ? out.boxes.get(trees.at(-1).id).x + 1 + 2 * GROUP_GAP : AREA_PAD;
+    placeAlone(alone, columns, last, AREA_HEAD, out);
+  }
+  if (alone.length && !beside) placeAlone(alone, columns, AREA_PAD, bottom + GROUP_GAP + AREA_HEAD, out);
+  const edges = [...out.boxes.values()];
+  out.width = Math.max(1, ...edges.map((box) => box.x + 1), out.alone ? out.alone.x + out.alone.width : 0);
+  out.height = Math.max(1, ...edges.map((box) => box.y + 1), out.alone ? out.alone.y + out.alone.height : 0);
+  return out;
+}
+
+// The arrangement that shows the boxes largest in a window of this shape, but never smaller than `smallest`: what is
+// too much for that goes on below the window.
+export function bestShape(sessions, windowWidth, windowHeight, smallest) {
+  const groups = treesOf(sessions);
+  let best = { size: 0 };
+  for (let rows = 1; rows <= MOST_ROWS; rows++) {
+    for (let columns = 1; columns <= Math.min(MOST_COLUMNS, Math.max(1, groups.alone.length)); columns++) {
+      for (const beside of [true, false]) {
+        const shape = { rows, columns, beside };
+        const { width, height } = place(groups, shape);
+        const size = Math.min(windowWidth / width, Math.max(windowHeight / height, smallest));
+        if (size > best.size || (size === best.size && height < best.height)) best = { size, height, shape };
+      }
+    }
+  }
+  return best;
+}
+
+export const layout = (sessions, shape) => place(treesOf(sessions), shape);
