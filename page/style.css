@@ -101,8 +101,7 @@ main { flex: 1; min-height: 0; display: flex; }
 .words-shown { --bad: light-dark(#a81a28, #ff7b80); position: absolute; inset: auto 0 0; padding: 0 5.5cqw calc(var(--press) + var(--inset) - var(--rim) + 2.6cqw); color: var(--ink); }
 /* On any picture, a white one too, the words have 4.5 to 1: the dark is whole from their upper edge on, however many lines they are. */
 .over-picture { padding-top: 2cqw; background: #000000c8; color: #fff; }
-.over-picture::before { content: ""; position: absolute; inset: auto 0 100%; height: 14cqw; background: linear-gradient(#0000, #000000c8); }
-.words-shown.small-sign { inset: 39cqw 5.5cqw auto auto; padding: .1em .5em; border-radius: 4px; background: #000c; color: #fff; }
+.over-picture::before { content: ""; position: absolute; inset: auto 0 100%; height: 8cqw; background: linear-gradient(#0000, #000000c8); }
 .eta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 2.5cqw; line-height: 1.05; }
 .eta strong { font-size: 16cqw; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .eta small { font-size: clamp(9.5px, calc(4.5cqw + 4px), 20px); font-weight: 600; white-space: nowrap; }
@@ -111,8 +110,12 @@ main { flex: 1; min-height: 0; display: flex; }
 .late .eta { color: var(--bad); }
 .words-shown.over-picture { --bad: #ffa3a6; }
 .what { font-size: clamp(9.5px, calc(3.6cqw + 4.5px), 17px); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eta strong.long { font-size: 11.5cqw; }
 .what.bad { color: var(--bad); font-weight: 700; }
-.what.found { font-style: italic; opacity: .8; }
+.what.found { opacity: .8; }
+/* Without a picture behind it the line has the room for itself. */
+.alone .what { font-size: clamp(10.5px, calc(5cqw + 4.5px), 22px); white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.alone .eta:has(strong:not(:empty)) + .what { -webkit-line-clamp: 2; }
 .box:has(.line:not([hidden])) .words-shown { visibility: hidden; }
 
 /* Closed on all sides in the colour of the state: no background can make its own drawing look like part of the card. */
@@ -121,7 +124,8 @@ main { flex: 1; min-height: 0; display: flex; }
 [data-look="waiting"] .card { background: light-dark(#fff3da, #3a2d14); }
 [data-look="stopped"] .card { background: light-dark(#ffe9e9, #40191d); }
 .box h3 { font-size: 1em; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.shared { font-weight: 500; color: var(--soft); }
+.shared, .no-eta { font-weight: 500; color: var(--soft); }
+.no-eta { white-space: nowrap; }
 .facts, .facts li { display: flex; align-items: center; gap: .2em; white-space: nowrap; }
 .symbol { margin-right: .3em; white-space: nowrap; }
 .symbol svg { vertical-align: -.2em; }
@@ -131,7 +135,6 @@ main { flex: 1; min-height: 0; display: flex; }
 .facts .bad { color: var(--stopped); font-weight: 700; }
 .facts .old { color: var(--waiting); font-weight: 700; }
 .word, .title, .label { display: none; }
-.box:is(:hover, :focus-within) .title { display: block; }
 @container (width >= 250px) { .title { display: block; } }
 @container (width >= 270px) { .word { display: inline; } }
 @container (width < 140px) { .card { line-height: round(1.14em, var(--dot)); padding-block: round(1.8cqw, var(--dot)); } .facts li { gap: .1em; } .facts svg { width: 1em; height: 1em; } }
