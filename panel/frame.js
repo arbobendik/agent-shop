@@ -71,6 +71,7 @@ const PLACE_AFTER_MS = 200
 const HOLD_MS = 2500
 let place = null
 let placeTimer = null
+let isHeld = false
 function findPlace() {
     const log = findLog()
     if (!log || atEnd) return null
@@ -80,20 +81,25 @@ function findPlace() {
 }
 function notePlace() {
     clearTimeout(placeTimer)
-    placeTimer = setTimeout(() => isThere && tellPage({ type: "place", view: VIEW, place: findPlace() }), PLACE_AFTER_MS)
+    placeTimer = setTimeout(() => isThere && !isHeld && tellPage({ type: "place", view: VIEW, place: findPlace() }), PLACE_AFTER_MS)
 }
 // Back to where he read before the window was loaded anew. The view paints its messages bit by bit and changes their heights, so
 // the place is held for a while, or until he moves himself.
 function holdPlace() {
     const until = performance.now() + HOLD_MS
-    let isHeld = true
+    isHeld = true
     for (const kind of ["wheel", "keydown", "pointerdown"])
         window.addEventListener(kind, () => (isHeld = false), { capture: true, once: true, passive: true })
     const hold = () => {
         const log = findLog()
         const row = log?.querySelector(`[data-bookmark-uuid="${CSS.escape(place.uuid)}"]`)
-        if (row) log.scrollTop += row.getBoundingClientRect().top - log.getBoundingClientRect().top - place.from
-        if (isHeld && performance.now() < until) requestAnimationFrame(hold)
+        if (row) {
+            log.scrollTop += row.getBoundingClientRect().top - log.getBoundingClientRect().top - place.from
+            atEnd = false
+        }
+        if (isHeld && performance.now() < until) return requestAnimationFrame(hold)
+        isHeld = false
+        notePlace()
     }
     hold()
 }
