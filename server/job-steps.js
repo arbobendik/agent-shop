@@ -63,9 +63,10 @@ export async function askAsHim(job, id, write) {
     }
 }
 
-export async function ask(job, needs, more, check) {
+// wait: what else can settle the question while he is asked.
+export async function ask(job, needs, more, check, wait = waitForAnswer) {
     await saveJob(job, { needs, ...more })
-    const answer = await waitForAnswer(job, needs, check)
+    const answer = await wait(job, needs, check)
     await saveJob(job, { needs: null, draft: undefined, list: undefined })
     return answer
 }

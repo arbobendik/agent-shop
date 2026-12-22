@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto"
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises"
 import { basename } from "node:path"
-import { isDecision, isManagers, newDecision } from "./approvals.js"
+import { isDecision, newDecision, waitForProof } from "./approvals.js"
 import * as texts from "./copy-texts.js"
 import { firstPrompt } from "./first-prompt.js"
 import { isWrapped, startSession } from "./gate.js"
@@ -39,8 +39,16 @@ const takeDraft = async job => {
     if (his) await saveJob(job, { ...his, byHim: true })
 }
 
-// What the manager's transcript doesn't show as its own work the owner decides himself.
-const notShown = job => `The transcript of ${job.manager.name} doesn't show that it wrote this itself, so please decide`
+// {text} of the manager's file once its transcript shows it as its own work. When that can't come any more the owner is asked, and
+// {his} is his answer; if it comes after all, the question goes away.
+export async function decided(job, kind, { path }, needs, more, check) {
+    const { name } = job.manager
+    await saveJob(job, { text: `The transcript of ${name} is awaited: it must show that ${name} wrote this itself` })
+    const shown = await waitForProof(job, kind, path)
+    if (shown.text !== undefined) return shown
+    return ask(job, needs, { ...more, text: `The transcript of ${name} doesn't show that it wrote this itself, so please decide` }, async answer => ({ his: await check(answer) }),
+        (job, needs, check) => waitForProof(job, kind, path, { needs, check }))
+}
 
 // {newFolder, prompt} of an approved text, or a Refusal, so that he can correct his answer.
 async function readText(job, text) {
@@ -58,17 +66,17 @@ const writeForApproval = job => async () => (job.kind === "copy" ? texts.askMana
 // What he has written himself is approved already.
 async function takeText(job) {
     if (job.byHim) return
-    const askHim = more => ask(job, "approve", more, text => readText(job, text))
     if (!job.manager) {
         const { text, his } = await draftOf(job)
-        return saveJob(job, his ?? await askHim({ draft: text }))
+        return saveJob(job, his ?? await ask(job, "approve", { draft: text }, text => readText(job, text)))
     }
     const { his, ...file } = await waitOrAsk(job, {
         who: job.manager, role: "manager", what: "approval", isIt: name => isDecision(job, "approved")(name), draft: await readFile(texts.draft(job), "utf8"),
         write: writeForApproval(job), accept: text => readText(job, text),
     })
     if (his) return saveJob(job, his)
-    await saveJob(job, await isManagers(job, "approved", file) ? await readText(job, file.text) : await askHim({ draft: file.text, text: notShown(job) }))
+    const answer = await decided(job, "approved", file, "approve", { draft: file.text }, text => readText(job, text))
+    await saveJob(job, answer.his ?? await readText(job, answer.text))
 }
 
 async function start(job) {
@@ -124,8 +132,7 @@ async function confirm(job) {
     const { his, ...file } = await waitOrAsk(job, {
         who: job.manager, role: "manager", what: "confirmation", isIt: name => isDecision(job, "confirmed")(name), write: writeToConfirm(job), accept: () => true,
     })
-    if (his) return
-    if (!await isManagers(job, "confirmed", file)) await ask(job, "confirm", { text: notShown(job) })
+    if (!his) await decided(job, "confirmed", file, "confirm", {}, () => true)
 }
 
 const COPY = [

@@ -8,7 +8,7 @@ import { openFile } from "./tail.js"
 
 const LONGEST_FILE = 200_000
 const SETTLED = 1000 // a file is read when it hasn't changed for this long
-const OVER_FOR = 10_000 // a turn is over when nothing goes on for this long; a message can start the next one
+export const OVER_FOR = 10_000 // a turn is over when nothing goes on for this long; a message can start the next one
 const LONGEST_WAIT = 30 * 60_000 // then he is asked, even if the turn still goes on
 const SPEAKS_WITHIN = 15 * 60_000 // a large model may think long over its goal prompt
 const STOPPED_FOR = 5000 // its process and its transcript are noticed one after the other
@@ -17,12 +17,18 @@ const waiting = new Map() // job id: {reject, resolve?, needs?, check?}
 
 export class CalledOff extends Error {}
 
-function held(job, more, start) {
+// Waits until start's resolve or reject is called, he answers, or he calls it off; what comes first counts. start answers a function
+// that ends its own watching.
+export function held(job, more, start) {
     if (job.calledOff) return Promise.reject(new CalledOff("Called off."))
     let stop = () => {}
     return new Promise((resolve, reject) => {
-        waiting.set(job.id, { ...more, resolve, reject })
-        stop = start?.(resolve, reject) ?? stop
+        const settle = way => value => {
+            waiting.delete(job.id)
+            way(value)
+        }
+        waiting.set(job.id, { ...more, resolve: settle(resolve), reject: settle(reject) })
+        stop = start?.(settle(resolve), settle(reject)) ?? stop
     }).then(value => ({ value }), error => ({ error })).then(outcome => {
         stop()
         waiting.delete(job.id)
@@ -99,7 +105,9 @@ export const waitForAnswer = (job, needs, check = answer => answer) => held(job,
 export async function giveAnswer(id, needs, answer) {
     const wait = waiting.get(id)
     if (wait?.needs !== needs) throw new Refusal(409, "Nothing like this is asked for now.")
-    wait.resolve(await wait.check(answer))
+    const checked = await wait.check(answer)
+    if (waiting.get(id) !== wait) throw new Refusal(409, "This was settled a moment ago.")
+    wait.resolve(checked)
 }
 
 export const stopWaiting = id => waiting.get(id)?.reject(new CalledOff("Called off."))
