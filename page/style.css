@@ -15,7 +15,11 @@
   --focus: light-dark(#2457d6, #8ab0ff);
   /* One pixel of the screen, set by page/main.js. What is to lie exactly in the middle of something starts and ends at whole ones. */
   --dot: 1px;
+  /* The radius of everything small, and its distance to the shape around it, whose radius is the sum of both. */
+  --small: 7px;
+  --near: 8px;
 }
+:where(.squircle) { --radius: var(--small); }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { text-rendering: geometricPrecision; height: 100vh; display: flex; flex-direction: column; overflow: clip; background: var(--page); color: var(--ink); font: 14px/1.3 system-ui, sans-serif; }
@@ -42,12 +46,12 @@ header #counts button:focus-visible { background: var(--focus); }
 #asks li { display: flex; align-items: center; gap: 10px; padding: 7px 20px; }
 #asks li + li { border-top: 1px solid #0003; }
 #asks p { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
-#asks button { --corner: 10px; flex: none; min-height: 30px; padding: 0 14px; border: 0; --fill: #1b1405; background: var(--fill); color: #fff; font: inherit; cursor: pointer; }
+#asks button { flex: none; min-height: 30px; padding: 0 14px; border: 0; --fill: #1b1405; background: var(--fill); color: #fff; font: inherit; cursor: pointer; }
 #asks .name { min-height: 0; padding: 0; background: none; color: inherit; font-weight: 700; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
 #asks .name:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px currentColor; }
 #notice, #found { color: var(--soft); }
 #notice { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; margin: 0 auto 0 10px; }
-header button, header input { --corner: 12px; height: 32px; border: 0; padding: 0 13px; background: var(--area); color: inherit; font: inherit; }
+header button, header input { height: 32px; border: 0; padding: 0 13px; background: var(--area); color: inherit; font: inherit; }
 header button:is(:hover, [aria-pressed="true"]) { background: var(--empty); }
 header input { flex: 0 1 230px; min-width: 120px; }
 header button { flex: none; }
@@ -69,30 +73,30 @@ main { flex: 1; min-height: 0; display: flex; }
 #lines path:first-child { stroke: var(--page); stroke-width: 5px; }
 #alone, .box { position: absolute; left: round(var(--x) * var(--side) * 1px, var(--dot)); top: round(var(--y) * var(--side) * 1px, var(--dot)); }
 /* Around its boxes, at the distance page/layout.js keeps to them. */
-#alone { --corner: calc(var(--side) * .34px); --gap: calc(var(--side) * -.12px); width: calc(var(--w) * var(--side) * 1px); height: calc(var(--h) * var(--side) * 1px); padding: calc(var(--side) * .055px) calc(var(--side) * .16px); background: var(--area); color: var(--soft); font-size: clamp(10px, calc(var(--side) * .085px), 16px); }
+#alone { --radius: calc(var(--side) * .21px); width: calc(var(--w) * var(--side) * 1px); height: calc(var(--h) * var(--side) * 1px); padding: calc(var(--side) * .055px) calc(var(--side) * .16px); background: var(--area); color: var(--soft); font-size: clamp(10px, calc(var(--side) * .085px), 16px); }
 
-.box { cursor: pointer; --tone: var(--busy); width: round(var(--side) * 1px, var(--dot)); height: round(var(--side) * 1px, var(--dot)); container-type: size; --outer: calc(var(--side) * .34px); --corner: var(--outer); --rim: round(max(1.5px, 1.4cqw), var(--dot)); --inset: calc(var(--rim) + round(max(2px, 2.2cqw), var(--dot))); --thin: round(up, max(.5px, .6cqw), var(--dot)); --press: round(16.5cqw, var(--dot)); --aside: 9.6%; --small: 7cqw; transition: opacity .2s; }
+.box { cursor: pointer; --tone: var(--busy); width: round(var(--side) * 1px, var(--dot)); height: round(var(--side) * 1px, var(--dot)); container-type: size; --small: 5.5cqw; --rim: round(max(1.5px, 1.4cqw), var(--dot)); --inset: calc(var(--rim) + round(max(2px, 2.2cqw), var(--dot))); --round: calc(var(--small) + var(--inset)); --thin: round(up, max(.5px, .6cqw), var(--dot)); --press: round(16.5cqw, var(--dot)); transition: opacity .2s; }
 .open { position: absolute; inset: 0; border: 0; outline: 0; background: none; cursor: inherit; }
 .box.other { opacity: .2; }
 .halo, .rim, .field { position: absolute; inset: 0; }
-.halo { display: none; inset: -5px; --gap: -5px; }
-.is-open .halo { display: block; inset: -4px; --gap: -4px; background: var(--soft); }
+.halo { display: none; inset: -5px; --radius: calc(var(--round) + 5px); }
+.is-open .halo { display: block; inset: -4px; --radius: calc(var(--round) + 4px); background: var(--soft); }
 .box:has(.open:focus-visible) .halo { display: block; background: var(--focus); }
 .rim, .edge { background: var(--tone); }
+.rim { --radius: var(--round); }
 [data-look="idle"] { --tone: var(--idle); }
 [data-look="ended"] { --tone: var(--ended); }
 [data-look="waiting"] { --tone: var(--waiting); }
 [data-look="stopped"] { --tone: var(--stopped); }
 [data-look="ended"] .rim { background: light-dark(#b9b6ad, #55555d); }
-.field { inset: var(--rim); --gap: var(--rim); background: var(--empty); }
-:is([data-look="waiting"], [data-look="stopped"]) { --rim: round(max(3px, 3cqw), var(--dot)); --aside: 7.2%; }
+.field { inset: var(--rim); --radius: calc(var(--round) - var(--rim)); background: var(--empty); }
+:is([data-look="waiting"], [data-look="stopped"]) { --rim: round(max(3px, 3cqw), var(--dot)); }
 .field iframe { position: absolute; border: 0; width: 320px; height: 320px; transform-origin: 0 0; transform: scale(calc(var(--side) / 320)); }
 [data-look="ended"] .field iframe { filter: grayscale(1); opacity: .4; }
 
 /* Closed on all sides in the colour of the state: no background can make its own drawing look like part of the card. */
-.edge, .card { --corner: var(--small); --tl: 1; --tr: 1; }
-.edge { --away: var(--inset); position: absolute; inset: var(--inset) var(--inset) auto; padding: var(--thin); }
-.card { --gap: var(--thin); --away: calc(var(--inset) + var(--thin)); padding: 2.4cqw 5.3cqw; background: var(--card); font-size: clamp(9.5px, calc(4.1cqw + 4px), 18px); line-height: 1.16; }
+.edge { position: absolute; inset: var(--inset) var(--inset) auto; padding: var(--thin); }
+.card { --radius: calc(var(--small) - var(--thin)); padding: round(2.4cqw, var(--dot)) 5.3cqw; background: var(--card); font-size: clamp(9.5px, calc(4.1cqw + 4px), 18px); line-height: round(1.16em, var(--dot)); }
 [data-look="waiting"] .card { background: light-dark(#fff3da, #3a2d14); }
 [data-look="stopped"] .card { background: light-dark(#ffe9e9, #40191d); }
 .box h3 { font-size: 1em; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -102,7 +106,7 @@ main { flex: 1; min-height: 0; display: flex; }
 .symbol svg { vertical-align: -.2em; }
 .word { margin-left: .2em; }
 .title { color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.facts { justify-content: space-between; color: var(--soft); margin-top: .15em; }
+.facts { justify-content: space-between; color: var(--soft); margin-top: round(.15em, var(--dot)); }
 .facts .bad { color: var(--stopped); font-weight: 700; }
 .facts .old { color: var(--waiting); font-weight: 700; }
 .word, .title, .label { display: none; }
@@ -111,12 +115,12 @@ main { flex: 1; min-height: 0; display: flex; }
 .box.bare .title { display: -webkit-box; }
 @container (width >= 250px) { .title { display: block; } }
 @container (width >= 270px) { .word { display: inline; } }
-@container (width < 140px) { .card { line-height: 1.14; padding-block: 1.8cqw; } .facts li { gap: .1em; } .facts svg { width: 1em; height: 1em; } }
+@container (width < 140px) { .card { line-height: round(1.14em, var(--dot)); padding-block: round(1.8cqw, var(--dot)); } .facts li { gap: .1em; } .facts svg { width: 1em; height: 1em; } }
 /* Below this size a name in two lines would reach into the part that belongs to the agents. */
 @container (width < 125px) { .shared { display: none; } .box:not(.bare) h3 { -webkit-line-clamp: 1; } }
 @container (width < 115px) { .facts li:nth-child(4) { display: none; } }
 @container (width < 90px) { .facts li:nth-child(3) { display: none; } }
-dialog { --outer: 44px; --corner: var(--outer); margin: auto; width: min(760px, 92vw); max-height: 88vh; padding: 22px 16px 16px; border: 0; background: var(--card); color: var(--ink); }
+dialog { --radius: calc(var(--small) + 2 * var(--near)); margin: auto; width: min(760px, 92vw); max-height: 88vh; padding: 22px calc(2 * var(--near)) calc(2 * var(--near)); border: 0; background: var(--card); color: var(--ink); }
 dialog[open] { display: flex; flex-direction: column; gap: 12px; }
 dialog::backdrop { background: #0008; }
 dialog > :not(footer) { margin-inline: 10px; }
@@ -126,7 +130,6 @@ dialog .content { overflow: auto; display: grid; gap: 14px; min-height: 60px; }
 dialog .content:empty::before { content: "Looking at the disk"; color: var(--soft); }
 dialog :is(code, .paths) { font: 12px/1.5 ui-monospace, monospace; overflow-wrap: anywhere; }
 .facts-list { display: grid; gap: 4px; }
-.paths, .choice { --corner: 12px; }
 .paths { max-height: 30vh; overflow: auto; padding: 8px 12px; background: var(--page); }
 .paths li { display: flex; justify-content: space-between; gap: 16px; }
 .paths span { flex: none; color: var(--soft); }
@@ -135,12 +138,11 @@ dialog :is(code, .paths) { font: 12px/1.5 ui-monospace, monospace; overflow-wrap
 .ways .choice { background: var(--page); }
 .goal { display: grid; gap: 14px; }
 .goal[hidden] { display: none; }
-dialog details button { --corner: 12px; min-height: 32px; margin-top: 8px; padding: 0 14px; border: 0; --fill: var(--area); background: var(--fill); color: inherit; font: inherit; cursor: pointer; }
+dialog details button { min-height: 32px; margin-top: 8px; padding: 0 14px; border: 0; --fill: var(--area); background: var(--fill); color: inherit; font: inherit; cursor: pointer; }
 dialog blockquote { margin: 0; max-height: 22vh; overflow: auto; padding: 8px 12px; border-left: 3px solid var(--waiting); white-space: pre-wrap; overflow-wrap: anywhere; }
 .choice input { flex: none; width: 18px; height: 18px; }
 dialog footer { display: flex; justify-content: flex-end; gap: 10px; }
-dialog :is(footer, .content) > button { --corner: 12px; min-height: 36px; padding: 0 18px; border: 0; --fill: var(--area); background: var(--fill); color: inherit; font: inherit; cursor: pointer; }
-dialog footer > :last-child { --br: 1; --away: 16px; }
+dialog :is(footer, .content) > button { min-height: 36px; padding: 0 18px; border: 0; --fill: var(--area); background: var(--fill); color: inherit; font: inherit; cursor: pointer; }
 dialog footer .dangerous { --fill: #b3202c; color: #fff; }
 dialog footer .calm { --fill: var(--focus); color: var(--page); }
 .steps-ahead { margin: 0; padding-left: 20px; display: grid; gap: 6px; list-style: decimal; }
@@ -149,45 +151,36 @@ dialog label:not(.choice) { display: grid; gap: 4px; }
 dialog :is(textarea, label:not(.choice) input) { padding: 8px 12px; color: inherit; font: 13px/1.5 ui-monospace, monospace; resize: vertical; }
 dialog :is(summary, .choice input, .content):focus-visible { outline: 2px solid var(--focus); }
 dialog select { width: 100%; padding: 6px; color: inherit; font: inherit; }
-dialog option { padding: 5px 8px; border-radius: 6px; }
-.menu { --outer: 20px; --corner: var(--outer); position: fixed; inset: auto; margin: 0; padding: 6px; border: 0; background: var(--card); color: var(--ink); }
-.menu button { --corner: var(--outer); --gap: 6px; display: block; width: 100%; padding: 8px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+dialog option { padding: 5px 8px; border-radius: 4px; }
+.menu { --radius: calc(var(--small) + var(--near)); position: fixed; inset: auto; margin: 0; padding: var(--near); border: 0; background: var(--card); color: var(--ink); }
+.menu button { display: block; width: 100%; padding: 8px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .menu button:is(:hover, :focus) { outline: 0; background: var(--focus); color: var(--page); }
 
 @media (prefers-reduced-motion: reduce) { .box { transition: none; } }
 
 .actions { position: absolute; left: var(--inset); right: var(--inset); bottom: var(--inset); cursor: default; }
 .actions[hidden], .line[hidden] { display: none; }
-/* The row is cut along the box's lower corners, each button along its own small ones. The same once more for the faces. */
-.buttons { --corner: 0px; --bl: 1; --br: 1; --away: var(--inset); position: relative; height: var(--press); }
-.buttons .within { --corner: 0px; --away: calc(var(--inset) + var(--thin)); position: absolute; inset: var(--thin); }
-.buttons > :not(:first-child, :last-child) > .within { clip-path: none; }
-.buttons > :first-child > .within { --bl: 1; }
-.buttons > :last-child > .within { --br: 1; }
-.buttons button { --face: var(--card); --corner: var(--small); position: absolute; left: round((100cqw - 2 * var(--inset) - var(--press)) / 4 * var(--place), var(--dot)); width: var(--press); height: var(--press); border: 0; background: var(--tone); color: var(--ink); cursor: pointer; }
+.buttons { position: relative; height: var(--press); }
+.buttons button { --face: var(--card); position: absolute; left: round((100cqw - 2 * var(--inset) - var(--press)) / 4 * var(--place), var(--dot)); width: var(--press); height: var(--press); border: 0; background: var(--tone); color: var(--ink); cursor: pointer; }
 /* An edge in the colour of the state, like the card's: seen on any background. */
 .line .face { display: block; background: var(--card); }
-.buttons .face { --corner: var(--small); --gap: var(--thin); }
+.buttons .face { --radius: calc(var(--small) - var(--thin)); position: absolute; inset: var(--thin); }
 .buttons .swap { color: var(--stopped); }
-.buttons svg { --around: round(var(--press) * .17, var(--dot)); display: block; width: 100%; height: 100%; padding: var(--around); background: var(--face); }
+.buttons svg { --around: round(var(--press) * .17, var(--dot)); width: calc(100% - 2 * var(--thin)); height: calc(100% - 2 * var(--thin)); padding: var(--around); background: var(--face); }
 .buttons button:focus-visible { outline: 0; }
-/* The middle of what the box's corner leaves of the outer buttons. */
-.buttons > :first-child use { translate: var(--aside) calc(-1 * var(--aside)); }
-.buttons > :last-child use { translate: calc(-1 * var(--aside)) calc(-1 * var(--aside)); }
 .buttons button:hover { --face: var(--empty); }
 .buttons button:focus-visible { --face: var(--focus); color: var(--page); }
 .buttons button[aria-disabled="true"] { opacity: .5; cursor: default; }
-.line { --outer: var(--small); --corner: var(--outer); margin-bottom: 2cqw; padding: var(--thin); background: var(--tone); font-size: clamp(9.5px, calc(4.1cqw + 4px), 16px); line-height: 1.16; }
+.line { margin-bottom: 2cqw; padding: var(--thin); background: var(--tone); font-size: clamp(9.5px, calc(4.1cqw + 4px), 16px); line-height: 1.16; }
 /* Never higher than the space below the card; the title makes room, so that name and facts stay in sight. */
-.line .face { --gap: var(--thin); padding: 1.6cqw 3.5cqw; max-height: 35cqw; overflow: auto; overflow-wrap: anywhere; }
+.line .face { --radius: calc(var(--small) - var(--thin)); padding: 1.6cqw 3.5cqw; max-height: 35cqw; overflow: auto; overflow-wrap: anywhere; }
 .box:has(.line:not([hidden])) .title { display: none !important; }
 .line .words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .line .face:has(.choices) { padding: 1.6cqw; }
 .line :is(.words, .problem) { padding-inline: 1.9cqw; }
 .line .choices { display: flex; gap: 1.4cqw; margin-top: 1.4cqw; }
-.line button { --corner: 4cqw; --away: calc(var(--thin) + 1.6cqw); flex: 1 1 auto; min-width: 0; min-height: 20px; padding: 1px 3px; white-space: nowrap; border: 0; background: var(--focus); color: var(--page); font: inherit; cursor: pointer; }
-.line button:first-of-type { --bl: 1; }
-.line button:last-of-type { --br: 1; background: var(--empty); color: var(--ink); }
+.line button { --radius: calc(var(--small) - var(--thin) - 1.6cqw); flex: 1 1 auto; min-width: 0; min-height: 20px; padding: 1px 3px; white-space: nowrap; border: 0; background: var(--focus); color: var(--page); font: inherit; cursor: pointer; }
+.line button:last-of-type { background: var(--empty); color: var(--ink); }
 .line button:focus-visible { outline: 0; background: var(--ink); color: var(--page); }
 .line .problem { display: block; margin-top: 1.4cqw; color: var(--stopped); }
 .line.failed { color: var(--stopped); cursor: pointer; }
@@ -198,15 +191,15 @@ dialog option { padding: 5px 8px; border-radius: 6px; }
 .line.asks button:last-of-type { background: #0002; color: inherit; }
 .line.asks .problem { color: #8a0f1b; }
 
-#news { --outer: 22px; --corner: var(--outer); position: absolute; left: 50%; top: 12px; translate: -50%; z-index: 1; width: max-content; max-width: min(720px, 90%); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 18px; background: var(--ink); color: var(--page); }
+#news { --radius: calc(var(--small) + var(--near)); position: absolute; left: 50%; top: 12px; translate: -50%; z-index: 1; width: max-content; max-width: min(720px, 90%); display: flex; align-items: center; gap: 12px; padding: var(--near) var(--near) var(--near) 18px; background: var(--ink); color: var(--page); }
 #news[hidden] { display: none; }
 #news p { max-height: 30vh; overflow: auto; overflow-wrap: anywhere; }
 #news p button { width: auto; height: auto; padding: 0; text-align: left; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
-#news > button { --corner: 10px; --tr: 1; --br: 1; --away: 8px; align-self: start; border: 0; background: none; color: inherit; cursor: pointer; }
+#news > button { align-self: start; border: 0; background: none; color: inherit; cursor: pointer; }
 #news > button:is(:hover, :focus-visible) { outline: 0; background: var(--focus); }
 #news p button:focus-visible { outline: 2px solid var(--focus); }
 
-.beyond { --corner: 10px; white-space: nowrap; position: absolute; min-height: 24px; padding: 0 12px; border: 0; background: var(--focus); color: var(--page); font: inherit; }
+.beyond { white-space: nowrap; position: absolute; min-height: 24px; padding: 0 12px; border: 0; background: var(--focus); color: var(--page); font: inherit; }
 #beyond-left { left: 8px; }
 #beyond-right { right: 8px; }
 #beyond-top { top: 8px; }
@@ -216,8 +209,8 @@ dialog option { padding: 5px 8px; border-radius: 6px; }
 #border:is(:hover, :focus-visible) { outline: 0; background: linear-gradient(var(--focus), var(--focus)) center / 3px 100% no-repeat; }
 #tiles { flex: none; display: grid; gap: 8px; padding: 0 8px 8px 0; overflow: hidden auto; }
 #tiles[hidden], #border[hidden] { display: none; }
-.tile { container-type: inline-size; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--card); --outer: 32px; --corner: var(--outer); }
-.tile > header { background: none; min-height: 40px; height: auto; flex-wrap: nowrap; padding: 6px 6px 6px 16px; border-bottom: 1px solid var(--area); }
+.tile { container-type: inline-size; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--card); --radius: calc(var(--small) + var(--near)); }
+.tile > header { background: none; min-height: 40px; height: auto; flex-wrap: nowrap; padding: var(--near) var(--near) var(--near) 16px; border-bottom: 1px solid var(--area); }
 .tile h2 { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
 .tile .about { flex: 1 1 0; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile .facts { flex: none; gap: 10px; margin: 0; }
@@ -226,7 +219,7 @@ dialog option { padding: 5px 8px; border-radius: 6px; }
 @container (width < 560px) { .tile .about { display: none; } .tile h2 { flex: 1 1 0; } .tile :is(.word, .facts li:nth-child(4)) { display: none; } }
 @container (width < 440px) { .tile .facts { display: none; } }
 @container (width < 340px) { .tile .shared { display: none; } }
-.tile .close.squircle { --size: round(28px, var(--dot)); --around: round(6px, var(--dot)); --tr: 1; --away: 6px; margin-left: auto; }
+.tile .close.squircle { --size: round(28px, var(--dot)); --around: round(6px, var(--dot)); margin-left: auto; }
 .tile .body { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
 .tile iframe { flex: 1; width: 100%; border: 0; }
 .tile iframe.waiting { position: absolute; inset: 0; height: 100%; visibility: hidden; }
@@ -269,7 +262,7 @@ dialog option { padding: 5px 8px; border-radius: 6px; }
 .tile footer .place { color: var(--soft); font-size: 12px; }
 @container (width >= 560px) { .tile footer .place:not(.elsewhere) { display: none; } }
 .tile footer p:empty { display: none; }
-.tile .body footer { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px; border-top: 1px solid var(--area); }
+.tile .body footer { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: var(--near); border-top: 1px solid var(--area); }
 .reader { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .reader[hidden] { display: none; }
 .view { flex: 1; min-height: 0; position: relative; display: flex; }
@@ -284,10 +277,10 @@ dialog option { padding: 5px 8px; border-radius: 6px; }
 .entry h3 { font-size: 12px; color: var(--soft); display: flex; }
 .entry h4 { font-size: 1em; }
 .entry p { white-space: pre-wrap; }
-.entries { --corner: 12px; }
 .entries :is(pre, code) { font: 12px/1.45 ui-monospace, monospace; background: var(--page); }
 .entries pre { padding: 8px 10px; max-height: 340px; overflow: auto; white-space: pre-wrap; }
 /* Too small for a cut to show, and it may run over two lines. */
+.entry.user pre { --radius: 4px; }
 .entries code { padding: 1px 4px; border-radius: 4px; box-decoration-break: clone; }
 .entries a { color: var(--focus); }
 .entries p em { font-style: italic; }
@@ -300,31 +293,30 @@ dialog option { padding: 5px 8px; border-radius: 6px; }
 .steps .result { margin-top: 4px; border-left: 3px solid var(--line); }
 .bad > summary, .bad > h3 { color: var(--stopped); }
 .entries summary:focus-visible { outline: 2px solid var(--focus); }
-.later { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px 10px; border-top: 1px solid var(--area); color: var(--soft); font-size: 12px; }
+.later { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: var(--near); border-top: 1px solid var(--area); color: var(--soft); font-size: 12px; }
 .later > p:first-child { flex: 1 1 260px; }
 .later :is(form, .kept) { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; }
 .later .edged { flex: 1 1 240px; }
 .later textarea { resize: vertical; padding: 7px 10px; color: var(--ink); font: inherit; font-size: 14px; }
 .later blockquote { flex: 1 1 100%; max-height: 6em; overflow: auto; margin: 0; padding: 6px 10px; border-left: 3px solid var(--waiting); color: var(--ink); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.later button { --corner: 10px; min-height: 30px; padding: 0 12px; border: 0; background: var(--area); color: var(--ink); font: inherit; cursor: pointer; }
+.later button { min-height: 30px; padding: 0 12px; border: 0; background: var(--area); color: var(--ink); font: inherit; cursor: pointer; }
 .later button[aria-disabled="true"] { opacity: .5; }
 .later button:focus-visible { outline: 0; background: var(--focus); color: var(--page); }
 .later[hidden], .later :is([hidden], p:empty) { display: none; }
-.reader form { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; padding: 10px; border-top: 1px solid var(--area); }
+.reader form { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; padding: var(--near); border-top: 1px solid var(--area); }
 .reader form[hidden] { display: none; }
 .reader form textarea { resize: none; width: 100%; padding: 7px 10px; color: inherit; font: inherit; }
 .reader form p { grid-column: 1 / -1; color: var(--soft); font-size: 12px; }
 .reader form p:empty { display: none; }
 .reader .full { grid-column: 1 / -1; justify-self: start; }
 .reader .full[hidden] { display: none; }
-.squircle:is(.down, .tile .body button) { --corner: 12px; border: 0; background: var(--area); color: inherit; font: inherit; min-height: 32px; padding: 0 13px; }
+.squircle:is(.down, .tile .body button) { border: 0; background: var(--area); color: inherit; font: inherit; min-height: 32px; padding: 0 13px; }
 .squircle:is(.down, .tile .body button):hover { background: var(--empty); }
 .squircle:is(.down, .tile .body button):focus-visible, .down.squircle { outline: 0; background: var(--focus); color: var(--page); }
 /* A field to write in, with an edge all along its corners. */
-.edged { --corner: 12px; min-width: 0; display: grid; padding: round(1.5px, var(--dot)); background: var(--line); }
-.edged > * { --gap: round(1.5px, var(--dot)); min-width: 0; border: 0; outline: 0; background: var(--page); }
+.edged { min-width: 0; display: grid; padding: round(1.5px, var(--dot)); background: var(--line); }
+.edged > * { --radius: calc(var(--small) - 1.5px); min-width: 0; border: 0; outline: 0; background: var(--page); }
 .edged:focus-within { background: var(--focus); }
 /* The focus on a button whose own colour says something: likewise. */
 :is(#asks, dialog) button.squircle:focus-visible { outline: 0; position: relative; isolation: isolate; background: currentColor; }
-:is(#asks, dialog) button.squircle:focus-visible::before { content: ""; position: absolute; inset: 2px; z-index: -1; --gap: 2px; background: var(--fill); }
-dialog footer > :last-child::before { --br: 1; --away: 18px; }
+:is(#asks, dialog) button.squircle:focus-visible::before { content: ""; position: absolute; inset: 2px; z-index: -1; --radius: calc(var(--small) - 2px); background: var(--fill); }

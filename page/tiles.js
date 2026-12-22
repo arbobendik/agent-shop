@@ -51,7 +51,7 @@ export function openTile({ name, beside, focus, close }) {
   const symbols = element("span", { class: "symbols" });
   const about = element("p", { class: "about" });
   const facts = element("ul", { class: "facts" });
-  const cross = element("button", { class: "close sign squircle partly", "aria-label": `Close ${name}`, title: "Close" }, icon("close"));
+  const cross = element("button", { class: "close sign squircle", "aria-label": `Close ${name}`, title: "Close" }, icon("close"));
   const body = element("div", { class: "body" });
   const node = element("section", { class: "tile squircle", "aria-label": name }, element("header", {}, symbols, title, about, facts, cross), body);
   const tile = { node, title, symbols, about, facts, cross, body, focus };
