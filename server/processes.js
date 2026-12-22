@@ -36,6 +36,9 @@ export function sessionOf(args) {
 export const kindOf = args =>
     args.includes("-p") || args.includes("--print") ? "headless" : args.includes("stream-json") ? "editor" : "terminal"
 
+// Whether a headless process can get further messages from whoever started it, and so doesn't end with its turn.
+export const takesMore = args => args.some((part, index) => part === "--input-format=stream-json" || part === "--input-format" && args[index + 1] === "stream-json")
+
 // Every process of Claude Code, also before it stands in the registry: [{pid, kind, session}].
 export async function claudeProcesses() {
     const pids = (await readdir("/proc")).filter(name => /^\d+$/.test(name))

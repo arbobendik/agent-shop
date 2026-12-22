@@ -42,7 +42,7 @@ function describe(id) {
         },
         trouble: trouble(records.get(id)), background, job,
         // His message that waits for the end of the turn, and whether one can: only where the process ends with the turn.
-        kept, canKeep: holder?.kind === "headless",
+        kept, canKeep: holder?.endsWithTurn === true,
     }
 }
 
