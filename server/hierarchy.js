@@ -1,5 +1,5 @@
 // Who works for whom: the team files, and what was set by hand in hierarchy.json.
-import { readdir, readFile } from "node:fs/promises"
+import { readdir, readFile, rename, writeFile } from "node:fs/promises"
 import { basename, join } from "node:path"
 import { SHOP_HOME } from "./config.js"
 import { attempt } from "./queue.js"
@@ -23,4 +23,12 @@ export async function readHierarchy() {
         }
     for (const [id, manager] of Object.entries(parents)) managers.set(id, manager)
     return { teamsFolder, managers, teamOf }
+}
+
+// Sets by hand who somebody's manager is; undefined takes the entry out. Written beside and renamed.
+export async function setParent(id, manager) {
+    const hierarchy = await parse(await readFile(HIERARCHY_FILE, "utf8"))
+    hierarchy.parents = { ...hierarchy.parents, [id]: manager }
+    await writeFile(`${HIERARCHY_FILE}.new`, JSON.stringify(hierarchy, null, 4) + "\n")
+    await rename(`${HIERARCHY_FILE}.new`, HIERARCHY_FILE)
 }
