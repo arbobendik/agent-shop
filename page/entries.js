@@ -1,5 +1,5 @@
 import { element, timeOfDay } from "/box.js";
-import { formatted } from "/text.js";
+import { formatted, withoutMarks } from "/text.js";
 
 const FIRST_LINE = 160;
 const STEPS = ["tool", "result", "thinking"];
@@ -10,7 +10,7 @@ const shortened = (length) => (length ? [element("em", {}, `Shortened, ${length.
 
 function spoken({ at, role, from, text, error, length }) {
   const who = { user: from ? `From ${from}` : "Message", assistant: "Claude", system: "Note" }[role];
-  return element("article", { class: `entry ${role}${error ? " bad" : ""}` }, element("h3", {}, who, clock(at)), ...formatted(text), ...shortened(length));
+  return element("article", { class: `entry ${role}${error ? " bad" : ""}` }, element("h3", {}, who, clock(at)), ...formatted(role === "assistant" ? text : withoutMarks(text)), ...shortened(length));
 }
 
 function step({ at, role, text, tool, call, length }) {
