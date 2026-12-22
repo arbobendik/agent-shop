@@ -83,7 +83,7 @@ export const FROM_SUCCESSOR = "It is from after the new session's start."
 export const FOR_SUCCESSOR = "Its successor goes on working there."
 export async function agentRules(folder, successor = null) {
     const { paths, unknown } = await trackedIn(folder)
-    return { keepOwnLink: true, keepCheckouts: true, keep: (path, stat) => unknown ?? (paths.has(path) ? "Git tracks it."
+    return { opens: true, keepOwnLink: true, keepCheckouts: true, keep: (path, stat) => unknown ?? (paths.has(path) ? "Git tracks it."
         // Not every file system says when a folder was made; the time of its last change is never earlier.
         : successor && (stat.isDirectory() && stat.birthtimeMs || stat.ctimeMs) > successor.since ? FROM_SUCCESSOR : null) }
 }
