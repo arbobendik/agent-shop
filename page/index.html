@@ -28,7 +28,7 @@
   <input id="search" class="squircle" type="search" placeholder="Search sessions" aria-label="Search sessions by name, title, folder, id or state">
   <button id="show-ended" class="squircle" hidden></button>
   <button id="zoom-out" class="squircle" aria-label="Zoom out" title="Zoom out (−)">−</button>
-  <button id="fit" class="squircle" title="Arrange anew and show everything">Fit</button>
+  <button id="fit" class="squircle" aria-pressed="false" title="Show everything, however small; again for readable boxes">Fit</button>
   <button id="zoom-in" class="squircle" aria-label="Zoom in" title="Zoom in (+)">+</button>
 </header>
 <main>
@@ -37,6 +37,10 @@
       <svg id="lines" aria-hidden="true"><path/><path/></svg>
       <h2 id="alone" class="squircle" hidden>No manager</h2>
     </div>
+    <button id="beyond-left" class="beyond squircle" hidden></button>
+    <button id="beyond-right" class="beyond squircle" hidden></button>
+    <button id="beyond-top" class="beyond squircle" hidden></button>
+    <button id="beyond-bottom" class="beyond squircle" hidden></button>
   </section>
   <div id="border" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the open sessions" aria-controls="tiles" hidden></div>
   <aside id="tiles" aria-label="Open sessions" hidden></aside>

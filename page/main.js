@@ -106,7 +106,7 @@ SEARCH.addEventListener("keydown", ({ key }) => {
   const first = shownSessions().find(matches);
   if (key === "Enter" && first) focusBox(first.id);
 });
-find("fit").addEventListener("click", () => fit(shownSessions()));
+find("fit").addEventListener("click", ({ target }) => fit(shownSessions(), target.getAttribute("aria-pressed") === "false"));
 find("zoom-in").addEventListener("click", () => zoomStep(1));
 find("zoom-out").addEventListener("click", () => zoomStep(-1));
 onOpen((id) => {

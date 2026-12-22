@@ -38,7 +38,7 @@ header h1 { font-size: 15px; margin-right: 10px; }
 #notice, #found { color: var(--soft); }
 #notice { margin: 0 auto 0 10px; }
 header button, header input { --corner: 12px; height: 32px; border: 0; padding: 0 13px; background: var(--area); color: inherit; font: inherit; }
-header button:hover { background: var(--empty); }
+header button:is(:hover, [aria-pressed="true"]) { background: var(--empty); }
 header input { width: 230px; }
 header :is(button, input):focus-visible { outline: 0; background: var(--focus); color: var(--page); }
 header input:focus-visible::placeholder { color: inherit; }
@@ -75,7 +75,7 @@ main { flex: 1; min-height: 0; display: flex; }
 
 /* Closed on all sides in the colour of the state: no background can make its own drawing look like part of the card. */
 .edge { --corner: 15cqw; position: absolute; inset: 4cqw 4cqw auto; padding: max(1.5px, .7cqw); }
-.card { --corner: 14.5cqw; padding: 2.4cqw 5.3cqw; background: var(--card); font-size: clamp(9.5px, calc(5.2cqw + 2.7px), 18px); line-height: 1.2; }
+.card { --corner: 14.5cqw; padding: 2.4cqw 5.3cqw; background: var(--card); font-size: clamp(9.5px, calc(4.1cqw + 4px), 18px); line-height: 1.16; }
 [data-look="waiting"] .card { background: light-dark(#fff3da, #3a2d14); }
 [data-look="stopped"] .card { background: light-dark(#ffe9e9, #40191d); }
 .box h3 { font-size: 1em; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -95,9 +95,17 @@ main { flex: 1; min-height: 0; display: flex; }
 @container (width >= 210px) { .title { display: block; } }
 @container (width >= 270px) { .word { display: inline; } }
 @container (width < 140px) { .card { line-height: 1.14; padding-block: 1.8cqw; } .facts li { gap: .1em; } .facts svg { width: 1em; height: 1em; } }
-@container (width < 115px) { .shared, .facts li:nth-child(4) { display: none; } }
-@container (width < 90px) { .box:not(.bare) h3 { -webkit-line-clamp: 1; } .facts li:nth-child(3) { display: none; } }
+/* Below this size a name in two lines would reach into the part that belongs to the agents. */
+@container (width < 125px) { .shared { display: none; } .box:not(.bare) h3 { -webkit-line-clamp: 1; } }
+@container (width < 115px) { .facts li:nth-child(4) { display: none; } }
+@container (width < 90px) { .facts li:nth-child(3) { display: none; } }
 @media (prefers-reduced-motion: reduce) { .box, #alone { transition: none; } }
+
+.beyond { --corner: 12px; position: absolute; min-height: 32px; padding: 0 14px; border: 0; background: var(--focus); color: var(--page); font: inherit; }
+#beyond-left { left: 10px; top: 50%; }
+#beyond-right { right: 10px; top: 50%; }
+#beyond-top { top: 10px; left: 50%; }
+#beyond-bottom { bottom: 10px; left: 50%; }
 
 #border { flex: none; width: 9px; cursor: col-resize; touch-action: none; background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat; }
 #border:is(:hover, :focus-visible) { outline: 0; background: linear-gradient(var(--focus), var(--focus)) center / 3px 100% no-repeat; }
