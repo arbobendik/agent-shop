@@ -18,5 +18,6 @@ Log: `journalctl --user -u agent-shop`. Remove it, keeping its data:
 
 ## Limits
 
+- VSCodium itself doesn't check whether a session is already running elsewhere, so opening a running one there can still make two processes.
 - Websites are kept out; any program running as the same user could read the page's secret or delete files by itself.
 - Errors and failed tests are counted over the two hours before a session's last entry. A failed test read in someone else's log counts, too. Results of test programs whose form the service doesn't know are missed. Errors inside subagents aren't counted.
