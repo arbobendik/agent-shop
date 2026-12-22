@@ -23,11 +23,12 @@ export function createPanel({ panel, url }, { place, onReady, onLeave }) {
     frame.remove();
     asides.remove();
   }
+  const answer = (said) => call("POST", `/api/panels/${panel}/tile`, said);
   const self = {
-    panel, frame, heard, remove,
+    panel, frame, heard, remove, answer,
     show: () => frame.classList.remove("waiting"),
     receive: (event) => frame.contentWindow.postMessage(event, FRAMES),
-    tile: (tile) => showAside(asides, tile, (answer) => call("POST", `/api/panels/${panel}/tile`, answer)),
+    tile: (tile) => showAside(asides, tile, answer),
     clipboard: (text) => navigator.clipboard.writeText(text).then(() => {}, () => showAside(asides, { kind: "copy", text })),
     reveal: () => frame.animate({ opacity: [0.3, 1] }, 600),
     close: () => call("DELETE", `/api/panels/${panel}`),

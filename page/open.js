@@ -1,4 +1,5 @@
 import { factItems, symbols } from "/box.js";
+import { forgetFiles, showFile } from "/files.js";
 import { focusGraph, markOpen } from "/graph.js";
 import { createPanel, panelOf } from "/panel.js";
 import { createReader } from "/reader.js";
@@ -26,6 +27,7 @@ function changed() {
 
 function close(id) {
   const { tile, panel } = views.get(id);
+  if (panel) forgetFiles(panel.panel);
   panel?.close();
   panel?.remove();
   removeTile(tile);
@@ -78,6 +80,7 @@ function offerPanel(id, view, chat) {
 
 // The full view goes, the reader stands in its place again.
 function endPanel(view) {
+  forgetFiles(view.panel.panel);
   view.panel.remove();
   view.panel = null;
   view.askAt = Date.now() + ASK_AGAIN_MS;
@@ -88,7 +91,12 @@ const viewOf = (panel) => [...views].find(([, view]) => view.panel?.panel === pa
 
 export const PANEL_EVENTS = {
   panel: (event) => panelOf(event.panel)?.receive(event),
-  tile: ({ panel, tile }) => panelOf(panel)?.tile(tile),
+  tile({ panel, tile }) {
+    const [, view] = viewOf(panel);
+    if (!view) return;
+    view.panel.tile(tile);
+    showFile(panel, tile, view.tile, view.panel.answer);
+  },
   clipboard: ({ panel, text }) => panelOf(panel)?.clipboard(text),
   reveal: ({ panel }) => panelOf(panel)?.reveal(),
   title({ panel, title }) {
