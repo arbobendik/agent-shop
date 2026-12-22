@@ -1,4 +1,4 @@
-import { bestShape, layout, linesOf } from "/layout.js";
+import { bestShape, extend, layout, linesOf } from "/layout.js";
 import { createActions } from "/actions.js";
 import { createBox, updateBox } from "/box.js";
 
@@ -126,7 +126,12 @@ export function showSessions(sessions) {
   for (const session of sessions) showSession(session, names.get(session.manager) ?? "");
   if (!WORLD.querySelector('.open[tabindex="0"]')) WORLD.querySelector(".open")?.setAttribute("tabindex", "0");
   current = sessions;
-  fit(sessions);
+  // Who comes or goes moves nobody else, and the view stays as it is.
+  const next = shape && extend(placed, sessions);
+  if (!next) return fit(sessions);
+  placed = next;
+  showPlaces();
+  showView();
 }
 
 let actionsOn = false;

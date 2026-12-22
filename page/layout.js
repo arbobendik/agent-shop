@@ -125,6 +125,42 @@ export function linesOf({ boxes, blocks, homes }) {
   return lines.join("");
 }
 
+function freeCell(block, taken) {
+  for (let index = 0; ; index++) {
+    const spot = cell(block, index);
+    if (!taken.some(({ x, y }) => Math.abs(x - spot.x) < GAP && Math.abs(y - spot.y) < GAP)) return spot;
+  }
+}
+
+// The same arrangement for the sessions there are now, or null if it can't hold them: it is empty, or one has
+// got its first people.
+export function extend(before, sessions) {
+  if (!before.boxes.size) return null;
+  const homes = homesOf(treesOf(sessions));
+  const out = { boxes: new Map(), blocks: before.blocks, alone: before.alone && { ...before.alone }, homes };
+  const newcomers = [];
+  for (const [id, home] of homes) {
+    const was = before.homes.get(id);
+    // One whose last people have gone keeps its place.
+    if (was?.kind === "head" && was.parent === home.parent) home.kind = "head";
+    if (home.kind === "head" && was?.kind !== "head" || home.kind === "in" && !before.blocks.has(home.parent)) return null;
+    if (was && was.kind === home.kind && was.parent === home.parent) out.boxes.set(id, before.boxes.get(id));
+    else newcomers.push([id, home]);
+  }
+  for (const [id, { kind, parent }] of newcomers) {
+    const top = Math.min(...before.boxes.values().map(({ y }) => y));
+    if (kind === "alone") out.alone ??= { x: right(boxesAt(before, "in").filter(({ y }) => y === top)) + 2 * GROUP_GAP, y: top, columns: 1, rows: 1 };
+    out.boxes.set(id, freeCell(kind === "alone" ? out.alone : before.blocks.get(parent), [...out.boxes.values()]));
+  }
+  // The area below everything gives way to a block that has grown into it.
+  const over = out.alone && !out.alone.rows ? below(boxesAt(out, "in")) + GROUP_GAP + AREA_HEAD - out.alone.y : 0;
+  if (over > 0) {
+    out.alone.y += over;
+    for (const [id, { kind }] of homes) if (kind === "alone") out.boxes.set(id, { x: out.boxes.get(id).x, y: out.boxes.get(id).y + over });
+  }
+  return measured(out);
+}
+
 // The arrangement that shows the boxes largest in a window of this shape, but never smaller than `smallest`: what is
 // too much for that goes on below the window.
 export function bestShape(sessions, windowWidth, windowHeight, smallest) {
