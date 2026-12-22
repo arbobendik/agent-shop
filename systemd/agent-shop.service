@@ -1,0 +1,17 @@
+[Unit]
+Description=agent-shop, all Claude Code sessions at http://127.0.0.1:@PORT@
+StartLimitIntervalSec=0
+
+[Service]
+Environment=AGENT_SHOP_PORT=@PORT@ "AGENT_SHOP_HOME=@HOME@"
+WorkingDirectory=@HOME@/app
+ExecStart=/usr/bin/node --max-semi-space-size=2 --max-old-space-size=128 server/main.js
+Restart=on-failure
+RestartSec=5
+Nice=5
+MemoryMax=512M
+# Sessions are started as units of their own (systemd-run), so neither this limit nor the next line nor a restart reaches them.
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
