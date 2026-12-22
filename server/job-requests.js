@@ -31,6 +31,7 @@ const ANSWERS = {
     approve: ({ text }) => typeof text === "string" && text.trim() && text.length <= LONGEST_PROMPT ? text : null,
     confirm: () => true,
     list: ({ digest, sharedAgentFolder }) => typeof digest === "string" ? { digest, sharedAgentFolder } : null,
+    missing: ({ choice, text }) => ["again", "as-me", "write"].includes(choice) ? { choice, text } : null,
     resend: ({ send }) => typeof send === "boolean" ? { send } : null,
 }
 

@@ -63,8 +63,8 @@ export function saveJob(job, change = {}) {
     })
 }
 
-function publishJob({ id, kind, session, name, step, text, since, needs = null, draft, list, newSession, error = null }) {
-    const shown = { id, kind, session, name, step, text, since, needs, draft, list, newSession, error }
+function publishJob({ id, kind, session, name, step, text, since, needs = null, draft, list, missing, newSession, error = null }) {
+    const shown = { id, kind, session, name, step, text, since, needs, draft, list, missing, newSession, error }
     setJob(session, step === "done" ? null : shown)
     tell({ type: "job", job: shown })
 }
@@ -75,7 +75,7 @@ export async function finishJob(job, text) {
         await rm(fileOf(job), { force: true })
         await rm(folderOf(job.id), { recursive: true, force: true })
     })
-    publishJob({ ...job, needs: null, draft: undefined, list: undefined, step: "done", text, since: Date.now() })
+    publishJob({ ...job, needs: null, draft: undefined, list: undefined, missing: undefined, step: "done", text, since: Date.now() })
 }
 
 // A failure stops the job where it is; the page shows the sentence, also when the disk is full.
