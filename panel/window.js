@@ -110,6 +110,55 @@ export class Window {
         const choices = rest.map(item => item.title ?? item)
         return this.ask({ severity, text, detail: options.detail, choices }).then(choice => rest[choices.indexOf(choice)])
     }
+    get visibleTextEditors() {
+        return [...this.editors.values()]
+    }
+    showEditor(id, document, label, input, tile) {
+        const window = this
+        const close = () => {
+            window.editors.delete(id)
+            window.closeTab(tab)
+            window.documents.close(document.uri)
+            window.changeTile(id, { kind: "close" })
+            window.visibleEditorsChanged.fire(window.visibleTextEditors)
+        }
+        let selection = new Selection(0, 0, 0, 0)
+        const editor = {
+            document,
+            viewColumn: 1,
+            options: {},
+            get selection() {
+                return selection
+            },
+            set selection(next) {
+                selection = next
+                window.changeTile(id, { kind: "select", selection })
+            },
+            get selections() {
+                return [selection]
+            },
+            revealRange() {},
+            setDecorations() {},
+        }
+        this.editors.set(id, editor)
+        const tab = this.openTab(label, input, close)
+        this.tile({ id, title: label, ...tile })
+        this.visibleEditorsChanged.fire(this.visibleTextEditors)
+        return editor
+    }
+    async showTextDocument(target) {
+        const document = target.uri ? target : await this.documents.get(target)
+        const { uri } = document
+        this.editors.has(uri.toString()) && this.tabs.find(tab => tab.input.uri?.toString() === uri.toString()).close()
+        const label = uri.path.split("/").at(-1)
+        const tile = { kind: "text", path: uri.fsPath, scheme: uri.scheme, text: document.getText() }
+        return this.showEditor(uri.toString(), document, label, new TabInputText(uri), tile)
+    }
+    async showDiff(original, modified, title) {
+        const [before, after] = [await this.documents.get(original), await this.documents.get(modified)]
+        const tile = { kind: "diff", path: modified.fsPath, before: before.getText(), after: after.getText() }
+        this.showEditor(modified.toString(), after, title, new TabInputTextDiff(original, modified), tile)
+    }
     createOutputChannel(name) {
         const line =
             level =>
