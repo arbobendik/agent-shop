@@ -46,6 +46,8 @@ function describe(id) {
 
 export const transcriptOf = id => records.get(id)?.transcript ?? null
 export const unreadTeams = () => hierarchy.unread
+export const sessionOfId = id => known(id) ? describe(id) : null
+export const holderOf = id => records.get(id)?.holder ?? null
 export const sessionIds = () => [...records.keys()]
 export const everything = () => ({ type: "sessions", ...allowed, sessions: sessionIds().filter(known).map(describe) })
 export const onChange = listener => {
