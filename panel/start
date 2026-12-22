@@ -36,5 +36,7 @@ if (writesSession) {
     }
 }
 const { AGENT_SHOP_INNER_WRAPPER: wrapper, ...environment } = process.env
-const command = [...(wrapper ? [wrapper] : []), program, ...args]
+// His wrapper adds options for sessions, which "claude plugin list" and the like don't know.
+const isSession = args[0]?.startsWith("-")
+const command = [...(wrapper && isSession ? [wrapper] : []), program, ...args]
 process.execve(command[0], command, environment)
