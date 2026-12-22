@@ -25,7 +25,7 @@ let buttons = false;
 let showsEnded = false;
 
 const leads = (id) => [...sessions.values()].some((session) => session.manager === id);
-const belongs = (session) => session.state !== "ended" || session.manager !== null || leads(session.id);
+const belongs = (session) => session.state !== "ended" || session.job || session.manager !== null || leads(session.id);
 const isShown = (session) => belongs(session) || showsEnded;
 const shownSessions = () => [...sessions.values()].filter((session) => shown.has(session.id));
 const managerName = (session) => sessions.get(session.manager)?.name ?? "";
@@ -106,7 +106,7 @@ const EVENTS = {
     const session = sessions.get(job.session);
     if (["done", "failed"].includes(job.step)) showNews(job.error ? `${job.name}: ${job.error}` : job.text);
     if (!session) return;
-    session.job = job;
+    session.job = job.step === "done" ? null : job;
     if (shown.has(session.id)) showSession(session, managerName(session));
   },
   gone({ id }) {
@@ -135,6 +135,10 @@ find("zoom-in").addEventListener("click", () => zoomStep(1));
 find("zoom-out").addEventListener("click", () => zoomStep(-1));
 onOpen((id) => {
   openSession(sessions.get(id));
+  showOpen(sessions, chat);
+});
+document.addEventListener("open-session", ({ detail }) => {
+  openSession(sessions.get(detail));
   showOpen(sessions, chat);
 });
 setInterval(() => {

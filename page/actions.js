@@ -1,5 +1,6 @@
 import { element, icon, timeOfDay } from "/box.js";
 import { copy, swap } from "/copy.js";
+import { present } from "/job.js";
 import { call } from "/stream.js";
 import { wipe } from "/wipe.js";
 
@@ -50,12 +51,24 @@ export function createActions() {
     button.addEventListener("click", () => !OCCUPIED.includes(state) && run(session, show, manager));
     return button;
   });
-  // A longer work on this session: its present step, for as long as it runs or until he has read that it failed.
-  let read = null;
+  // A longer work on this session: its present step with what he can do, until it is done or he has read that it failed.
+  let told = "";
   function showJob(job) {
-    if (!job || job.step === "done" || read === job.id) return state === "job" && show("", "");
-    show(job.error ?? job.text, job.step === "failed" ? "failed" : "job");
-    if (job.step === "failed") read = job.id;
+    const news = job ? JSON.stringify([job.id, job.step, job.text, job.needs, job.error]) : "";
+    if (news === told) return;
+    told = news;
+    if (!job) return state === "job" && show("", "");
+    const { words: text, buttons: choices } = present(session, job);
+    show(text, job.step === "failed" ? "failed" : "job");
+    line.classList.toggle("waits", Boolean(job.needs));
+    if (choices.length) words.append(element("span", { class: "choices" }, ...choices.map(({ label, press }) => {
+      const button = element("button", { class: "squircle", tabindex: buttons[0].getAttribute("tabindex") }, label);
+      button.addEventListener("click", async () => {
+        const problem = await press();
+        if (problem) words.append(element("span", { class: "problem" }, problem));
+      });
+      return button;
+    })));
   }
   line.addEventListener("click", () => state === "failed" && show("", ""));
   const node = element("div", { class: "actions", role: "group", hidden: "" }, line, element("div", { class: "buttons" }, ...buttons));

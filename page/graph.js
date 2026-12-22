@@ -206,7 +206,7 @@ for (const [edge, { go: [right, down] }] of Object.entries(BEYOND)) {
 WORLD.addEventListener("focusin", ({ target }) => {
   const { node, open, actions } = boxes.get(target.closest(".box").dataset.id);
   for (const other of WORLD.querySelectorAll('.box [tabindex="0"]')) other.setAttribute("tabindex", "-1");
-  for (const button of [open, ...actions.buttons]) button.setAttribute("tabindex", "0");
+  for (const button of [open, ...actions.node.querySelectorAll("button")]) button.setAttribute("tabindex", "0");
   if (target.matches(":focus-visible")) bringIntoView(placed.boxes.get(node.dataset.id));
 });
 
