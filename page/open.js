@@ -1,4 +1,4 @@
-import { factItems, symbols } from "/box.js";
+import { factItems, nameParts, symbols } from "/box.js";
 import { forgetFiles, showFile } from "/files.js";
 import { focusGraph, markOpen } from "/graph.js";
 import { createLater } from "/later.js";
@@ -166,7 +166,8 @@ export function showOpen(sessions, chat) {
       continue;
     }
     view.known = true;
-    tile.title.textContent = session.name;
+    tile.title.replaceChildren(...nameParts(session.name, sessions.get(session.manager)?.name ?? ""));
+    tile.title.title = session.name;
     tile.about.textContent = tile.about.title = session.title ?? "";
     tile.symbols.replaceChildren(...symbols(session));
     tile.facts.replaceChildren(...factItems(session));

@@ -175,14 +175,19 @@ dialog select:focus-visible { outline: 2px solid var(--focus); }
 
 #border { flex: none; width: 9px; cursor: col-resize; touch-action: none; background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat; }
 #border:is(:hover, :focus-visible) { outline: 0; background: linear-gradient(var(--focus), var(--focus)) center / 3px 100% no-repeat; }
-#tiles { flex: none; display: grid; gap: 8px; padding: 0 8px 8px 0; }
+#tiles { flex: none; display: grid; gap: 8px; padding: 0 8px 8px 0; overflow: hidden auto; }
 #tiles[hidden], #border[hidden] { display: none; }
 .tile { container-type: inline-size; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--card); --corner: 22px; }
 .tile > header { background: none; min-height: 40px; flex-wrap: nowrap; padding: 6px 8px 6px 16px; border-bottom: 1px solid var(--area); }
-.tile h2 { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+.tile h2 { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
 .tile .about { flex: 1 1 0; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tile .facts { gap: 10px; margin: 0; }
-.tile .close.squircle { flex: none; width: 28px; min-height: 28px; padding: 0; display: grid; place-items: center; }
+.tile .facts { flex: none; gap: 10px; margin: 0; }
+.tile .symbols { flex: none; }
+/* The name and the cross always stay: first the title gives way, then the age, the facts, the part of the name that its manager has, too. */
+@container (width < 560px) { .tile .about { display: none; } .tile h2 { flex: 1 1 0; } .tile :is(.word, .facts li:nth-child(4)) { display: none; } }
+@container (width < 440px) { .tile .facts { display: none; } }
+@container (width < 340px) { .tile .shared { display: none; } }
+.tile .close.squircle { flex: none; margin-left: auto; width: 28px; min-height: 28px; padding: 0; display: grid; place-items: center; }
 .tile .body { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
 @container (width < 560px) { .tile .about { display: none; } .tile h2 { flex: 1 1 0; } .tile :is(.word, .facts li:nth-child(4)) { display: none; } }
 .tile iframe { flex: 1; width: 100%; border: 0; }

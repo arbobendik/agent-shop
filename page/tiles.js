@@ -2,6 +2,9 @@ import { element, icon } from "/box.js";
 
 const BEST_SIDE = 460;
 const NARROWEST = 340;
+// Below these a tile would lose its name or its conversation; then the tiles scroll instead.
+const LEAST_WIDTH = 300;
+const LEAST_HEIGHT = 340;
 const KEY_STEP = 40;
 const WIDTH_KEY = "tiles-width";
 
@@ -22,10 +25,11 @@ function arrange() {
   TILES.style.width = `${shownWidth}px`;
   BORDER.setAttribute("aria-valuenow", Math.round((100 * shownWidth) / MAIN.clientWidth));
   const size = (columns) => Math.min(shownWidth / columns, MAIN.clientHeight / Math.ceil(count / columns), BEST_SIDE);
-  const columns = order.map((_, index) => index + 1).reduce((best, next) => (size(next) > size(best) ? next : best));
+  const possible = order.map((_, index) => index + 1).filter((columns) => columns === 1 || shownWidth / columns >= LEAST_WIDTH);
+  const columns = possible.reduce((best, next) => (size(next) > size(best) ? next : best));
   const last = count % columns || columns;
   TILES.style.gridTemplateColumns = `repeat(${columns * last}, minmax(0, 1fr))`;
-  TILES.style.gridAutoRows = "minmax(0, 1fr)";
+  TILES.style.gridAutoRows = `minmax(${LEAST_HEIGHT}px, 1fr)`;
   order.forEach(({ node }, index) => {
     node.style.order = index;
     node.style.gridColumn = `span ${index < count - last ? last : columns}`;
