@@ -5,6 +5,9 @@ const { view: VIEW, state: STATE, draft: DRAFT } = document.currentScript.datase
 // Where he writes; the view keeps what stands there only in its memory.
 const MESSAGE_BOX = '[role="textbox"][aria-label="Message input"]'
 
+// As close to the end counts as standing there, like in the view.
+const NEAR_END = 50
+
 const tellPage = message => parent.postMessage(message, PAGE)
 
 const showTheme = () => {
@@ -82,6 +85,26 @@ window.addEventListener(
     },
     { capture: true },
 )
+
+// The part of the view that scrolls through the conversation; null while there is nothing in it.
+function findLog() {
+    let node = document.querySelector("[data-transcript-message]")
+    while (node && !/auto|scroll/.test(getComputedStyle(node).overflowY)) node = node.parentElement
+    return node
+}
+// The view follows new messages as long as it stands at the end, which it learns from scroll events. When its frame changes its
+// size, because another chat opens beside it, the text moves and the view would take that for his scrolling. The browser tells
+// a new size before it tells the scrolling, so the end is found again in between. A place further up the browser keeps itself.
+let atEnd = true
+window.addEventListener(
+    "scroll",
+    ({ target }) => target === findLog() && (atEnd = target.scrollHeight - target.scrollTop - target.clientHeight < NEAR_END),
+    { capture: true, passive: true },
+)
+window.addEventListener("resize", () => {
+    const log = findLog()
+    if (atEnd && log) log.scrollTop = log.scrollHeight
+})
 
 let draft = JSON.parse(DRAFT)
 let watched = null
