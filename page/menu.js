@@ -19,7 +19,7 @@ export function openMenu(label, choices, x, y) {
     before.focus({ preventScroll: true });
   };
   const items = Object.entries(choices).map(([text, act]) => {
-    const item = element("button", { role: "menuitem", tabindex: "-1" }, text);
+    const item = element("button", { class: "squircle", role: "menuitem", tabindex: "-1" }, text);
     item.addEventListener("click", () => {
       close();
       act();

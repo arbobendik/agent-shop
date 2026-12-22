@@ -11,14 +11,14 @@ const sum = (entries) => entries.reduce((total, { bytes }) => total + bytes, 0);
 const extent = (entry, keep) => KINDS[entry.kind]?.(entry)
   ?? sizeOf(entry.bytes) + (keep.some(({ path }) => path.startsWith(`${entry.path}/`)) ? ", except what stays" : "");
 
-const pathList = (entries, keep) => element("ul", { class: "paths" }, ...entries.map((entry) =>
+const pathList = (entries, keep) => element("ul", { class: "paths squircle" }, ...entries.map((entry) =>
   element("li", {}, element("code", {}, entry.path), element("span", {}, extent(entry, keep)))));
 
 // What stays, by reason; long lists are folded.
 function kept(entries) {
   const groups = Object.entries(Object.groupBy(entries, ({ reason }) => reason));
   return groups.map(([reason, same]) => element("details", same.length > FEW ? {} : { open: "" },
-    element("summary", {}, `${reason} (${same.length})`), element("ul", { class: "paths" }, ...same.map(({ path }) => element("li", {}, element("code", {}, path))))));
+    element("summary", {}, `${reason} (${same.length})`), element("ul", { class: "paths squircle" }, ...same.map(({ path }) => element("li", {}, element("code", {}, path))))));
 }
 
 const section = (title, ...parts) => element("section", {}, element("h3", {}, title), ...parts);
@@ -35,7 +35,7 @@ function describe({ process, manager, people, jobs, formerSessions, delete: all,
     people.length && `${heir ? "Below the new session" : "Without a manager"} afterwards: ${names(people)}.`,
     jobs.length && `Started by it and not ended: ${jobs.map(({ pid, command }) => `${command} (${pid})`).join("; ")}.`,
   ];
-  const choice = shared && element("label", { class: "choice" }, box, element("span", {}, `Also delete ${isNeeded ? "what the old session left in " : ""}`, element("code", {}, shared.path),
+  const choice = shared && element("label", { class: "choice squircle" }, box, element("span", {}, `Also delete ${isNeeded ? "what the old session left in " : ""}`, element("code", {}, shared.path),
     ` (${extent(shared, keep)})`, formerSessions.length ? `, shared with ${formerSessions.length === 1 ? "this ended session" : `these ${formerSessions.length} ended sessions`}: ${names(formerSessions)}` : "",
     isNeeded ? ". Its successor loses the handover, results and waiting jobs there." : ""));
   const goes = section("", pathList(going, keep));

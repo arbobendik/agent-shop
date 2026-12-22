@@ -31,6 +31,6 @@ const chosen = (corner, own, outer) => `calc(var(${own}) * (1 - var(--${corner})
 const choices = CORNERS.map((corner) => `--${corner}-bend: ${chosen(corner, "--corner", "--outer")}; --${corner}-gap: ${chosen(corner, "--gap", "--away")};`);
 
 const sheet = new CSSStyleSheet();
-sheet.replaceSync(`.squircle { ${outline(CORNERS.map(() => ["--corner", "--gap"]))} }
-.squircle.partly { ${choices.join(" ")} ${outline(CORNERS.map((corner) => [`--${corner}-bend`, `--${corner}-gap`]))} }`);
+sheet.replaceSync(`.squircle, .squircle::before { ${outline(CORNERS.map(() => ["--corner", "--gap"]))} }
+.squircle.partly, .squircle.partly::before { ${choices.join(" ")} ${outline(CORNERS.map((corner) => [`--${corner}-bend`, `--${corner}-gap`]))} }`);
 document.adoptedStyleSheets.push(sheet);
