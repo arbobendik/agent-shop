@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events"
 import { test } from "node:test"
 import { at, put } from "./world.js"
 
+const { tell } = await import("../server/sessions.js")
 const { setViews, streamEvents, tellViewers } = await import("../server/streams.js")
 
 // A page: what its stream tells, and what it says of itself.
@@ -37,4 +38,16 @@ test("the 61st file says so, and comes when another one is closed", async () => 
     one.show({ sessions: [], files: all.slice(1) })
     await until(() => one.of(all[60]).size === 1)
     one.close()
+})
+
+test("a page that comes back hears how much each panel has said, so it knows what it missed", () => {
+    for (const event of [{ type: "panel", panel: "p" }, { type: "title", panel: "p" }, { type: "panel", panel: "q" }, { type: "closed", panel: "q" }, { type: "job" }]) tell(event)
+    const one = page()
+    assert.deepEqual(one.told.slice(0, 2).map(({ type, panels }) => [type, panels]), [["sessions", undefined], ["said", { p: 2 }]])
+    tell({ type: "panel", panel: "p" })
+    assert.equal(one.told.at(-1).type, "panel")
+    one.close()
+    const again = page()
+    assert.deepEqual(again.told[1].panels, { p: 3 })
+    again.close()
 })

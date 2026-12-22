@@ -4,16 +4,21 @@ import { focusGraph, markOpen } from "/graph.js";
 import { createLater } from "/later.js";
 import { createPanel, panelOf } from "/panel.js";
 import { createReader } from "/reader.js";
+import { createNotice } from "/slow.js";
 import { call } from "/stream.js";
 import { goOn, openTile, removeTile, tilesInOrder } from "/tiles.js";
 
 const OPEN_KEY = "open-sessions";
 const ASK_AGAIN_MS = 15_000;
+const PATIENCE_MS = 10_000;
+const LOST_AGAIN_MS = 60_000;
 
 // The chats in the sidebar by session id: {tile, reader, panel}. Opening and closing one only concerns this page, never
 // the session. A further view that a panel opened has no reader and stands here by its panel.
 const views = new Map();
 let stream = null;
+// Whether the full view is switched on; without it the reader is all there is.
+let hasFull = false;
 
 // The service sends new entries of exactly these sessions, and changes of these files, over this page's stream.
 const follow = () => stream !== null && call("POST", `/api/streams/${stream}/views`, { sessions: [...views.keys()].filter((id) => views.get(id).reader), files: pathsShown() });
@@ -33,19 +38,22 @@ function close(id) {
   panel?.close();
   panel?.remove();
   removeTile(tile);
+  clearTimeout(views.get(id).timer);
   views.delete(id);
   changed();
   if (!views.size) focusGraph();
 }
 
 function add(id, name) {
-  const reader = createReader(id, (path, line) => showPath(view, path, line));
+  const reader = createReader(id, (path, line) => showPath(view, path, line), () => arrived(view));
   const view = { reader, panel: null, askAt: 0 };
   view.tile = openTile({ name, focus: () => focusView(view), close: () => close(idOf(view)) });
   view.later = createLater(id);
+  addNotice(view);
   view.tile.body.append(reader.node);
   view.tile.node.append(view.later.node);
   views.set(id, view);
+  expect(view);
 }
 
 function showPath({ tile }, path, line) {
@@ -56,18 +64,83 @@ function showPath({ tile }, path, line) {
 const idOf = (view) => [...views].find(([, other]) => other === view)[0];
 const focusView = ({ reader, panel }) => (reader && !reader.node.hidden ? reader.focus() : panel.frame.focus());
 
-// The full view replaces the reader when it is ready and he isn't writing; the reader comes back when the panel closes.
+// Whatever the reason, a chat never stands there without a word: after a while it says that its text is missing.
+const isWhole = ({ reader, panel }) => (hasFull || !reader ? Boolean(panel?.isThere) : reader.hasText());
+function complain(view) {
+  if (isWhole(view)) return;
+  const text = view.reader?.hasText() ? "The full view of this chat isn't there after 10 seconds. This is the simpler one." : "This chat has no text after 10 seconds.";
+  view.notice.say([text, view.reason].filter(Boolean).join(" "), Boolean(view.reader && view.panel?.isReady));
+}
+function expect(view) {
+  clearTimeout(view.timer);
+  view.notice.hide();
+  view.timer = setTimeout(complain, PATIENCE_MS, view);
+}
+function arrived(view) {
+  if (isWhole(view)) view.notice.hide();
+  else if (view.notice.isShown()) complain(view);
+}
+function addNotice(view) {
+  view.notice = createNotice({ again: () => loadAnew(view), anyway: () => replaceReader(view) });
+  view.tile.body.append(view.notice.node);
+}
+
+// Only the window on the chat: the panel and the session stay as they are.
+function loadAnew(view) {
+  const { panel, reader } = view;
+  panel?.remove();
+  view.panel = null;
+  expect(view);
+  if (!reader) return showPanel(view, panel);
+  reader.stay();
+  if (!reader.hasText()) reader.earlier();
+  if (hasFull) askForPanel(idOf(view));
+}
+
+// How much this page has heard of each panel. After a break the service says how much there was: a chat that missed something
+// would wait for it for ever, so its window is loaded anew.
+let heard = new Map();
+export function noteHeard({ type, panel }) {
+  if (type === "closed") heard.delete(panel);
+  else if (panel) heard.set(panel, (heard.get(panel) ?? 0) + 1);
+}
+export function compareHeard({ panels }) {
+  const before = heard;
+  heard = new Map(Object.entries(panels));
+  for (const view of [...views.values()]) if (view.panel && before.get(view.panel.panel) !== heard.get(view.panel.panel)) loadAnew(view);
+}
+
+function replaceReader(view) {
+  view.reader.giveWay(() => {
+    const focused = view.reader.node.contains(document.activeElement);
+    view.panel.show();
+    view.notice.hide();
+    view.reader.node.hidden = true;
+    if (focused) view.panel.frame.focus();
+  });
+}
+// The full view replaces the reader when its conversation is there and he isn't writing; the reader comes back when the panel closes.
 function showPanel(view, answer) {
   view.panel = createPanel(answer, {
     place: view.tile.body,
     onReady() {
-      if (!view.reader) return view.panel.show();
-      view.reader.giveWay(() => {
-        const focused = view.reader.node.contains(document.activeElement);
-        view.panel.show();
-        view.reader.node.hidden = true;
-        if (focused) view.panel.frame.focus();
-      });
+      view.panel.isReady = true;
+      if (view.reader) return;
+      view.panel.isThere = true;
+      view.panel.show();
+      arrived(view);
+    },
+    onLoaded() {
+      if (!view.reader) return;
+      view.panel.isThere = true;
+      arrived(view);
+      replaceReader(view);
+    },
+    // Once by itself; when that doesn't help either, it says so and he decides.
+    onLost() {
+      const isAgain = Date.now() - (view.lostAt ?? 0) < LOST_AGAIN_MS;
+      view.lostAt = Date.now();
+      if (!isAgain) loadAnew(view);
     },
     onLeave: () => goOn(false, focusGraph, view.tile),
   });
@@ -76,8 +149,10 @@ function showPanel(view, answer) {
 async function askForPanel(id) {
   const view = views.get(id);
   view.askAt = Infinity;
+  if (!view.notice.isShown()) expect(view);
   const answer = await call("POST", "/api/panels", { session: id });
   view.askAt = Date.now() + ASK_AGAIN_MS;
+  view.reason = answer.error;
   if (answer.error) view.reader.say(answer.error);
   if (answer.panel && views.get(id) === view && !view.panel) showPanel(view, answer);
 }
@@ -130,6 +205,8 @@ export const PANEL_EVENTS = {
     view.tile = openTile({ name: event.title, beside: viewOf(event.beside)[1]?.tile, focus: () => focusView(view), close: () => close(key) });
     view.tile.about.textContent = view.tile.about.title = event.folder ?? "";
     views.set(key, view);
+    addNotice(view);
+    expect(view);
     showPanel(view, event);
     changed();
   },
@@ -137,7 +214,7 @@ export const PANEL_EVENTS = {
   moved({ panel, session }) {
     const [id, view] = viewOf(panel);
     if (!view || views.has(session)) return;
-    const reader = createReader(session, (path, line) => showPath(view, path, line));
+    const reader = createReader(session, (path, line) => showPath(view, path, line), () => arrived(view));
     const later = createLater(session);
     reader.node.hidden = true;
     view.reader?.node.remove();
@@ -172,6 +249,7 @@ export async function openSession({ id, name }) {
 
 // Called with every change and with the clock: the bar above each chat shows what the box shows.
 export function showOpen(sessions, chat) {
+  hasFull = chat;
   for (const [id, view] of views) {
     const { tile, reader } = view;
     const session = sessions.get(id);

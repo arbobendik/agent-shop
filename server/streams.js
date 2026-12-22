@@ -10,6 +10,13 @@ const MOST_FILES = 60
 const streams = new Map() // number: {send, views: ids of the sessions shown, files: the shown files by path}
 let newest = 0
 
+// How much each panel has said so far. A page whose stream broke off sees from it which of its chats missed something.
+const said = new Map()
+onChange(({ type, panel }) => {
+    if (type === "closed") said.delete(panel)
+    else if (panel) said.set(panel, (said.get(panel) ?? 0) + 1)
+})
+
 export function streamEvents(request, response) {
     response.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" })
     const number = ++newest
@@ -21,6 +28,7 @@ export function streamEvents(request, response) {
     }
     streams.set(number, { send, views: new Set(), files: new Map() })
     send(everything())
+    send({ type: "said", panels: Object.fromEntries(said) })
     const stop = onChange(send)
     response.on("close", () => {
         stop()
