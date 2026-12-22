@@ -1,4 +1,5 @@
 import "/squircle.js";
+import { showAsks } from "/asks.js";
 import { closeAnswered } from "/dialog.js";
 import { element, icon, look, STATES, TROUBLE } from "/box.js";
 import { fit, focusBox, markFound, onMenu, onOpen, settleAction, showBox, showSession, showSessions, switchActions, zoomStep } from "/graph.js";
@@ -37,10 +38,28 @@ function matches(session) {
   return SEARCH.value.toLowerCase().split(/\s+/).every((word) => text.includes(word));
 }
 
+// A click on a counter goes to the next box in this state, a question of a copy or swap first.
+const COUNTERS = new Map(Object.entries(STATES).map(([state, word]) => {
+  const number = element("span", {});
+  const button = element("button", { title: `${word}: go to the next one` }, element("span", { class: state }, icon(state)), number, element("span", { class: "what" }, word.toLowerCase()));
+  let last = null;
+  button.addEventListener("click", () => {
+    const those = shownSessions().filter((session) => look(session) === state).sort((a, b) => Boolean(b.job?.needs) - Boolean(a.job?.needs)).map(({ id }) => id);
+    last = those[(those.indexOf(last) + 1) % those.length];
+    showBox(last);
+  });
+  COUNTS.append(element("li", {}, button));
+  return [state, { button, number }];
+}));
+
 function showHeader() {
   const looks = shownSessions().map(look);
-  COUNTS.replaceChildren(...Object.entries(STATES).map(([state, word]) =>
-    element("li", { title: word }, element("span", { class: state }, icon(state)), `${looks.filter((other) => other === state).length}`, element("span", { class: "what" }, word.toLowerCase()))));
+  for (const [state, { button, number }] of COUNTERS) {
+    const count = looks.filter((other) => other === state).length;
+    number.textContent = count;
+    button.disabled = !count;
+  }
+  showAsks([...sessions.values()], showBox);
   NOTICE.textContent = NOTICE.title = CONNECTION[connection] ?? OFF[`${chat} ${buttons}`];
   const ended = [...sessions.values()].filter((session) => !belongs(session)).length;
   SHOW_ENDED.hidden = !ended;
@@ -114,7 +133,9 @@ const EVENTS = {
     if (["done", "failed"].includes(job.step)) showNews(job.error ? `${job.name}: ${job.error}` : job.text, job.newSession);
     if (!session) return;
     session.job = job.step === "done" ? null : job;
+    if (!shown.has(session.id) && isShown(session)) return showEverything();
     if (shown.has(session.id)) showSession(session, managerName(session));
+    showHeader();
   },
   gone({ id }) {
     sessions.delete(id);
