@@ -76,3 +76,52 @@ const projectsOf = async id => {
     for (const project of await list(PROJECTS)) if ((await list(join(PROJECTS, project))).some(name => name === id || name === `${id}.jsonl`)) found.push(project)
     return found
 }
+
+// What lies there now: {found: [{path, kind, bytes, links}], keep: [{path, reason}], ended}. projects: folders in
+// ~/.claude/projects that had files of the session; they give the names of its temporary folders and logs.
+export async function belongings({ id, folder, pid = null, projects }) {
+    const keep = [], found = []
+    const { lines, shared } = await historyOf(id), pasted = await list(join(CLAUDE_HOME, "paste-cache"))
+    const own = new Set(lines.flatMap(({ pasted }) => pasted).filter(name => !shared.has(name)))
+    // The transcripts go last: as long as one is there, the session is seen.
+    const paths = [
+        join(CLAUDE_HOME, "file-history", id), join(CLAUDE_HOME, "session-env", id), ...await registryFiles(id, pid),
+        ...await serverLogs(id, projects, keep), ...pasted.filter(name => own.has(name.split(".")[0])).map(name => join(CLAUDE_HOME, "paste-cache", name)),
+        join(BACKGROUNDS, `${id}.html`), ...["log", "prompt"].map(kind => join(SHOP_HOME, "starts", `${id}.${kind}`)),
+        ...projects.flatMap(project => [join(TEMPORARY, project, id), join(PROJECTS, project, id)]),
+    ]
+    const { reason = null, ended = [] } = folder ? neighbours(id, folder) : {}
+    const agent = folder && join(folder, ".agent"), inAgent = agent && await sweep(agent, await agentRules(folder))
+    if (inAgent && reason) keep.push({ path: agent, reason })
+    if (inAgent && !reason) keep.push(...inAgent.kept)
+    if (inAgent?.entries && !reason) found.push({ path: agent, kind: "agent", bytes: inAgent.bytes, links: inAgent.links })
+    if (lines.length) found.push({ path: HISTORY, kind: "lines", lines: lines.length, bytes: lines.reduce((sum, { length }) => sum + length, 0) })
+    if (Object.hasOwn((await readJson(HIERARCHY_FILE))?.parents ?? {}, id)) found.push({ path: HIERARCHY_FILE, kind: "entry", bytes: 0 })
+    for (const path of [...paths, ...projects.map(project => join(PROJECTS, project, `${id}.jsonl`))]) {
+        const there = await sweep(path)
+        if (there) found.push({ path, kind: "own", bytes: there.bytes, links: there.links })
+        keep.push(...there?.kept ?? [])
+    }
+    return { found, keep, ended }
+}
+
+export async function wipeList(id) {
+    const { sessions } = everything(), session = sessions.find(session => session.id === id)
+    if (!session) return null
+    const holder = (await readHolders()).findLast(holder => holder.id === id) ?? null, projects = await projectsOf(id)
+    const { found, keep, ended } = await belongings({ id, folder: session.folder, pid: holder?.pid, projects })
+    for (const project of projects) if ((await list(join(PROJECTS, project))).includes("memory"))
+        keep.push({ path: join(PROJECTS, project, "memory"), reason: "It belongs to the folder, not to one session." })
+    if (transcriptOf(id)?.fromEditor) keep.push({ path: EDITOR_STATE, reason: "VSCodium's own state may still name the session." })
+    if (session.team) keep.push({ path: `Team list ${session.team}`, reason: "It belongs to the team; its line stays." })
+    const jobs = holder ? await Promise.all((await childrenOf(holder.pid)).map(async pid => ({ pid, command: (await argumentsOf(pid)).join(" ").slice(0, 200) }))) : []
+    const manager = sessions.find(({ id }) => id === session.manager), people = sessions.filter(({ manager }) => manager === id)
+    const answer = {
+        id, name: session.name, folder: session.folder, process: holder && { pid: holder.pid, startedAt: holder.startedAt, start: holder.start }, jobs,
+        manager: manager ? { id: manager.id, name: manager.name } : null, formerSessions: ended, people: people.map(({ id, name }) => ({ id, name })),
+        delete: found, keep, projects,
+    }
+    // Sizes change all the time while a session runs; paths, reasons and the process are what he agrees to.
+    const agreed = [answer.process?.pid, answer.process?.start, found.map(({ path, kind }) => [path, kind]).sort(), keep.map(({ path, reason }) => [path, reason]).sort(), ended.map(({ id }) => id).sort()]
+    return { ...answer, digest: createHash("sha256").update(JSON.stringify(agreed)).digest("hex") }
+}
