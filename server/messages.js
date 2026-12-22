@@ -68,8 +68,9 @@ async function toEnded(id, text, read) {
     if (at === null) throw new Refusal(504, `The session was started, but the message doesn't stand in its transcript. ${started.log} may say why.`)
 }
 
-// {delivered: true, at} or {delivered: false, waiting: sentence}, otherwise a Refusal with the reason.
-export async function deliver(id, given) {
+// {delivered: true, at} or {delivered: false, waiting: sentence}, otherwise a Refusal with the reason. outcome: a promise
+// of the time when it was read, or of null if the session ended before.
+export async function deliverAndFollow(id, given) {
     const text = given.trim()
     if (!text || text.length > LONGEST_TEXT) throw new Refusal(400, `A message has between 1 and ${LONGEST_TEXT} characters.`)
     if (underway.has(id)) throw new Refusal(409, "The message before this one hasn't been read yet.")
@@ -80,12 +81,18 @@ export async function deliver(id, given) {
     if (failure) underway.delete(id)
     if (failure) throw failure
     // A waiting message is lost when the process ends before it has read it.
-    readOrOver(id, holder?.pid, read).then(at => {
+    const outcome = readOrOver(id, holder?.pid, read).then(at => {
         underway.delete(id)
         tell(at ? { type: "delivered", id, text, at } : { type: "undelivered", id, text })
+        return at
     })
     const at = await within(read, READ_WITHIN)
-    return at ? { delivered: true, at } : { delivered: false, waiting: "It stands in the session's inbox and is read after the running step." }
+    return at ? { delivered: true, at, outcome } : { delivered: false, waiting: "It stands in the session's inbox and is read after the running step.", outcome }
+}
+
+export async function deliver(id, text) {
+    const { outcome, ...answer } = await deliverAndFollow(id, text)
+    return answer
 }
 
 export async function sendFixedText(request, response, [, id], { kind }) {
