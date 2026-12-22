@@ -26,10 +26,16 @@ export function toMessage(entry) {
     return { type: "user", message, origin, tool_use_result, isSynthetic: entry.isMeta === true ? true : undefined, ...common }
 }
 
-// Calls tell(message) for every message added from now on. Answers a function that ends it.
-export function follow(session, tell) {
+// 0 for a session that has no file yet.
+export function sizeOf(session) {
     const file = transcriptOf(session)
-    let position = statSync(file).size
+    return file ? statSync(file).size : 0
+}
+
+// Calls tell(message) for every message after the given position. Answers a function that ends it.
+export function follow(session, from, tell) {
+    const file = transcriptOf(session)
+    let position = from
     let rest = Buffer.alloc(0)
     const read = () => {
         const handle = openSync(file, "r")
@@ -45,5 +51,6 @@ export function follow(session, tell) {
         }
     }
     const watcher = watch(file, read)
+    read()
     return () => watcher.close()
 }
