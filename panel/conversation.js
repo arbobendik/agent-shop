@@ -222,7 +222,7 @@ export class Conversation {
     async showOwn(channel) {
         const own = await this.ownOf(channel.session)
         if (!own || !channel.asleep) return
-        if (own.mode) channel.start.permissionMode = own.mode
+        channel.start.permissionMode = own.mode
         this.tellStatus(channel, own.mode)
     }
     // The view asks for model and effort only when it is told so, and once.
@@ -234,7 +234,7 @@ export class Conversation {
     }
     async answerOwn(channel, message) {
         const own = await this.ownOf(channel.session)
-        const response = { type: "get_applied_settings_response", ...(own && { applied: { model: own.model, effort: own.effort } }) }
+        const response = { type: "get_applied_settings_response", ...(own?.model && { applied: { model: own.model, effort: own.effort } }) }
         this.show(channel, { type: "response", requestId: message.requestId, response })
     }
     // Who runs the session, or what that process does, has changed.
