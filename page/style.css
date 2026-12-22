@@ -31,15 +31,17 @@ svg { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColo
 .ended { color: var(--ended); }
 
 /* The reader's own browser style may replace the ground behind the graph; what is to be read has its own. */
-header { background: var(--page); flex: none; min-height: 48px; padding: 8px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+header { background: var(--page); flex: none; min-height: 48px; padding: 8px 20px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+@media (width < 1250px) { #counts .what { display: none; } }
 header h1 { font-size: 15px; margin-right: 10px; }
 #counts { display: flex; gap: 14px; }
 #counts li { display: flex; align-items: center; gap: 5px; }
 #notice, #found { color: var(--soft); }
-#notice { margin: 0 auto 0 10px; }
+#notice { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; margin: 0 auto 0 10px; }
 header button, header input { --corner: 12px; height: 32px; border: 0; padding: 0 13px; background: var(--area); color: inherit; font: inherit; }
 header button:is(:hover, [aria-pressed="true"]) { background: var(--empty); }
-header input { width: 230px; }
+header input { flex: 0 1 230px; min-width: 120px; }
+header button { flex: none; }
 header :is(button, input):focus-visible { outline: 0; background: var(--focus); color: var(--page); }
 header input:focus-visible::placeholder { color: inherit; }
 
@@ -92,7 +94,7 @@ main { flex: 1; min-height: 0; display: flex; }
 .bare .title { white-space: normal; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .box:is(:hover, :focus-within) .title { display: block; }
 .box.bare .title { display: -webkit-box; }
-@container (width >= 210px) { .title { display: block; } }
+@container (width >= 250px) { .title { display: block; } }
 @container (width >= 270px) { .word { display: inline; } }
 @container (width < 140px) { .card { line-height: 1.14; padding-block: 1.8cqw; } .facts li { gap: .1em; } .facts svg { width: 1em; height: 1em; } }
 /* Below this size a name in two lines would reach into the part that belongs to the agents. */
@@ -112,7 +114,7 @@ main { flex: 1; min-height: 0; display: flex; }
 .buttons button:hover .face { background: var(--empty); }
 .buttons button:focus-visible { outline: 0; }
 .buttons button:focus-visible .face { background: var(--focus); color: var(--page); }
-.buttons button:disabled { opacity: .5; cursor: default; }
+.buttons button[aria-disabled="true"] { opacity: .5; cursor: default; }
 .line { --corner: 6cqw; margin-bottom: 2cqw; padding: max(1.5px, .7cqw); background: var(--tone); font-size: clamp(9.5px, calc(4.1cqw + 4px), 16px); line-height: 1.16; }
 .line .face { padding: 1.6cqw 3.5cqw; max-height: 38cqw; overflow: auto; overflow-wrap: anywhere; }
 .line.failed { color: var(--stopped); cursor: pointer; }

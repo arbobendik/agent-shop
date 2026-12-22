@@ -61,7 +61,9 @@ function createMessageBox(id) {
     underway = false;
     mayLeave();
   }
-  return { node, text, settled, giveWay, stay, say: (words) => (outcome.textContent = words) };
+  // Words he had typed in the full view when it closed; what stands here already is his, too.
+  const take = (words) => write([text.value, words].filter(Boolean).join("\n"));
+  return { node, text, take, settled, giveWay, stay, say: (words) => (outcome.textContent = words) };
 }
 
 // The conversation of one session: `earlier` puts older entries on top, `add` a new one at the end.
@@ -140,5 +142,5 @@ export function createReader(id) {
     message.stay();
     node.hidden = false;
   };
-  return { node, giveWay: message.giveWay, stay, earlier, add, missed, show, gone, settled: message.settled, say: message.say, focus: () => (message.node.hidden ? log : message.text).focus() };
+  return { node, giveWay: message.giveWay, stay, earlier, add, missed, show, gone, settled: message.settled, say: message.say, take: message.take, focus: () => (message.node.hidden ? log : message.text).focus() };
 }

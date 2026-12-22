@@ -7,11 +7,19 @@ const AREA_PAD = 0.12;
 const MOST_ROWS = 12;
 const MOST_COLUMNS = 40;
 
+// Managers of each other in a circle would have no top and never be shown: each of them stands for itself.
+function inCircle(session, byId) {
+  let above = byId.get(session.manager);
+  for (let steps = 0; above && above !== session && steps < byId.size; steps++) above = byId.get(above.manager);
+  return above === session;
+}
+
 function treesOf(sessions) {
+  const byId = new Map(sessions.map((session) => [session.id, session]));
   const nodes = new Map(sessions.map((session) => [session.id, { id: session.id, children: [] }]));
   const roots = [];
   for (const session of sessions) {
-    const siblings = nodes.get(session.manager)?.children ?? roots;
+    const siblings = (!inCircle(session, byId) && nodes.get(session.manager)?.children) || roots;
     siblings.push(nodes.get(session.id));
   }
   return { trees: roots.filter((node) => node.children.length), alone: roots.filter((node) => !node.children.length) };

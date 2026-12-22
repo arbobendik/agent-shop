@@ -77,6 +77,14 @@ function offerPanel(id, view, { state, kind }, chat) {
   else if (!view.panel && Date.now() >= view.askAt) askForPanel(id);
 }
 
+// The full view goes, the reader stands in its place again.
+function endPanel(view) {
+  view.panel.remove();
+  view.panel = null;
+  view.askAt = Date.now() + ASK_AGAIN_MS;
+  view.reader?.stay();
+}
+
 const viewOf = (panel) => [...views].find(([, view]) => view.panel?.panel === panel) ?? [];
 
 export const PANEL_EVENTS = {
@@ -96,14 +104,12 @@ export const PANEL_EVENTS = {
     showPanel(view, event);
     changed();
   },
-  closed({ panel, reason, held }) {
+  closed({ panel, reason, held, draft }) {
     const [id, view] = viewOf(panel);
     if (!view) return;
-    view.panel.remove();
-    view.panel = null;
-    view.askAt = Date.now() + ASK_AGAIN_MS;
+    endPanel(view);
     if (!view.reader) return close(id);
-    view.reader.stay();
+    if (draft) view.reader.take(draft);
     if (reason) view.reader.say(held ? `Now held by another process, ${held.pid}` : reason);
   },
 };
@@ -126,6 +132,7 @@ export function showOpen(sessions, chat) {
     const { tile, reader } = view;
     const session = sessions.get(id);
     if (!session) {
+      if (view.panel) endPanel(view);
       reader?.gone();
       continue;
     }
