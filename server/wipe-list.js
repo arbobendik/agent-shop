@@ -15,6 +15,7 @@ import { argumentsOf, childrenOf, startOf } from "./processes.js"
 import { REGISTRY, readHolders } from "./registry.js"
 import { Refusal, sendJson } from "./requests.js"
 import { everything, transcriptOf } from "./sessions.js"
+import { isNamed, STARTERS_FILE } from "./starters.js"
 import { sweep } from "./sweep.js"
 import { parse } from "./tail.js"
 
@@ -124,6 +125,7 @@ export async function belongings({ id, folder, pid = null, projects, former = nu
     if (inAgent?.entries && !reason) found.push({ path: agent, kind: "agent", bytes: inAgent.bytes, links: inAgent.links })
     if (lines.length) found.push({ path: HISTORY, kind: "lines", lines: lines.length, bytes: lines.reduce((sum, { length }) => sum + length, 0) })
     if (Object.hasOwn((await readJson(HIERARCHY_FILE))?.parents ?? {}, id)) found.push({ path: HIERARCHY_FILE, kind: "entry", bytes: 0 })
+    if (isNamed(id)) found.push({ path: STARTERS_FILE, kind: "entry", bytes: 0 })
     for (const path of [...paths, ...projects.map(project => join(PROJECTS, project, `${id}.jsonl`))]) {
         const there = await sweep(path)
         if (there?.entries) found.push({ path, kind: "own", bytes: there.bytes, links: there.links })

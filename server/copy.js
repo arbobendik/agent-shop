@@ -12,6 +12,7 @@ import { waitOrAsk } from "./missing.js"
 import { folderOf, jobKind, keepsAgent, saveJob, stopIfCalledOff } from "./jobs.js"
 import { Refusal } from "./requests.js"
 import { environment, holderOf, sessionOfId, transcriptOf } from "./sessions.js"
+import { replaceStarter } from "./starters.js"
 import { waitForFirstAnswer } from "./waiting.js"
 import { FOR_SUCCESSOR, FROM_SUCCESSOR, wipeList } from "./wipe-list.js"
 import { agreedPaths, alsoStays, notice, seenIn, wipe } from "./wipe.js"
@@ -136,6 +137,7 @@ async function deleteOld(job) {
         }
     }
     await replaceManager(job.session, job.newSession)
+    await replaceStarter(job.session, job.newSession)
     await saveJob(job, { more: alsoStays(await wipe({ ...job, id: job.session, successor })) })
 }
 
