@@ -1,7 +1,6 @@
 // What the service knows of a session from its transcript: the end of the file, then only what is appended.
-import { constants, open } from "node:fs/promises"
 import { readFacts } from "./facts.js"
-import { eachLine, findStart, parse } from "./tail.js"
+import { eachLine, findStart, openFile, parse } from "./tail.js"
 
 // Facts are counted over the last two hours before the session's last entry.
 const WINDOW = 2 * 3600e3
@@ -59,27 +58,28 @@ function add(transcript, entry) {
     for (const list of [transcript.errors, transcript.failedTests]) while (list[0]?.at < at - WINDOW) list.shift()
 }
 
-// Reads what is new. Answers false when the file is gone.
-export async function readOn(transcript) {
-    // Without waiting for the other end, should it be a pipe.
-    const handle = await open(transcript.file, constants.O_RDONLY | constants.O_NONBLOCK).then(opened => opened, error => error.code === "ENOENT" ? null : Promise.reject(error))
+// Reads what is new and shows every new entry to seen, with its position. Answers false when the file is gone.
+export async function readOn(transcript, seen) {
+    const handle = await openFile(transcript.file)
     if (!handle) return false
-    const failure = await readNew(transcript, handle).then(() => null, error => error)
+    const failure = await readNew(transcript, handle, seen).then(() => null, error => error)
     await handle.close()
     if (failure) throw failure
     return true
 }
 
-async function readNew(transcript, handle) {
-    const stat = await handle.stat(), { size } = stat
-    if (!stat.isFile()) throw new Error("This isn't a file")
+async function readNew(transcript, handle, seen) {
+    const { size } = await handle.stat()
     if (size < transcript.offset) Object.assign(transcript, newTranscript(transcript.file))
-    const take = use => line => parse(line).then(entry => use(transcript, entry)).catch(() => { transcript.unreadable++ })
+    const take = use => (line, at) => parse(line).then(entry => use(transcript, entry, at)).catch(() => { transcript.unreadable++ })
     if (!transcript.offset) {
         transcript.offset = await findStart(handle, size, WINDOW)
         await eachLine(handle, 0, Math.min(HEAD, transcript.offset), take(describe))
         // The first line of the tail is cut; it doesn't count as unreadable.
         if (transcript.offset) transcript.unreadable = -1
     }
-    transcript.offset = await eachLine(handle, transcript.offset, size, take(add))
+    transcript.offset = await eachLine(handle, transcript.offset, size, take((transcript, entry, at) => {
+        add(transcript, entry)
+        seen(entry, at)
+    }))
 }

@@ -1,9 +1,8 @@
 // A session's conversation for reading, page by page from the end. Nothing here touches the session.
-import { open } from "node:fs/promises"
 import { inTurn } from "./queue.js"
 import { Refusal, sendJson } from "./requests.js"
 import { transcriptFile } from "./sessions.js"
-import { eachLine, parse } from "./tail.js"
+import { eachLine, openFile, parse } from "./tail.js"
 
 const PAGE = 80
 const FIRST_SPAN = 1 << 20
@@ -72,7 +71,9 @@ export async function sendConversation(request, response, [, id]) {
     if (!file) throw new Refusal(404, "This session has no conversation.")
     if (wanted !== null && !/^\d{1,15}$/.test(wanted)) throw new Refusal(400, "\"before\" must be a position.")
     const page = await inTurn(async () => {
-        const handle = await open(file), { size } = await handle.stat()
+        const handle = await openFile(file)
+        if (!handle) throw new Refusal(404, "This session has no conversation any more.")
+        const { size } = await handle.stat()
         const read = await readPage(handle, Math.min(size, wanted ?? size)).then(page => ({ page }), error => ({ error }))
         await handle.close()
         return read
