@@ -4,8 +4,11 @@ import { call } from "/stream.js";
 import { confirmWithList } from "/wipe.js";
 
 const FOLDER_LINE = /^folder:[ \t]*(\/[^\r\n]*?)[ \t]*(?:\r?\n|$)/i;
-// In these steps nothing waits that he could call off.
-const FIRM = ["new", "preparing", "starting", "deleting", "failed"];
+// In these steps nothing waits that he could call off, unless it asks him something.
+const FIRM = ["new", "preparing", "deleting", "failed"];
+// With a manager he is asked these only if the service can't see that the manager decided itself; its text says so.
+const FOR_MANAGERS = ["approve", "confirm"];
+const reason = (session, { needs, text }) => (session.manager && FOR_MANAGERS.includes(needs) ? `${text}.` : "");
 
 // What he changed in a text and hasn't approved yet, by job.
 const edited = new Map();
@@ -23,7 +26,7 @@ function checkText(session, job) {
   const dialog = openDialog(`The goal prompt from ${session.name}`, "Approve and start the new session",
     () => answer(job, "approve", { text: text.value.trim() && `folder: ${place.value}\n${text.value}` }), { tone: "calm", leave: "Later" });
   dialog.fill(
-    element("p", {}, "The new session starts with exactly this text. Change what you like."),
+    element("p", {}, `${reason(session, job)} The new session starts with exactly this text. Change what you like.`),
     element("label", {}, "Its folder", place),
     element("label", {}, "The text", text),
   );
@@ -31,7 +34,7 @@ function checkText(session, job) {
 
 function confirmNew(session, job) {
   const dialog = openDialog("Does the new session work?", `It works, delete ${session.name}`, () => answer(job, "confirm", {}), { leave: "Later" });
-  dialog.fill(element("p", {}, `${session.name} is then deleted for good, as you saw it in the list.`));
+  dialog.fill(element("p", {}, `${reason(session, job)} ${session.name} is then deleted for good, as you saw it in the list.`));
 }
 
 const showNewList = (session, job) => confirmWithList(session, {
@@ -57,6 +60,6 @@ const cancel = (session, job) => call("POST", `/api/jobs/${job.id}/cancel`, {}).
 // The words for the present step of a job and its buttons: {label, press}; press answers what went wrong, if anything.
 export function present(session, job) {
   const { words, choices = {} } = NEEDS[job.needs] ?? {};
-  const all = job.kind === "wipe" || FIRM.includes(job.step) ? choices : { ...choices, "Call it off": cancel };
+  const all = job.kind === "wipe" || (FIRM.includes(job.step) && !job.needs) ? choices : { ...choices, "Call it off": cancel };
   return { words: words ?? job.error ?? job.text, buttons: Object.entries(all).map(([label, run]) => ({ label, press: () => run(session, job) })) };
 }
