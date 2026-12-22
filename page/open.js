@@ -40,13 +40,14 @@ function close(id) {
 function add(id, name) {
   const reader = createReader(id);
   const view = { reader, panel: null, askAt: 0 };
-  view.tile = openTile({ name, focus: () => focusView(view), close: () => close(id) });
+  view.tile = openTile({ name, focus: () => focusView(view), close: () => close(idOf(view)) });
   view.later = createLater(id);
   view.tile.body.append(reader.node);
   view.tile.node.append(view.later.node);
   views.set(id, view);
 }
 
+const idOf = (view) => [...views].find(([, other]) => other === view)[0];
 const focusView = ({ reader, panel }) => (reader && !reader.node.hidden ? reader.focus() : panel.frame.focus());
 
 // The full view replaces the reader when it is ready and he isn't writing; the reader comes back when the panel closes.
@@ -113,6 +114,22 @@ export const PANEL_EVENTS = {
     views.set(key, view);
     showPanel(view, event);
     changed();
+  },
+  // He cleared the conversation: the same chat goes on as another session.
+  moved({ panel, session }) {
+    const [id, view] = viewOf(panel);
+    if (!view?.reader || id === session) return;
+    if (views.has(session)) close(session);
+    const reader = createReader(session);
+    reader.node.hidden = view.reader.node.hidden;
+    view.reader.node.replaceWith(reader.node);
+    view.reader = reader;
+    view.later.node.remove();
+    view.later = createLater(session);
+    view.tile.node.append(view.later.node);
+    views.delete(id);
+    views.set(session, view);
+    changed().then(reader.earlier);
   },
   closed({ panel, reason, held }) {
     const [id, view] = viewOf(panel);

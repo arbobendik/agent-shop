@@ -84,8 +84,9 @@ export class Conversation {
     // How far the view has read the session's file.
     readTo = 0
     // holderOf(session): {pid, kind, state} of a process that isn't ours, or null. say(session, text): see elsewhere.js.
-    constructor({ toExtension, toView, mayAct, holderOf = () => null, say }) {
-        Object.assign(this, { toExtension, toView, mayAct, holderOf, say })
+    // giveBack(text): puts it into the message box again. moved(session): the view shows another session from now on.
+    constructor({ toExtension, toView, mayAct, holderOf = () => null, say, giveBack, moved = () => {} }) {
+        Object.assign(this, { toExtension, toView, mayAct, holderOf, say, giveBack, moved })
     }
     // Whether a process of ours belongs to this panel.
     get runs() {
@@ -138,7 +139,7 @@ export class Conversation {
     readAlong(channel) {
         const tell = said => this.show(channel, { type: "io_message", message: said, done: false })
         const { session } = channel
-        channel.elsewhere = new Elsewhere({ session, show: tell, say: text => this.say(session, text) })
+        channel.elsewhere = new Elsewhere({ session, show: tell, say: text => this.say(session, text), giveBack: this.giveBack })
         channel.stopFollowing = follow(session, this.readTo, said => channel.elsewhere.read(said))
         this.noteHolder(session)
     }
@@ -189,6 +190,7 @@ export class Conversation {
         if (message?.type === "cancel_request") for (const other of this.channels.values()) other.questions.delete(message.targetRequestId)
         if (!channel) return this.toView(envelope)
         if (message.type === "io_message") channel.note(message.message)
+        if (channel.session) this.moved(channel.session)
         // What stands in the file up to here, the view has seen.
         if (message.message?.type === "result") this.readTo = sizeOf(channel.session)
         if (message.type === "request")

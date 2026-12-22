@@ -23,6 +23,8 @@ export class WebviewPanel {
             mayAct: () => window.mayAct,
             holderOf: session => window.holders.get(session) ?? null,
             say: (session, text) => window.say(session, text),
+            giveBack: text => window.send({ type: "panel", panel: this.id, view: this.view, restore: text }),
+            moved: next => this.move(next),
             toExtension: message => this.received.fire(message),
             toView: message => (this.waiting ? this.waiting.push(message) : this.show(message)),
         })
@@ -56,7 +58,14 @@ export class WebviewPanel {
     show(message) {
         this.window.send({ type: "panel", panel: this.id, view: this.view, message })
     }
+    // "Clear conversation" goes on in the same view with a new session.
+    move(session) {
+        if (session === this.session) return
+        this.session = session
+        this.window.send({ type: "moved", panel: this.id, session })
+    }
     startView() {
+        if (this.view) this.window.send({ type: "panel", panel: this.id, view: this.view, superseded: true })
         this.view = randomUUID()
         this.waiting = []
         // The view counts openings that didn't last three seconds and refuses the third. Loading a page quickly isn't that.
