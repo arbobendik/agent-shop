@@ -8,7 +8,7 @@ const HEAD = 1 << 18
 const TITLE_LENGTH = 100
 
 export const newTranscript = file => ({
-    file, offset: 0, since: null, title: null, prompt: null, folder: null, model: null, effort: null, lastActivity: null,
+    file, offset: 0, since: null, title: null, prompt: null, folder: null, model: null, effort: null, skipsPermissions: null, lastActivity: null,
     errors: [], failedTests: [], calls: new Map(), unreadable: 0,
     // Trouble that lasts until the next good outcome of the same kind.
     apiTrouble: null, testTrouble: null, turnOpen: false,
@@ -22,6 +22,8 @@ const promptText = content => {
 function describe(transcript, entry) {
     if (entry.type === "ai-title") transcript.title = entry.aiTitle
     if (entry.type === "custom-title") transcript.title = entry.customTitle
+    if (entry.type === "permission-mode") transcript.skipsPermissions = entry.permissionMode === "bypassPermissions"
+    if (entry.type === "attachment" && entry.attachment.type === "auto_mode") transcript.skipsPermissions = entry.attachment.bypass === true
     if (entry.cwd && !entry.isSidechain) transcript.folder ??= entry.cwd
     if (entry.type === "assistant" && !entry.isSidechain && entry.message.model !== "<synthetic>") {
         transcript.model = entry.message.model
