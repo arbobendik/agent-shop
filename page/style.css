@@ -118,7 +118,9 @@ dialog footer .calm { background: var(--focus); color: var(--page); }
 .steps-ahead { margin: 0; padding-left: 20px; display: grid; gap: 6px; list-style: decimal; }
 dialog footer button:disabled { opacity: .45; cursor: default; }
 dialog footer button:focus-visible { outline: 0; background: var(--focus); color: var(--page); }
-dialog :is(summary, input, .content):focus-visible { outline: 2px solid var(--focus); }
+dialog label:not(.choice) { display: grid; gap: 4px; }
+dialog :is(textarea, label:not(.choice) input) { --corner: 12px; padding: 8px 12px; border: 0; background: var(--page); color: inherit; font: 13px/1.5 ui-monospace, monospace; resize: vertical; }
+dialog :is(textarea, summary, input, .content):focus-visible { outline: 2px solid var(--focus); }
 
 @media (prefers-reduced-motion: reduce) { .box { transition: none; } }
 
@@ -137,6 +139,12 @@ dialog :is(summary, input, .content):focus-visible { outline: 2px solid var(--fo
 .buttons button[aria-disabled="true"] { opacity: .5; cursor: default; }
 .line { --corner: 6cqw; margin-bottom: 2cqw; padding: max(1.5px, .7cqw); background: var(--tone); font-size: clamp(9.5px, calc(4.1cqw + 4px), 16px); line-height: 1.16; }
 .line .face { padding: 1.6cqw 3.5cqw; max-height: 38cqw; overflow: auto; overflow-wrap: anywhere; }
+.line .choices { display: flex; flex-wrap: wrap; gap: 1.4cqw; margin-top: 1.4cqw; }
+.line button { --corner: 10px; flex: 1 0 auto; min-height: 22px; padding: 1px 5px; border: 0; background: var(--focus); color: var(--page); font: inherit; cursor: pointer; }
+.line button:last-of-type { background: var(--empty); color: var(--ink); }
+.line button:focus-visible { outline: 0; background: var(--ink); color: var(--page); }
+.line .problem { display: block; margin-top: 1.4cqw; color: var(--stopped); }
+.line:has(button) .face { max-height: 62cqw; }
 .line.failed { color: var(--stopped); cursor: pointer; }
 .line.waits { color: var(--waiting); }
 

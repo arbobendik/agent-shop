@@ -27,9 +27,10 @@ export function ago(time) {
   return minutes < 48 * 60 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 1440)}d`;
 }
 
-// What the rim shows: a question to answer first, then a stop in the middle of a turn, then the plain state. How a
+// What the rim shows: a question to answer first, also one of a copy or swap, then a stop in the middle of a turn, then the plain state. How a
 // session without a manager ended long ago is no alarm; its card still has the sign.
-export function look({ state, trouble, manager }) {
+export function look({ state, trouble, manager, job }) {
+  if (job?.needs) return "waiting";
   const alarming = trouble?.kind === "stopped" && state !== "waiting" && (state !== "ended" || manager !== null);
   return alarming ? "stopped" : state;
 }
