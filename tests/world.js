@@ -1,5 +1,6 @@
 // A small world of its own for a test: a configuration folder, a home of the service and work folders. Import it before the server's modules.
 import { spawn } from "node:child_process"
+import { randomBytes } from "node:crypto"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
@@ -14,7 +15,10 @@ after(() => {
 Object.assign(process.env, { CLAUDE_CONFIG_DIR: join(root, "claude"), AGENT_SHOP_HOME: join(root, "home"), AGENT_SHOP_TMP: join(root, "tmp"), AGENT_SHOP_CACHE: join(root, "cache") })
 for (const folder of ["claude/sessions", "claude/projects/p", "home"]) mkdirSync(join(root, folder), { recursive: true })
 
-export const ID = number => `${String(number).padStart(8, "0")}-0000-4000-8000-000000000000`
+// Other tests can run at the same moment, and the service looks through all processes of the machine for one on a session: so no
+// two worlds have the same ids.
+const WORLD = randomBytes(6).toString("hex")
+export const ID = number => `${String(number).padStart(8, "0")}-0000-4000-8000-${WORLD}`
 export const at = (...names) => join(root, ...names)
 export const there = (...names) => existsSync(at(...names))
 export function put(name, text = "x") {
