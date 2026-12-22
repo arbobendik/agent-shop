@@ -71,3 +71,39 @@ export class EventEmitter {
         this.listeners.clear()
     }
 }
+
+export class Position {
+    constructor(line, character) {
+        this.line = line
+        this.character = character
+    }
+    isBefore(other) {
+        return this.line < other.line || (this.line === other.line && this.character < other.character)
+    }
+    isEqual(other) {
+        return this.line === other.line && this.character === other.character
+    }
+}
+
+export class Range {
+    constructor(...ends) {
+        const [a, b] = ends.length === 4 ? [new Position(ends[0], ends[1]), new Position(ends[2], ends[3])] : ends
+        this.start = b.isBefore(a) ? b : a
+        this.end = b.isBefore(a) ? a : b
+    }
+    get isEmpty() {
+        return this.start.isEqual(this.end)
+    }
+}
+
+export class Selection extends Range {
+    constructor(...ends) {
+        super(...ends)
+        const [anchor, active] = ends.length === 4 ? [new Position(ends[0], ends[1]), new Position(ends[2], ends[3])] : ends
+        this.anchor = anchor
+        this.active = active
+    }
+    get isReversed() {
+        return this.active.isBefore(this.anchor)
+    }
+}
