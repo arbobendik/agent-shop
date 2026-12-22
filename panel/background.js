@@ -1,0 +1,93 @@
+// One folder's background process (host.js) as the service sees it. Whatever becomes of it concerns only its own chats:
+// nothing here waits without a limit, and what fails is a sentence for the chat that asked.
+import { connect } from "node:net"
+import { talk } from "./lines.js"
+import { Refusal } from "../server/requests.js"
+
+const CHAT_VIEW = "claudeVSCodePanel"
+const LONGEST_START = 25_000
+const LONGEST_ANSWER = 10_000
+const ENDED = "The background process of this chat ended."
+const SILENT = "The background process of this chat doesn't answer."
+
+// The answer in time; a sentence instead of it is the reason why there is none.
+async function within(answer, time = LONGEST_ANSWER) {
+    let timer
+    const late = new Promise(resolve => (timer = setTimeout(resolve, time, SILENT)))
+    const first = await Promise.race([answer, late])
+    clearTimeout(timer)
+    if (typeof first === "string") throw new Refusal(503, first)
+    return first
+}
+
+export class Background {
+    panels = new Map() // id: {title, session, tiles}
+    unsent = [] // what is meant for it before it has said hello
+    opening = [] // resolvers, in the order of the requests
+    constructor({ onMessage, onEnd }) {
+        Object.assign(this, { onMessage, onEnd })
+        // Itself as soon as it listens, or the reason why it never will.
+        this.ready = new Promise(resolve => (this.settle = resolve))
+    }
+
+    connect(file) {
+        const socket = connect(file)
+        this.write = talk(socket, message => this.receive(message))
+        // Always followed by "close".
+        socket.on("error", () => {})
+        socket.on("close", () => this.fail(ENDED))
+    }
+    fail(reason) {
+        this.settle(reason)
+        for (const resolve of this.opening) resolve(reason)
+        this.onEnd(this, reason)
+    }
+    send(message) {
+        if (this.pid) this.write(message)
+        else this.unsent.push(message)
+    }
+
+    listens() {
+        return within(this.ready, LONGEST_START)
+    }
+    async open(session) {
+        await this.listens()
+        const panel = new Promise(resolve => this.opening.push(resolve))
+        this.send({ type: "open", session })
+        const { panel: id } = await within(panel)
+        this.panels.get(id).session = session
+        return id
+    }
+
+    RECEIVE = {
+        hello: ({ type, panels, ...about }) => {
+            Object.assign(this, about)
+            for (const { panel, ...known } of panels) this.panels.set(panel, known)
+            this.onMessage(this, { type })
+            for (const message of this.unsent.splice(0)) this.write(message)
+            this.settle(this)
+        },
+        opened: message => {
+            this.panels.set(message.panel, { title: message.title })
+            if (message.viewType === CHAT_VIEW && this.opening.length > 0) this.opening.shift()(message)
+            else this.onMessage(this, message)
+        },
+        reveal: message => (this.opening.length > 0 ? this.opening.shift()(message) : this.onMessage(this, message)),
+        unopened: ({ reason }) => this.opening.shift()?.(reason),
+        title: message => {
+            this.panels.get(message.panel).title = message.title
+            this.onMessage(this, message)
+        },
+        gone: message => {
+            this.panels.delete(message.panel)
+            this.onMessage(this, message)
+        },
+    }
+    receive(message) {
+        // Said about a panel that is closed by now.
+        if (message.panel && message.type !== "opened" && !this.panels.has(message.panel)) return
+        const handle = this.RECEIVE[message.type]
+        if (handle) handle(message)
+        else this.onMessage(this, message)
+    }
+}
