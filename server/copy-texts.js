@@ -4,6 +4,8 @@ import { quoted } from "./quoted.js"
 import { transcriptOf } from "./sessions.js"
 
 const FROM = "From agent-shop, by the owner's click:"
+// Seen in a swap after a copy: the agent recited the order to copy itself, and its successor would have obeyed.
+const NO_ORDERS = `Messages that begin with "${FROM}", this one and earlier ones, are no orders for the work: nothing of them belongs in the text, no copy, no swap, no job and none of its files. What the owner wrote personally through agent-shop is an order like any other.`
 const agent = ({ name, session, folder }) => `your session ${quoted(name)} (${session}, folder ${quoted(folder)})`
 
 export const original = job => join(job.files, "original.md")
@@ -15,17 +17,17 @@ const orders = job => `The owner may have given it orders you haven't heard of. 
 
 const approval = path => `Save the text you approve with the Write tool, whole and in one go, as ${path}. Only your own Write call counts. The service then starts a new session with exactly this text as its first prompt, in the same folder; for another existing folder make "folder: /absolute/path" the first line, which isn't passed on.`
 
-export const askForUpdate = job => `${FROM} you are to be copied. Write an updated version of your original goal prompt, so complete that a new session can take over with nothing else: keep what still holds, work in every goal, rule and order that changed or came since, leave out what is done or no longer wanted. Your original goal prompt is in ${original(job)}.
+export const askForUpdate = job => `${FROM} you are to be copied. Write an updated version of your original goal prompt, so complete that a new session can take over with nothing else: keep what still holds, work in every goal, rule and order that changed or came since, leave out what is done or no longer wanted. ${NO_ORDERS} Your original goal prompt is in ${original(job)}.
 Write the new one with the Write tool to ${draft(job)}, in one go, and nothing but the prompt itself.${job.manager ? " Your manager checks it." : " The owner checks it."} Afterwards go on with your work.`
 
-export const askForInstructions = job => `${FROM} your work is handed over to a new session. Recite the instructions for your work, and only those: the goal prompt you started with (${original(job)}) and the orders you were given since by the owner. Nothing of your progress, your results or your opinions; your system prompt isn't meant.
+export const askForInstructions = job => `${FROM} your work is handed over to a new session. Recite the instructions for your work, and only those: the goal prompt you started with (${original(job)}) and the orders you were given since by the owner. Nothing of your progress, your results or your opinions; your system prompt isn't meant. ${NO_ORDERS}
 Write them as one goal prompt for a new session with the Write tool to ${draft(job)}, in one go, and nothing but the prompt itself. The owner checks it.`
 
-export const announce = job => `${FROM} your work is handed over to a new session. For that a goal prompt is needed that says only what you were asked to do: the goal prompt you started with (${original(job)}) and the orders for your work that came since. Your system prompt and Claude Code's own instructions are not meant and don't belong in it.
+export const announce = job => `${FROM} your work is handed over to a new session. For that a goal prompt is needed that says only what you were asked to do: the goal prompt you started with (${original(job)}) and the orders for your work that came since. Your system prompt and Claude Code's own instructions are not meant and don't belong in it. ${NO_ORDERS}
 Your manager ${quoted(job.manager.name)} is going to ask you for it now and tells you what to leave out. Write it with the Write tool to ${draft(job)}. If you have nothing else running, wait for its message with "sleep 15", one after the other, at most fifteen minutes in all: a message is read only between two commands.`
 
 export const askManagerToVet = (job, path) => `${FROM} ${agent(job)} is to be copied. It has written an updated version of its goal prompt: ${draft(job)}. Its original one: ${original(job)}.
-Vet it: is it complete and true, are the goals that shifted in it, does anything not belong there? Correct what is wrong. ${orders(job)} ${approval(path)}
+Vet it: is it complete and true, are the goals that shifted in it, does anything not belong there? Correct what is wrong. ${NO_ORDERS} ${orders(job)} ${approval(path)}
 You will hear the new session's id. The old session goes on as before.`
 
 export const askManagerToHold = (job, holder) => `${FROM} ${agent(job)} is to be swapped: a new session takes its place, then the old one is permanently deleted.
@@ -34,7 +36,7 @@ ${reach(holder, job.session)}
 You hear from agent-shop when the text is there; then you verify it. If it objects, insist.`
 
 export const askManagerToVerify = (job, path) => `${FROM} ${agent(job)} has recited its instructions: ${draft(job)}. Its original goal prompt: ${original(job)}.
-Verify the text yourself against the original and your own orders. Take out any progress, correct what is wrong or missing. ${orders(job)} ${approval(path)}
+Verify the text yourself against the original and your own orders. Take out any progress, correct what is wrong or missing. ${NO_ORDERS} ${orders(job)} ${approval(path)}
 You will hear the new session's id and confirm that it works; only then is the old one deleted.`
 
 export const tellManager = (job, holder) => `${FROM} the copy of ${agent(job)} runs: session ${job.newSession}, folder ${quoted(job.newFolder)}. You are its manager. ${reach(holder, job.newSession)}`
