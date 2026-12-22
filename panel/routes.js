@@ -36,7 +36,10 @@ const panels = new Panels(tell)
 
 export function startPanels() {
     onHolder(({ session, ...held }) => panels.tellAll({ type: "taken", session, held }))
-    onChange(({ type }) => type === "sessions" && panels.allow(allowed.chat))
+    onChange(({ type, id }) => {
+        if (type === "sessions") panels.allow(allowed.chat)
+        if (type === "gone") panels.tellAll({ type: "deleted", session: id })
+    })
 }
 
 const here = panel => {
