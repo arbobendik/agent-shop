@@ -1,6 +1,7 @@
 // The editor window as the extension sees it. Its tabs are tiles and panels of the page.
 import { randomUUID } from "node:crypto"
 import { Disposable, EventEmitter, Selection } from "./basics.js"
+import { openEditor, openTerminal } from "./programs.js"
 import { WebviewPanel } from "./webview.js"
 
 export class TabInputText {
@@ -32,14 +33,16 @@ export class Window {
     activeEditorChanged = new EventEmitter()
     selectionChanged = new EventEmitter()
     editors = new Map()
+    terminalReady = new EventEmitter()
+    terminalStarted = new EventEmitter()
     mayAct = false
     // Sessions that a process other than ours runs: {pid, kind, state}.
     holders = new Map()
     messages = new Map()
     // The session a panel is being opened for.
     opening = undefined
-    constructor({ send, log, webUri, documents, noteSaid, drafts }) {
-        Object.assign(this, { send, log, webUri, documents, noteSaid, drafts })
+    constructor({ folder, send, log, webUri, documents, noteSaid, drafts }) {
+        Object.assign(this, { folder, send, log, webUri, documents, noteSaid, drafts })
         const window = this
         this.group = {
             viewColumn: 1,
@@ -150,6 +153,7 @@ export class Window {
             document,
             viewColumn: 1,
             options: {},
+            close,
             get selection() {
                 return selection
             },
@@ -181,6 +185,49 @@ export class Window {
         const [before, after] = [await this.documents.get(original), await this.documents.get(modified)]
         const tile = { kind: "diff", path: modified.fsPath, before: before.getText(), after: after.getText() }
         this.showEditor(modified.toString(), after, title, new TabInputTextDiff(original, modified), tile)
+    }
+    // Several files with changes at once, one below the other: [[file, text before, text after]].
+    async showChanges(title, changes) {
+        const read = async uri => (uri ? (await this.documents.get(uri)).getText() : "")
+        const files = await Promise.all(
+            changes.map(async ([uri, before, after]) => ({ path: uri.fsPath, before: await read(before), after: await read(after) })),
+        )
+        this.tile({ id: randomUUID(), kind: "changes", title, files })
+    }
+    // A command stands above the chat until he has it run in a terminal of his desktop.
+    createTerminal({ name, cwd }) {
+        const folder = cwd?.fsPath ?? cwd ?? this.folder
+        const terminal = {
+            name,
+            show() {},
+            dispose() {},
+            sendText: command => this.tile({ id: randomUUID(), kind: "terminal", folder, command }),
+        }
+        const executeCommand = command => {
+            terminal.sendText(command)
+            this.terminalStarted.fire({ terminal })
+        }
+        setTimeout(() => this.terminalReady.fire({ terminal, shellIntegration: { executeCommand } }))
+        return terminal
+    }
+    // His clicks on what stands above or beside a chat.
+    ACTIONS = {
+        close: id => {
+            if (this.editors.has(id)) this.editors.get(id).close()
+            else this.changeTile(id, { kind: "close" })
+        },
+        run: (id, { folder, command }) => {
+            this.changeTile(id, { kind: "close" })
+            return openTerminal(folder, command)
+        },
+        // value: the line of a file, or which one of several changed files.
+        edit: (id, { path, files }, value = 0) => (files ? openEditor(files[value].path, 1) : openEditor(path, Number(value))),
+    }
+    async act(id, action, value) {
+        // Closed already, perhaps in another window of the page.
+        if (!this.tiles.has(id)) return
+        const trouble = await this.ACTIONS[action](id, this.tiles.get(id).tile, value)
+        if (trouble) this.message("error", trouble, [])
     }
     createOutputChannel(name) {
         const line =

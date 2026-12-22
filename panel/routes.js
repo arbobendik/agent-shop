@@ -14,7 +14,7 @@ const LARGEST_MESSAGE = 48 << 20
 const PANEL = "([0-9a-f-]{36})"
 const FROM_FRAME = ["panel", "frameReady", "state", "draft"]
 // What he does with something shown above or beside the chat.
-const TILE_ACTIONS = ["answer"]
+const TILE_ACTIONS = ["answer", "run", "edit", "close"]
 const FRAME_FILES = ["frame.js", "frame.css"]
 const TYPES = {
     ".js": "text/javascript; charset=utf-8",
@@ -103,7 +103,7 @@ export const PANEL_API = [
         new RegExp(`^/api/panels/${PANEL}/tile$`),
         (request, response, [, panel], { id, action, value }) => {
             if (typeof id !== "string" || !TILE_ACTIONS.includes(action)) throw new Refusal(400, "This can't be done with a tile.")
-            panels.tell(here(panel), { type: action, id, value })
+            panels.tell(here(panel), action === "answer" ? { type: "answer", id, value } : { type: "act", action, id, value })
             sendJson(response, 200, {})
         },
     ],
