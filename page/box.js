@@ -1,4 +1,4 @@
-const BACKGROUND_ORIGIN = `http://127.0.0.1:${Number(location.port) + 1}`;
+export const FRAMES = `http://127.0.0.1:${Number(location.port) + 1}`;
 const STALE_MS = 15 * 60_000;
 
 export const STATES = { busy: "Working", idle: "Idle", waiting: "Needs answer", stopped: "Stopped", ended: "Ended" };
@@ -96,7 +96,7 @@ function showBackground(box, { id, background }) {
   box.backgroundAt = background?.at ?? null;
   const old = [...box.field.children];
   if (!background) return box.field.replaceChildren();
-  const frame = element("iframe", { sandbox: "", title: "", src: `${BACKGROUND_ORIGIN}/background/${id}?at=${background.at}` });
+  const frame = element("iframe", { sandbox: "", title: "", src: `${FRAMES}/background/${id}?at=${background.at}` });
   frame.onload = () => old.forEach((previous) => previous.remove());
   box.field.prepend(frame);
 }

@@ -26,12 +26,16 @@ function arrange() {
   const last = count % columns || columns;
   TILES.style.gridTemplateColumns = `repeat(${columns * last}, minmax(0, 1fr))`;
   TILES.style.gridAutoRows = "minmax(0, 1fr)";
-  order.forEach(({ node }, index) => (node.style.gridColumn = `span ${index < count - last ? last : columns}`));
+  order.forEach(({ node }, index) => {
+    node.style.order = index;
+    node.style.gridColumn = `span ${index < count - last ? last : columns}`;
+  });
 }
 
+// The order is one of the screen: a frame that is moved in the document would load anew.
 export const tilesInOrder = () => [...order];
 
-export function openTile({ name, focus, close }) {
+export function openTile({ name, beside, focus, close }) {
   const title = element("h2", {}, name);
   const symbols = element("span", { class: "symbols" });
   const about = element("p", { class: "about" });
@@ -45,7 +49,7 @@ export function openTile({ name, focus, close }) {
     close();
     next?.focus();
   });
-  order.push(tile);
+  order.splice(beside ? order.indexOf(beside) + 1 : order.length, 0, tile);
   TILES.append(node);
   arrange();
   return tile;
@@ -57,10 +61,10 @@ export function removeTile(tile) {
   arrange();
 }
 
-// F6 and Shift+F6 go round: the graph, then every tile.
-export function goOn(backwards, focusGraph) {
+// F6 and Shift+F6 go round: the graph, then every tile. `from` is the tile whose frame had the key.
+export function goOn(backwards, focusGraph, from = order.find(({ node }) => node.contains(document.activeElement))) {
   const stops = [{ focus: focusGraph }, ...order];
-  const here = order.findIndex(({ node }) => node.contains(document.activeElement)) + 1;
+  const here = order.indexOf(from) + 1;
   stops.at((here + (backwards ? -1 : 1)) % stops.length).focus();
 }
 
