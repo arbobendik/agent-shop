@@ -59,7 +59,8 @@ const isTask = ({ type, isMeta, origin, message }) => type === "user" && (!isMet
 
 function noteWork(transcript, entry, position, wasOpen, at) {
     transcript.picture = pictureIn(entry, position, basename(transcript.file, ".jsonl")) ?? transcript.picture
-    if (!wasOpen && isTask(entry)) {
+    // While a call is unanswered such words say that it never will be: its process ended.
+    if ((!wasOpen || transcript.calls.size) && isTask(entry)) {
         transcript.taskSince = at
         transcript.calls.clear()
     }
