@@ -156,7 +156,8 @@ export function extend(before, sessions) {
     out.boxes.set(id, freeCell(kind === "alone" ? out.alone : before.blocks.get(parent), [...out.boxes.values()]));
   }
   // The area below everything gives way to a block that has grown into it.
-  const over = out.alone && !out.alone.rows ? below(boxesAt(out, "in")) + GROUP_GAP + AREA_HEAD - out.alone.y : 0;
+  const above = boxesAt(out, "in");
+  const over = above.length && out.alone && !out.alone.rows ? below(above) + GROUP_GAP + AREA_HEAD - out.alone.y : 0;
   if (over > 0) {
     out.alone.y += over;
     for (const [id, { kind }] of homes) if (kind === "alone") out.boxes.set(id, { x: out.boxes.get(id).x, y: out.boxes.get(id).y + over });
