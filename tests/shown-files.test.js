@@ -66,13 +66,15 @@ test("what isn't a picture says why in a sentence, and nothing of it is read", a
     mkdirSync(at("a/folder.png"))
     execFileSync("mkfifo", [at("a/pipe.png")])
     symlinkSync("round.png", at("a/round.png"))
-    const why = { "key.txt": "This kind of file can't be shown.", "empty.png": "This file is empty.", "huge.png": "This file is larger than 100 MB, so it isn't shown.",
+    const why = { "empty.png": "This file is empty.", "huge.png": "This file is larger than 100 MB, so it isn't shown.",
         "folder.png": "This is a folder.", "pipe.png": "This isn't a regular file, so it isn't opened.", "round.png": "This link leads to itself.", "none.png": "This file isn't there." }
     for (const [name, sentence] of Object.entries(why)) {
         const { file, next } = shown(`a/${name}`)
         assert.equal((await next()).error, sentence)
         assert.deepEqual([(await fetched(file)).status, file.error], [404, sentence])
     }
+    const { file, next } = shown("a/key.txt"), told = await next(), answer = await fetched(file)
+    assert.deepEqual([told.kind, told.error, answer.status, (await answer.text()).includes("secret")], [undefined, undefined, 404, false])
 })
 
 test("a new version is told: written in place, moved over it, or after its folder was made anew", async () => {

@@ -3,20 +3,17 @@
 import { randomUUID } from "node:crypto"
 import { constants, existsSync, watch } from "node:fs"
 import { access, open, readlink, realpath, stat } from "node:fs/promises"
-import { extname, isAbsolute, join } from "node:path"
+import { isAbsolute, join } from "node:path"
 import { pipeline } from "node:stream/promises"
 import { PORT } from "./config.js"
-import { COMMON_HEADERS, Refusal } from "./requests.js"
+import { partOf, READ_ONLY, typeOf } from "./file-kind.js"
+import { allowsProgram, openFile } from "../panel/programs.js"
+import { COMMON_HEADERS, Refusal, sendJson } from "./requests.js"
 
-const TYPES = {
-    ".png": "image/png", ".apng": "image/apng", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
-    ".webp": "image/webp", ".avif": "image/avif", ".svg": "image/svg+xml",
-    ".pdf": "application/pdf",
-}
 const LARGEST_FILE = 100 << 20
-const PDF_TAIL = 1024
-// Neither a link put there meanwhile is followed, nor does a pipe make us wait.
-const READ_ONLY = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+// A whole file of these kinds has this mark near its end; browsers show the rest of a torn one, or nothing, without a word.
+const END_MARKS = { "application/pdf": "%%EOF", "image/png": "IEND" }
+const TAIL = 1024
 // A program writes a file in many steps: it is looked at when they have stopped for so long.
 const QUIET_MS = 150
 const MOST_LINKS = 40
@@ -28,33 +25,25 @@ const WHY = { ENOENT: "This file isn't there.", ENOTDIR: "This file isn't there.
 
 const shown = new Map() // id: the file
 
-const typeOf = path => TYPES[extname(path).toLowerCase()]
-
 // Why a file isn't shown, or undefined.
 function objection(path, file) {
-    if (!typeOf(path)) return "This kind of file can't be shown."
     if (file.isDirectory()) return "This is a folder."
     if (!file.isFile()) return "This isn't a regular file, so it isn't opened."
     if (file.size === 0) return "This file is empty."
-    if (file.size > LARGEST_FILE) return `This file is larger than ${LARGEST_FILE >> 20} MB, so it isn't shown.`
+    if (typeOf(path) && file.size > LARGEST_FILE) return `This file is larger than ${LARGEST_FILE >> 20} MB, so it isn't shown.`
 }
 
-// Every whole PDF ends with this mark; the browser's viewer stays empty without a word when it can't read one.
-async function lacksItsEnd(real, size) {
-    const handle = await open(real, READ_ONLY), length = Math.min(size, PDF_TAIL)
-    const end = await handle.read(Buffer.alloc(length), 0, length, size - length).then(({ buffer }) => buffer, () => null)
-    await handle.close()
-    return !end?.includes("%%EOF")
-}
+const lacksItsEnd = async (real, size, mark) => Boolean(mark) && !(await partOf(real, Math.max(0, size - TAIL), TAIL))?.includes(mark)
 
 async function describe(path) {
     const real = await realpath(path), file = await stat(real)
     await access(real, constants.R_OK)
-    const error = objection(path, file), isTorn = !error && typeOf(path) === TYPES[".pdf"] && await lacksItsEnd(real, file.size)
-    return { real, size: file.size, version: `${file.ino}-${file.ctimeMs}-${file.size}`, error, isTorn }
+    const error = objection(path, file), isTorn = !error && await lacksItsEnd(real, file.size, END_MARKS[typeOf(path)])
+    return { real, size: file.size, version: `${file.ino}-${file.ctimeMs}-${file.size}`, error, isTorn, opens: file.isFile() && file.size > 0 && allowsProgram(real, file) }
 }
 
-// One file that a page shows. `tell` gets {type: "file", path, id, real, size, version} or an `error`, a plain sentence.
+// One file that a page shows. `tell` gets {type: "file", path, id, kind: its type if the page can show it, real,
+// size, version, isTorn: its end is missing, opens: a program may open it}, or an `error`, a plain sentence.
 export class ShownFile {
     id = randomUUID()
     watchers = []
@@ -68,7 +57,7 @@ export class ShownFile {
         const found = await describe(this.path).then(found => found, ({ code, message }) => ({ error: WHY[code] ?? message }))
         if (!shown.has(this.id)) return
         Object.assign(this, { real: found.real, error: found.error })
-        this.tell({ type: "file", path: this.path, id: this.id, ...found })
+        this.tell({ type: "file", path: this.path, id: this.id, kind: typeOf(this.path), ...found })
     }
     // Every step on the way to the file may be replaced: a folder, a link, what a link leads to. So each folder is watched for the
     // name that leads on, as far as the way goes now, and before that name is looked at.
@@ -113,7 +102,8 @@ export class ShownFile {
 export async function sendShownFile(request, response, [, id]) {
     const file = shown.get(id), type = file && typeOf(file.path)
     if (!file || file.error) throw new Refusal(404, file?.error ?? "This file isn't open any more.")
-    if (type === TYPES[".svg"] && request.headers["sec-fetch-dest"] !== "image") throw new Refusal(403, "This is only shown as a picture.")
+    if (!type) throw new Refusal(404, "This kind of file isn't shown.")
+    if (type === "image/svg+xml" && request.headers["sec-fetch-dest"] !== "image") throw new Refusal(403, "This is only shown as a picture.")
     const handle = await open(file.real, READ_ONLY).then(handle => handle, ({ code, message }) => { throw new Refusal(404, WHY[code] ?? message) })
     const now = await handle.stat(), error = objection(file.path, now)
     if (error) await handle.close()
@@ -122,4 +112,15 @@ export async function sendShownFile(request, response, [, id]) {
     const content = handle.createReadStream({ end: now.size - 1 })
     // The page may stop reading at any time. A file that became shorter meanwhile breaks off; its change is told.
     await pipeline(content, response, { end: false }).then(() => content.bytesRead === now.size ? response.end() : response.destroy(), () => response.destroy())
+}
+
+// Only on his click. What it is now decides, not what it was when he opened the tile.
+export async function openShownFile(request, response, [, id]) {
+    const file = shown.get(id)
+    if (!file) throw new Refusal(404, "This file isn't open any more.")
+    const { real, opens } = await describe(file.path).then(now => now, () => ({}))
+    if (!opens) throw new Refusal(409, "This file can't be opened in a program.")
+    const trouble = await openFile(real)
+    if (trouble) throw new Refusal(502, trouble)
+    sendJson(response, 200, {})
 }
