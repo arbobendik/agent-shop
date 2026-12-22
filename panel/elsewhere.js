@@ -11,9 +11,10 @@ export class Elsewhere {
     busy = false
     // What he wrote last and hasn't been seen in the session's file: {uuid, text}.
     underway = null
-    // show(message) goes to the view, say(text) to the session: {delivered}, {waiting} or {error}.
-    constructor({ session, show, say }) {
-        Object.assign(this, { session, show, say })
+    // show(message) goes to the view, say(text) to the session: {delivered}, {waiting} or {error};
+    // giveBack(text) puts what didn't arrive into his message box again.
+    constructor({ session, show, say, giveBack }) {
+        Object.assign(this, { session, show, say, giveBack })
     }
     get place() {
         return `${PLACES[this.holder.kind]} (process ${this.holder.pid})`
@@ -57,6 +58,7 @@ export class Elsewhere {
         else if (waiting) this.note(waiting)
     }
     fail(error) {
+        this.giveBack(this.underway.text)
         this.arrived()
         this.showBusy(this.holder?.state === "busy")
         this.note(error)

@@ -113,10 +113,10 @@ test("a question stands until it is answered, the first answer counts", async ()
 })
 
 function elsewhere(...outcomes) {
-    const shown = [], said = []
-    const one = new Elsewhere({ session: "s", show: message => shown.push(message), say: async text => said.push(text) && outcomes.shift() })
+    const shown = [], said = [], back = []
+    const one = new Elsewhere({ session: "s", giveBack: text => back.push(text), show: message => shown.push(message), say: async text => said.push(text) && outcomes.shift() })
     one.set({ pid: 7, kind: "terminal", state: "idle" })
-    return { one, shown, said }
+    return { one, shown, said, back }
 }
 const HIS = content => ({ type: "io_message", message: { type: "user", uuid: "u", message: { role: "user", content } } })
 
@@ -130,13 +130,14 @@ test("his words go to the process that runs the session and stand in the chat on
 })
 
 test("what can't reach that process is said, and the turn it didn't start is over", async () => {
-    const { one, shown, said } = elsewhere({ error: "Not delivered: held back" })
+    const { one, shown, said, back } = elsewhere({ error: "Not delivered: held back" })
     one.take(HIS([{ type: "image" }, { type: "text", text: "see" }]))
     await Promise.resolve()
     one.take(HIS("again"))
     await new Promise(resolve => setImmediate(resolve))
     one.set({ pid: 7, kind: "terminal", state: "waiting" })
     assert.deepEqual(said, ["again"])
+    assert.deepEqual(back, ["see", "again"])
     const words = shown.filter(({ subtype }) => subtype === "informational").map(({ content }) => content)
     assert.match(words[0], /only text/)
     assert.equal(words[1], "Not delivered: held back")
