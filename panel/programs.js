@@ -13,8 +13,5 @@ export const openTerminal = (folder, command) =>
     open("konsole", "--workdir", folder, "-e", process.env.SHELL, "-ic", `${command}; exec ${process.env.SHELL}`)
 export const openEditor = (path, line) => open("codium", "--goto", `${path}:${line}`)
 
-// A file is looked at with the program for its kind. One that would itself be run as a program isn't opened.
-const PROGRAM = /\.(?:desktop|appimage|run|jar|jnlp|exe|msi|com|bat|cmd|scr|pif|lnk|vbs|ps1)$/i
-const MAY_RUN = 0o111
-export const allowsProgram = (path, { mode }) => !(mode & MAY_RUN) && !PROGRAM.test(path)
-export const openFile = path => open("xdg-open", path)
+// entry: the .desktop file of the program that shows this file.
+export const openWith = (entry, path) => open("gio", "launch", entry, path)
