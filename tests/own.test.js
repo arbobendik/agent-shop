@@ -5,8 +5,8 @@ import { join } from "node:path"
 import { after, test } from "node:test"
 import { at, ID, living, put } from "./world.js"
 
-// Instead of systemd: the start line is written down, and the process is a living one.
-put("bin/systemd-run", `#!/bin/sh\nfor part; do printf '%s\\n' "$part"; done > ${at("line")}\n`)
+// Instead of systemd: the start line is written down, and the process is a living one. With --scope the program itself follows.
+put("bin/systemd-run", `#!/bin/sh\nfor part; do printf '%s\\n' "$part"; done > ${at("line")}\n[ "$2" = --scope ] || exit 0\nuntil [ "$1" = -- ]; do shift; done\nshift\nexec "$@"\n`)
 put("bin/systemctl", `#!/bin/sh\ncat ${at("pid")}\n`)
 for (const name of ["systemd-run", "systemctl"]) chmodSync(at("bin", name), 0o755)
 process.env.PATH = `${at("bin")}:${process.env.PATH}`
@@ -46,6 +46,19 @@ test("a session is run like its last turn, or as he has chosen in its chat since
     assert.deepEqual(await ownOf(ID(1), OLD), { model: "claude-opus-5-5", effort: "high", mode: "default" })
     put(`claude/projects/p/${ID(2)}.jsonl`, `${JSON.stringify({ type: "user", timestamp: new Date().toISOString(), message: { role: "user", content: "x" } })}\n`)
     for (const number of [2, 99]) assert.deepEqual(await ownOf(ID(number), OLD), { model: null, effort: null, mode: "default" })
+})
+
+test("a session in the full view runs in a unit of its own, other commands of the extension don't", () => {
+    ran(7, { asked: "claude-sonnet-5-5", mode: "default" })
+    const line = () => readFileSync(at("line"), "utf8").split("\n")
+    startedAs(7)
+    const [unit] = line().filter(part => part.startsWith("--unit="))
+    assert.match(unit, /^--unit=agent-shop-chat-[0-9a-f]{12}$/)
+    startedAs(7)
+    assert.ok(!line().includes(unit) && line().includes("--property=OOMPolicy=continue"))
+    put("line", "")
+    assert.equal(execFileSync(START, ["/bin/echo", "plugin", "list"], { encoding: "utf8" }), "plugin list\n")
+    assert.deepEqual(line(), [""])
 })
 
 test("the large context of a newer program is asked for by name where an older one goes on", async () => {
