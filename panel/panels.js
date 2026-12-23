@@ -6,10 +6,11 @@ import { join } from "node:path"
 import { Background } from "./background.js"
 import { installedExtension } from "./extension.js"
 import { Parcels } from "./parcels.js"
-import { parentOf } from "./process.js"
+import { besides, parentOf } from "./process.js"
 import { CODE, SOCKETS, startUnit } from "./unit.js"
 import { FRAMES_PORT } from "../server/config.js"
 import { deliver } from "../server/messages.js"
+import { waitForEnd } from "../server/processes.js"
 import { allowed } from "../server/sessions.js"
 
 const keyOf = folder => createHash("sha256").update(folder).digest("hex").slice(0, 16)
@@ -21,6 +22,8 @@ export class Panels {
     backgrounds = new Map() // key of the folder: Background
     holders = new Map() // session: {pid, kind, state} of the process that runs it
     actions = false
+    besides = besides
+    isServing = false
     kept = new Map() // session: {state, tiles} that a background process of older code left for the next one
     // emit puts an event of the contract on the stream.
     constructor(emit) {
@@ -67,7 +70,7 @@ export class Panels {
         this.tellAll({ type: "holder", session, holder })
         // One from before it could be asked may be free now, a moment after it has noticed that itself.
         const old = holder ? [] : [...this.backgrounds.values()].filter(({ pid, code }) => pid && !code)
-        if (old.length) setTimeout(() => old.forEach(background => background.hasLeft || this.renew(background)), NOTICED_WITHIN)
+        if (old.length) setTimeout(() => old.forEach(background => this.renew(background)), NOTICED_WITHIN)
     }
 
     // {panel, url}. A session with a panel keeps that one.
@@ -99,16 +102,28 @@ export class Panels {
     // soon as it runs no session, and its chats open again in a new process. No session is ended for it. Resolves once it has
     // gone or said that it stays.
     renew(background, atOnce = false) {
-        if (background.code === CODE) return Promise.resolve()
+        if (background.code === CODE || background.hasLeft || background.closing) return Promise.resolve()
         const known = [...background.panels].map(([panel, { session = null }]) => ({ panel, session, tiles: [] }))
-        // From before it could be asked: closing its chats ends it.
-        const isBusy = known.some(({ session }) => (session ? this.runsIn(background, session) : !atOnce))
-        if (!background.code && (isBusy || !known.length)) return Promise.resolve()
+        if (!background.code && !this.mayClose(background, known, atOnce)) return Promise.resolve()
         const answered = new Promise(resolve => (background.settled = resolve))
         if (background.code) background.send({ type: "leave", atOnce })
         else background.closing = known
         for (const { panel } of background.closing ?? []) background.send({ type: "close", panel })
         return answered
+    }
+    // One from before it could be asked ends when its chats are closed, and takes everything with it that a session left running in its unit:
+    // so it stays as long as there is any.
+    mayClose(background, known, atOnce) {
+        if (!known.length || known.some(({ session }) => (session ? this.runsIn(background, session) : !atOnce))) return false
+        const others = this.besides(background.pid)
+        if (others.length && !background.isWaiting) {
+            background.isWaiting = true
+            Promise.all(others.map(pid => waitForEnd(pid).over)).then(() => {
+                background.isWaiting = false
+                this.renew(background)
+            })
+        }
+        return others.length === 0
     }
     runsIn(background, session) {
         const holder = this.holders.get(session)
@@ -123,6 +138,7 @@ export class Panels {
             ),
         )
         await Promise.race([Promise.all(all), new Promise(resolve => setTimeout(resolve, LONGEST_RENEWAL))])
+        this.isServing = true
     }
     left(background, panels) {
         background.hasLeft = true
@@ -136,7 +152,8 @@ export class Panels {
     }
 
     RECEIVE = {
-        hello: () => {},
+        // One that the service before this one had just begun is heard of only now.
+        hello: (_, from) => this.isServing && this.renew(from),
         left: ({ panels }, from) => this.left(from, panels),
         stays: (_, from) => from.settled?.(),
         say: (message, from) => this.say(message, from),

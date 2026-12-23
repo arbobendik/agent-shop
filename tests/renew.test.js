@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { spawn } from "node:child_process"
 import { mkdirSync } from "node:fs"
 import { createServer } from "node:net"
 import { join } from "node:path"
@@ -39,17 +40,31 @@ test("after an update each background process with older code is asked to go, an
     assert.deepEqual(said, [{ type: "renewed", panel: "p1" }, { type: "closed", panel: "p2" }])
     assert.deepEqual([...panels.kept], [[ID(1), { state: { a: 1 }, tiles: ["t"] }]])
     assert.deepEqual(panels.list().map(({ panel }) => panel), ["p3", "p4"])
+    // Begun by the service before this one, and heard of late.
+    const late = await background("f", { pid: 5, code: "old", panels: [] }, { leave: () => [{ type: "left", panels: [] }] })
+    await panels.add("f").connect(join(SOCKETS, "f"))
+    while (!late.length) await new Promise(setImmediate)
+    assert.deepEqual(late, [{ type: "leave", atOnce: false }])
 })
 
 test("one from before it could be asked goes when its chats close, but never with a session in it", async () => {
-    let gone = 0
-    const does = { close: ({ panel }) => [{ type: "gone", panel }, ...(++gone % 2 ? [] : [{ type: "ending" }])] }
+    let closed = 0
+    const does = { close: ({ panel }) => [{ type: "gone", panel }, ...(++closed % 2 ? [] : [{ type: "ending" }])] }
     // This test is the session's process, and what started it the background process.
     const free = await background("d", { pid: 4, panels: [panel("p5", ID(5)), panel("p6", ID(6))] }, does)
     const busy = await background("e", { pid: process.ppid, panels: [panel("p7", ID(7)), panel("p8", ID(8))] }, does)
     const said = [], panels = new Panels(event => said.push(event))
+    // What a session has left running in the unit.
+    const job = spawn("sleep", ["300"])
+    let left = [job.pid]
+    panels.besides = pid => pid === 4 ? left : []
     panels.noteHolder(ID(7), { pid: process.pid, kind: "panel", state: "idle" })
     await panels.renewAll()
+    assert.deepEqual([free, busy], [[], []])
+    const gone = new Promise(resolve => (panels.emit = event => said.push(event) && event.panel === "p6" && resolve()))
+    left = []
+    job.kill()
+    await gone
     assert.deepEqual([free.map(({ panel }) => panel), busy], [["p5", "p6"], []])
     assert.deepEqual(said.filter(({ panel }) => ["p5", "p6"].includes(panel)), [{ type: "renewed", panel: "p5" }, { type: "renewed", panel: "p6" }])
     const over = new Promise(resolve => (panels.emit = ({ panel }) => panel === "p8" && resolve()))
