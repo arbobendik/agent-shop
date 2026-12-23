@@ -53,10 +53,11 @@ export class Background {
     listens() {
         return within(this.ready, LONGEST_START)
     }
-    async open(session) {
+    // kept: see host.js.
+    async open(session, kept) {
         await this.listens()
         const panel = new Promise(resolve => this.opening.push(resolve))
-        this.send({ type: "open", session })
+        this.send({ type: "open", session, kept })
         const { panel: id } = await within(panel)
         this.panels.get(id).session = session
         return id
@@ -92,6 +93,11 @@ export class Background {
         view: ({ request, ...view }) => {
             this.views.get(request)(view)
             this.views.delete(request)
+        },
+        // He cleared the conversation, or a forked one has got its own.
+        moved: message => {
+            this.panels.get(message.panel).session = message.session
+            this.onMessage(this, message)
         },
         title: message => {
             this.panels.get(message.panel).title = message.title

@@ -13,7 +13,7 @@ let newest = 0
 // How much each panel has said so far. A page whose stream broke off sees from it which of its chats missed something.
 const said = new Map()
 onChange(({ type, panel }) => {
-    if (type === "closed") said.delete(panel)
+    if (["closed", "renewed"].includes(type)) said.delete(panel)
     else if (panel) said.set(panel, (said.get(panel) ?? 0) + 1)
 })
 

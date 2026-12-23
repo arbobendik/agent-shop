@@ -52,6 +52,8 @@ export function startPanels() {
     })
 }
 
+export const renewPanels = () => panels.renewAll()
+
 const here = panel => {
     if (!panels.of(panel)) throw new Refusal(404, "This panel isn't open any more.")
     return panel

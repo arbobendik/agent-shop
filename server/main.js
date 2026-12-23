@@ -19,7 +19,7 @@ import { setViews, streamEvents } from "./streams.js"
 import { start } from "./watch.js"
 import { startWipe } from "./wipe.js"
 import { sendWipeList } from "./wipe-list.js"
-import { PANEL_API, PANEL_FRAMES, startPanels } from "../panel/routes.js"
+import { PANEL_API, PANEL_FRAMES, renewPanels, startPanels } from "../panel/routes.js"
 
 const PAGE = join(import.meta.dirname, "..", "page")
 const SECRET = randomBytes(32).toString("base64url")
@@ -94,6 +94,7 @@ function serve(port) {
 
 startPanels()
 await start()
+await renewPanels()
 await resumeJobs()
 await resumeKept()
 serve(PORT)
