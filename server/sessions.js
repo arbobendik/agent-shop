@@ -59,6 +59,7 @@ function describe(id) {
         id, name: holder?.name || (folder ? basename(folder) : id.slice(0, 8)), title: transcript?.title ?? transcript?.prompt ?? null, folder,
         kind: holder?.kind ?? null, state: holder?.state ?? "ended", stateSince: holder?.stateSince ?? transcript.lastActivity,
         lastActivity: transcript?.lastActivity ?? holder.startedAt, model: transcript?.model ?? null, effort: transcript?.effort ?? null,
+        asks: transcript?.mode !== "bypassPermissions",
         pid: holder?.pid ?? null, manager: managerOf(id), team: hierarchy.teamOf.get(id) ?? null, subagents,
         facts: {
             since: transcript?.since ?? null,
