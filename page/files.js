@@ -53,10 +53,13 @@ export function openPath(owner, path, line, beside, closed) {
 // A file or a set of changes beside the chat that wants to show it. `answer` tells the chat's process what he does.
 export function showFile(panel, tile, beside, answer) {
   const known = files.get(tile.id);
+  if (known && answer) known.answer = answer;
   if (known && tile.kind === "close") return forget(tile.id);
   if (known && tile.kind === "select") return known.view.select(tile.selection);
   if (known && tile.kind === "change") return known.show({ ...known.told, text: tile.text });
   if (known && tile.kind === "file") return known.tile.node.animate({ opacity: [0.3, 1] }, 600);
+  // It stands here already.
+  if (known && tile.kind === known.told.kind && tile.text === known.told.text && !tile.selection) return;
   if (!VIEWS[tile.kind]) return;
   const { path = "", title = path, id } = tile;
   const shown = known ?? { panel, tile: openTile({ name: title, beside, focus: () => (shown.view.focus ? shown.view.focus() : shown.view.node.focus()), close: () => close(id) }) };
@@ -64,7 +67,7 @@ export function showFile(panel, tile, beside, answer) {
   shown.show = (told) => {
     shown.told = told;
     let line = 1;
-    shown.view = VIEWS[told.kind](told, (index) => answer({ id, action: "edit", value: index }), button);
+    shown.view = VIEWS[told.kind](told, (index) => shown.answer({ id, action: "edit", value: index }), button);
     const { select } = shown.view;
     if (select) shown.view.select = (selection) => {
       line = selection.start.line + 1;
@@ -72,7 +75,7 @@ export function showFile(panel, tile, beside, answer) {
     };
     const place = placeLine();
     if (told.scheme === "file") showPlace(place, told);
-    const below = [...(shown.view.below ?? []), ...(told.scheme === "file" ? [place, button("Open in VSCodium", () => answer({ id, action: "edit", value: line }))] : [])];
+    const below = [...(shown.view.below ?? []), ...(told.scheme === "file" ? [place, button("Open in VSCodium", () => shown.answer({ id, action: "edit", value: line }))] : [])];
     shown.tile.body.replaceChildren(shown.view.node, ...(below.length ? [element("footer", {}, ...below)] : []));
   };
   const same = followed().find(({ told }) => told.path === path);
@@ -95,6 +98,10 @@ function close(id) {
   answer({ id, action: "close" });
 }
 
+// The chat goes on in another panel, and its files with it.
+export function moveFiles(from, to) {
+  for (const shown of files.values()) if (shown.panel === from) shown.panel = to;
+}
 // The chat closes: its files go with it on this page.
 export function forgetFiles(panel) {
   for (const [id, shown] of files) if (shown.panel === panel) forget(id);

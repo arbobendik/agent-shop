@@ -1,5 +1,5 @@
 import { factItems, nameParts, symbols } from "/box.js";
-import { fileTold, forgetFiles, openPath, pathsShown, showFile } from "/files.js";
+import { fileTold, forgetFiles, moveFiles, openPath, pathsShown, showFile } from "/files.js";
 import { focusGraph, markOpen } from "/graph.js";
 import { createLater } from "/later.js";
 import { createPanel, panelOf } from "/panel.js";
@@ -102,7 +102,7 @@ function loadAnew(view) {
 // would wait for it for ever, so its window is loaded anew.
 let heard = new Map();
 export function noteHeard({ type, panel }) {
-  if (type === "closed") heard.delete(panel);
+  if (["closed", "renewed"].includes(type)) heard.delete(panel);
   else if (panel) heard.set(panel, (heard.get(panel) ?? 0) + 1);
 }
 export function compareHeard({ panels }) {
@@ -122,7 +122,10 @@ function replaceReader(view) {
 }
 // The full view replaces the reader when its conversation is there and he isn't writing; the reader comes back when the panel closes.
 function showPanel(view, answer) {
+  if (view.renewed) moveFiles(view.renewed, answer.panel);
+  view.renewed = null;
   view.panel = createPanel(answer, {
+    chat: () => idOf(view),
     place: view.tile.body,
     onReady() {
       view.panel.isReady = true;
@@ -228,6 +231,14 @@ export const PANEL_EVENTS = {
     views.delete(id);
     views.set(session, view);
     changed().then(reader.earlier);
+  },
+  // Its background process went for one with newer code. The chat opens again there.
+  renewed({ panel }) {
+    const [id, view] = viewOf(panel);
+    if (!view) return;
+    if (!view.reader) return close(id);
+    view.renewed = panel;
+    loadAnew(view);
   },
   closed({ panel, reason, held }) {
     const [id, view] = viewOf(panel);

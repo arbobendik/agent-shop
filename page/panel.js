@@ -6,11 +6,12 @@ import { call } from "/stream.js";
 const FOR_THE_SERVICE = ["panel", "frameReady", "state", "draft"];
 
 const panels = new Map();
-// Where he reads in each chat, for its next window; also over a reload of the page.
-const placeOf = (panel) => `place ${panel}`;
+// Where he reads in each chat, for its next window; also over a reload of the page and in another panel.
+const placeOf = (chat) => `place ${chat}`;
 
+// chat(): the name under which the page knows the chat.
 // The full view of a session in a frame of the other origin. It has no secret: what it says goes through this page.
-export function createPanel({ panel, url }, { place, onReady, onLoaded, onLost, onLeave }) {
+export function createPanel({ panel, url }, { chat, place, onReady, onLoaded, onLost, onLeave }) {
   const frame = element("iframe", { src: url, title: "Conversation", allow: "clipboard-write; microphone", class: "waiting" });
   const asides = element("div", { class: "asides" });
   let sending = Promise.resolve();
@@ -21,11 +22,11 @@ export function createPanel({ panel, url }, { place, onReady, onLoaded, onLost, 
     if (FOR_THE_SERVICE.includes(data.type)) sending = sending.then(() => call("POST", `/api/panels/${panel}/message`, data));
     view = data.view ?? view;
     if (data.type === "frameReady") {
-      const place = JSON.parse(sessionStorage.getItem(placeOf(panel)));
+      const place = JSON.parse(sessionStorage.getItem(placeOf(chat())));
       frame.contentWindow.postMessage({ type: "place", view, place }, FRAMES);
       onReady();
     }
-    if (data.type === "place") sessionStorage.setItem(placeOf(panel), JSON.stringify(data.place));
+    if (data.type === "place") sessionStorage.setItem(placeOf(chat()), JSON.stringify(data.place));
     if (data.type === "loaded") onLoaded();
     if (data.type === "link" && /^https?:\/\//.test(data.url)) window.open(data.url, "_blank", "noopener");
     if (data.type === "leave") onLeave();
@@ -52,7 +53,7 @@ export function createPanel({ panel, url }, { place, onReady, onLoaded, onLost, 
     clipboard: (text) => navigator.clipboard.writeText(text).then(() => {}, () => showAside(asides, { kind: "copy", text })),
     reveal: () => frame.animate({ opacity: [0.3, 1] }, 600),
     close() {
-      sessionStorage.removeItem(placeOf(panel));
+      sessionStorage.removeItem(placeOf(chat()));
       return call("DELETE", `/api/panels/${panel}`);
     },
   };
