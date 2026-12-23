@@ -5,17 +5,19 @@ import { existsSync, watch } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { answers } from "./address.js"
+import { fingerprint } from "./code.js"
 import { SHOP_HOME } from "../server/config.js"
 
 const EDITOR_SETTINGS = process.env.AGENT_SHOP_EDITOR_SETTINGS ?? join(homedir(), ".config", "VSCodium", "User", "settings.json")
 export const SOCKETS = join(SHOP_HOME, "panel", "sockets")
 const LONGEST_START = 20_000
+export const CODE = fingerprint()
 const PASSED_ON = ["AGENT_SHOP_HOME", "CLAUDE_CONFIG_DIR"]
 
 // null once it listens on the socket named key, otherwise the reason why it doesn't.
 export function startUnit(folder, key, extension) {
     const socketFile = join(SOCKETS, key)
-    const details = { folder, key, extension, home: SHOP_HOME, editorSettings: EDITOR_SETTINGS, socketFile }
+    const details = { folder, key, extension, home: SHOP_HOME, editorSettings: EDITOR_SETTINGS, socketFile, code: CODE }
     const unit = `agent-shop-panel-${key}-${randomBytes(3).toString("hex")}`
     const settings = PASSED_ON.filter(name => process.env[name]).map(name => `--setenv=${name}=${process.env[name]}`)
     const how = [

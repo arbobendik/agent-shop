@@ -41,6 +41,7 @@ export class WebviewPanel {
             postMessage: async message => {
                 window.noteSaid(message.message)
                 this.conversation.fromExtension(message)
+                if (message.message?.type === "close_channel") window.freed()
                 return true
             },
         }
@@ -61,6 +62,7 @@ export class WebviewPanel {
         return this.window.drafts.get(this.session, "")
     }
     set draft(text) {
+        this.window.typedAt = Date.now()
         if (this.session) this.window.drafts.update(this.session, text || undefined)
     }
     show(message) {
@@ -104,5 +106,6 @@ export class WebviewPanel {
         this.window.closeTab(this.tab)
         this.disposed.fire()
         this.window.send({ type: "gone", panel: this.id, ...why })
+        this.window.freed()
     }
 }

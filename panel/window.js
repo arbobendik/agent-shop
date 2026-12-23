@@ -1,7 +1,7 @@
 // The editor window as the extension sees it. Its tabs are tiles and panels of the page.
 import { randomUUID } from "node:crypto"
 import { realpath } from "node:fs/promises"
-import { Disposable, EventEmitter, Selection } from "./basics.js"
+import { Disposable, EventEmitter, Selection, Uri } from "./basics.js"
 import { openEditor, openTerminal } from "./programs.js"
 import { WebviewPanel } from "./webview.js"
 import { isText } from "../server/file-kind.js"
@@ -40,6 +40,10 @@ export class Window {
     terminalReady = new EventEmitter()
     terminalStarted = new EventEmitter()
     mayAct = false
+    // Called when something that keeps this process here may be over.
+    freed = () => {}
+    // When he last typed into a chat.
+    typedAt = 0
     // Sessions that a process other than ours runs: {pid, kind, state}.
     holders = new Map()
     messages = new Map()
@@ -84,6 +88,11 @@ export class Window {
     }
     createWebviewPanel(viewType, title) {
         const panel = new WebviewPanel(this, viewType, title, this.opening)
+        const { kept } = this
+        if (kept) {
+            panel.state = kept.state
+            queueMicrotask(() => this.restoreTiles(panel.id, kept.tiles))
+        }
         this.panels.set(panel.id, panel)
         panel.tab = this.openTab(title, new TabInputWebview(`mainThreadWebview-${viewType}`), () => panel.dispose())
         // The extension sets the view's HTML right after this call.
@@ -119,6 +128,19 @@ export class Window {
         this.questions.get(id)(value ?? undefined)
         this.questions.delete(id)
         this.changeTile(id, { kind: "close" })
+        this.freed()
+    }
+    tilesOf(panel) {
+        return [...this.tiles.values()].filter(event => event.panel === panel).map(({ tile }) => tile)
+    }
+    // Tiles from the process before this one. A file is opened again, for the extension too.
+    restoreTiles(panel, tiles) {
+        for (const tile of tiles) {
+            this.speaker = panel
+            if (tile.kind === "text" && tile.scheme === "file")
+                this.showFile(Uri.file(tile.path)).catch(error => this.log("warn", `${tile.path}: ${error.message}`))
+            else this.tile(tile)
+        }
     }
     // Sends his text to a session that another process runs; the service answers with `said`.
     say(session, text) {
@@ -131,6 +153,7 @@ export class Window {
     said({ request, outcome }) {
         this.messages.get(request)(outcome)
         this.messages.delete(request)
+        this.freed()
     }
     message(severity, text, rest) {
         const options = rest[0] && typeof rest[0] === "object" && !("title" in rest[0]) ? rest.shift() : {}
