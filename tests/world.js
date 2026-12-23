@@ -32,9 +32,10 @@ export function session(number, ...folders) {
     put(`claude/projects/p/${ID(number)}.jsonl`, folders.map(folder => `${line(folder)}\n`).join(""))
 }
 const startOf = pid => readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").at(-1).split(" ")[19]
-// The system says that a process has started a moment before its start line can be read.
-export async function startLineOf(pid) {
-    while (!readFileSync(`/proc/${pid}/cmdline`).length) await new Promise(setImmediate)
+// The system says that a process has started a moment before its start line can be read: until then it is empty, that of the
+// process that started it, or a mixture of both. last: the last part of its own.
+export async function startLineOf(pid, last) {
+    while (!readFileSync(`/proc/${pid}/cmdline`, "utf8").endsWith(`\0${last}\0`)) await new Promise(setImmediate)
 }
 // A process that looks like Claude Code, working in this folder. Without a number it isn't in the registry. starter: it is one
 // without a window, started by the session of that number, or by none (0).
@@ -44,7 +45,7 @@ export async function living(number, folder, starter = null) {
         : spawn(process.execPath, ["-e", "setInterval(() => {}, 1e6)", "--", "-p"], { env, cwd: folder, stdio: "ignore" })
     processes.push(child)
     await new Promise(resolve => child.once("spawn", resolve))
-    await startLineOf(child.pid)
+    await startLineOf(child.pid, starter === null ? "300" : "-p")
     if (number) put(`claude/sessions/${child.pid}.json`, JSON.stringify({ pid: child.pid, procStart: startOf(child.pid), sessionId: ID(number), cwd: folder, startedAt: 1, name: `live-${number}` }))
     return child
 }
