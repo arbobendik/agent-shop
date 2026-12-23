@@ -169,3 +169,25 @@ test("the view hears what the session has, once it knows the models, and his cho
     for (const [requestId, response] of Object.entries(answers)) chat.fromExtension({ type: "from-extension", message: { type: "response", requestId, response } })
     assert.deepEqual(chosen, [[ID(6), "model", "claude-haiku-5-5"]])
 })
+
+test("a stored list of models isn't the one the view waits for, the real one comes in either of two ways and counts once", async () => {
+    ran(8, { asked: "claude-opus-5-6", mode: "plan" })
+    const config = { models: [{ value: "opus", resolvedModel: "claude-opus-5-5" }] }, settled = () => new Promise(resolve => setTimeout(resolve, 20))
+    const answer = more => ({ type: "response", requestId: "s", response: { type: "get_claude_state_response", config, ...more } }), pushed = { type: "request", channelId: "", request: { type: "update_state", config } }
+    for (const real of [answer({}), pushed]) {
+        const shown = [], asked = () => shown.filter(({ message }) => message?.connectSnapshot).length
+        const chat = new Conversation({ toExtension() {}, toView: ({ message }) => shown.push(message), mayAct: () => true, sessionOf: () => ID(8), ownOf: async () => ({ model: "claude-opus-5-6", effort: "low", mode: "plan" }) })
+        chat.fromView({ type: "request", requestId: "i", request: { type: "init" } })
+        chat.readTo = sizeOf(ID(8))
+        chat.fromView({ type: "launch_claude", channelId: "a", resume: ID(8) })
+        chat.fromExtension({ type: "from-extension", message: answer({ cached: true, stored: true }) })
+        await settled()
+        assert.equal(asked(), 0)
+        for (const message of [real, pushed]) {
+            chat.fromExtension({ type: "from-extension", message })
+            await settled()
+            assert.equal(asked(), 1)
+        }
+        chat.fromView({ type: "close_channel", channelId: "a" })
+    }
+})

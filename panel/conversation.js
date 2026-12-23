@@ -331,8 +331,11 @@ export class Conversation {
         this.modelsTold = this.modelsTold.then(async () => {
             await this.modelRead
             this.toView(withModel(envelope, this.model))
-            const { type, stored } = envelope.message.response ?? {}
-            if (type !== "get_claude_state_response" || stored) return
+            // With a list from its last run at hand, the extension answers the view with that, which counts for little there, and
+            // sends the real one later by itself.
+            const { response, request } = envelope.message
+            const isReal = request ? request.type === "update_state" : response.type === "get_claude_state_response" && !response.stored
+            if (this.knowsModels || !isReal) return
             this.knowsModels = true
             for (const channel of this.channels.values()) {
                 if (!channel.asleep) this.tellStatus(channel, null)
