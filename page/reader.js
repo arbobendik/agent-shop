@@ -14,6 +14,7 @@ function createMessageBox(id) {
   // What puts the full view in place of this one, once it is ready. It waits while words of his stand here or are on their way.
   let leave = null;
   let underway = false;
+  let wakes = false;
   const mayLeave = () => leave && !underway && !text.value && leave();
   const giveWay = (go) => {
     leave = go;
@@ -34,19 +35,26 @@ function createMessageBox(id) {
   };
   text.value = localStorage.getItem(draft) ?? "";
   text.addEventListener("input", () => write(text.value));
-  node.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (!text.value.trim() || send.disabled) return;
+  // again: asks what became of words that this page sent before it was loaded anew.
+  const sent = `sent ${id}`;
+  async function deliver(again) {
     send.disabled = text.readOnly = true;
-    outcome.textContent = "Sending";
+    outcome.textContent = wakes ? "Waking the session" : "Sending";
     underway = true;
-    const answer = await call("POST", `/api/sessions/${id}/say`, { text: text.value });
+    localStorage.setItem(sent, text.value);
+    const answer = await call("POST", `/api/sessions/${id}/say`, { text: text.value, again });
+    if (!answer.isAway) localStorage.removeItem(sent);
     send.disabled = text.readOnly = false;
     underway = Boolean(answer.waiting);
-    outcome.textContent = answer.error ? `Not delivered: ${answer.error}` : (answer.waiting ?? "Delivered");
+    outcome.textContent = answer.error ? `Not delivered: ${answer.error}` : (answer.waiting ?? ["Delivered.", answer.missing].filter(Boolean).join(" "));
     if (answer.error) return;
     write("");
     mayLeave();
+  }
+  if (text.value && text.value === localStorage.getItem(sent)) deliver(true);
+  node.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (text.value.trim() && !send.disabled) deliver(false);
   });
   text.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
@@ -61,7 +69,7 @@ function createMessageBox(id) {
     underway = false;
     mayLeave();
   }
-  return { node, text, settled, giveWay, stay, say: (words) => (outcome.textContent = words) };
+  return { node, text, settled, giveWay, stay, forEnded: (isEnded) => (wakes = isEnded), say: (words) => (outcome.textContent = words) };
 }
 
 // The conversation of one session: `earlier` puts older entries on top, `add` a new one at the end.
@@ -141,6 +149,7 @@ export function createReader(id, onPath, onText) {
   function show({ state, folder: its }, chat) {
     folder = its;
     message.node.hidden = !chat;
+    message.forEnded(state === "ended");
     message.text.placeholder = state === "ended" ? "Message to this ended session, wakes it up" : "Message to this session";
   }
 

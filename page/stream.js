@@ -5,10 +5,10 @@ const SECRET = document.querySelector("meta[name=agent-shop-secret]").content;
 
 const request = (path, options) => fetch(path, { ...options, headers: { "X-Agent-Shop-Secret": SECRET, "Content-Type": "application/json" } });
 
-// The service's answer as an object; one with `error`, a plain sentence, when it refused or didn't answer.
+// The service's answer as an object; one with `error`, a plain sentence, when it refused or didn't answer (then with `isAway`, too).
 export async function call(method, path, body) {
   const text = await request(path, { method, body: JSON.stringify(body) }).then((response) => response.text(), () => null);
-  return text === null ? { error: "The service doesn't answer." } : JSON.parse(text || "{}");
+  return text === null ? { error: "The service doesn't answer.", isAway: true } : JSON.parse(text || "{}");
 }
 
 async function readLines(body, onEvent) {
