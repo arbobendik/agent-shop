@@ -110,7 +110,10 @@ window.addEventListener("message", event => {
     event.stopImmediatePropagation()
     const { type, view, message, superseded, restore } = event.data
     if (event.origin !== PAGE || view !== VIEW) return
-    if (type === "place") place = event.data.place
+    if (type === "place") {
+        place = event.data.place
+        if (typeof event.data.typed === "string") takeTyped(event.data.typed)
+    }
     if (type !== "panel") return
     if (superseded) return document.querySelector("dialog[open]") || showSuperseded()
     // What came back stands above what he has begun to write since.
@@ -190,6 +193,12 @@ function fill(text) {
     }
     if (document.activeElement === box) toEnd()
     else box.addEventListener("focus", toEnd, { once: true })
+}
+// What he typed last while the service was away: it knows only what stood there before.
+function takeTyped(text) {
+    if (watched) return fill(text)
+    draft = text
+    tellPage({ type: "draft", view: VIEW, draft })
 }
 const draftWatcher = new MutationObserver(noteDraft)
 // The view makes a new box now and then; the first one gets what he had typed before the page was loaded anew.

@@ -8,6 +8,15 @@ const FOR_THE_SERVICE = ["panel", "frameReady", "state", "draft"];
 const panels = new Map();
 // Where he reads in each chat, for its next window; also over a reload of the page and in another panel.
 const placeOf = (chat) => `place ${chat}`;
+// What he has typed there and the service hasn't got yet, because it is away for an update: also for the next window.
+const typedOf = (chat) => `typed ${chat}`;
+
+// The words of a message of his that the view sends, or null.
+function hisWords({ type, message }) {
+  if (type !== "panel" || message.type !== "io_message" || message.message.type !== "user") return null;
+  const { content } = message.message.message;
+  return typeof content === "string" ? content : content.map(({ text }) => text).filter(Boolean).join("\n");
+}
 
 // chat(): the name under which the page knows the chat.
 // The full view of a session in a frame of the other origin. It has no secret: what it says goes through this page.
@@ -17,13 +26,24 @@ export function createPanel({ panel, url }, { chat, place, onReady, onLoaded, on
   let sending = Promise.resolve();
   let receiving = Promise.resolve();
   let view = null;
+  async function send(data, typed) {
+    const { error } = await call("POST", `/api/panels/${panel}/message`, data);
+    if (data.type === "draft" && !error && sessionStorage.getItem(typed) === data.draft) sessionStorage.removeItem(typed);
+    // It didn't arrive: back into the message box, of this window or the next one.
+    const words = error && hisWords(data);
+    if (!words) return;
+    sessionStorage.setItem(typed, [words, sessionStorage.getItem(typed)].filter(Boolean).join("\n\n"));
+    frame.contentWindow?.postMessage({ type: "panel", view, restore: words }, FRAMES);
+  }
   function heard(data) {
+    const typed = typedOf(chat());
+    if (data.type === "draft") sessionStorage.setItem(typed, data.draft);
     // One after the other, so that they arrive in the order in which the frame sent them.
-    if (FOR_THE_SERVICE.includes(data.type)) sending = sending.then(() => call("POST", `/api/panels/${panel}/message`, data));
+    if (FOR_THE_SERVICE.includes(data.type)) sending = sending.then(() => send(data, typed));
     view = data.view ?? view;
     if (data.type === "frameReady") {
       const place = JSON.parse(sessionStorage.getItem(placeOf(chat())));
-      frame.contentWindow.postMessage({ type: "place", view, place }, FRAMES);
+      frame.contentWindow.postMessage({ type: "place", view, place, typed: sessionStorage.getItem(typed) }, FRAMES);
       onReady();
     }
     if (data.type === "place") sessionStorage.setItem(placeOf(chat()), JSON.stringify(data.place));

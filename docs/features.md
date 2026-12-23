@@ -15,7 +15,7 @@ Tested, unless something else is said, means: used once or more in the real view
 | A chat of a session that another process runs | Reads along; what he writes arrives there as a message from another session. Stopping, answering its questions and changing its model are only possible where it runs, and the chat says so | yes |
 | Another process takes the session at the moment he sends | His words come back into the box with the reason; the chat reads along | yes, also by worker 1; `tests/panel-refused.test.js` |
 | The same chat in two windows | The later one has it, the other offers "Use it here" | yes |
-| Unsent words | Outlive reloading and closing | yes |
+| Unsent words | Outlive reloading and closing, also those typed while the service is away for an update. A message sent in that moment comes back into the message box | yes |
 | Permission questions, also over a reload; "allow all edits" | The extension's own | yes |
 | Model, effort and permission mode of an ended session, or of one that another process runs | The button shows the session's own, not his defaults, and an ended session wakes with them. The extension alone would take his defaults, or what his wrapper program names; it says nothing of the session's own when it starts the program. A new conversation has his defaults | yes, with a stand-in for the API that notes what is asked for |
 | Choosing another model or effort | The extension's own: as in VSCodium it is written into `~/.claude/settings.json` and so becomes the default of new conversations. Here it also stays with the session when its process ends before the next message | yes |
