@@ -127,6 +127,8 @@ export class Conversation {
     readTo = 0
     // His choices that the process hasn't answered yet: request: [channel, name, value].
     choices = new Map()
+    // Requests for the transcript of a session that a process runs.
+    readsOfLiving = new Set()
     // Whether the view has its list of models. Before that it can't name one, and it adopts a model only once.
     knowsModels = false
     // The session's own model when the view opened, first as a promise, and what tells the view the models, one after the other.
@@ -155,6 +157,11 @@ export class Conversation {
     get runs() {
         return [...this.channels.values()].some(channel => !channel.asleep)
     }
+    isLiving(session) {
+        return (
+            [...this.channels.values()].some(channel => channel.session === session && !channel.asleep) || this.holderOf(session) !== null
+        )
+    }
     find(shownAs) {
         return [...this.channels.values()].find(channel => channel.shownAs === shownAs)
     }
@@ -171,6 +178,7 @@ export class Conversation {
             return this.toExtension({ ...message, channelId: [...this.channels.values()].find(channel => !channel.asleep).id })
         if (request?.type === "get_session_request") {
             this.readTo = sizeOf(request.sessionId)
+            if (this.isLiving(request.sessionId)) this.readsOfLiving.add(message.requestId)
             for (const channel of this.channels.values()) if (channel.session === request.sessionId) channel.sinceRead = []
         }
         if (type === "response") for (const channel of this.channels.values()) channel.questions.delete(message.requestId)
@@ -288,6 +296,10 @@ export class Conversation {
         if (message?.type === "response") this.noteAnswer(message)
         if (message?.type === "cancel_request") for (const other of this.channels.values()) other.questions.delete(message.targetRequestId)
         if (!channel && carriesModels(message)) return this.tellModels(envelope)
+        // The view asks an unanswered question of an ended session once more, and sends the answer as a message. A process that
+        // lives still waits for the answer itself, and its question is shown anyway.
+        if (this.readsOfLiving.delete(message?.requestId))
+            return this.toView({ ...envelope, message: { ...message, response: { ...message.response, liveInOtherSurface: true } } })
         if (!channel) return this.toView(envelope)
         if (message.type === "io_message") {
             channel.unheard = null
