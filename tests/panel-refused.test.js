@@ -58,3 +58,24 @@ test("the same when the page hears of the other process first", async () => {
     assert.deepEqual([next, oneName, heard], [["launch_claude", "io_message"], true, true])
     assert.deepEqual([back, notes, read], [["one\n\ntwo"], ["Not delivered: another process has just taken the session."], ["read before", "theirs"]])
 })
+
+test("the view asks an open question again only when no process waits for the answer", async () => {
+    const told = []
+    let holder = null
+    writeFileSync(FILE, line("old"))
+    const bridge = new Conversation({ toExtension() {}, toView: ({ message }) => told.push(message), mayAct: () => true, holderOf: () => holder })
+    const readAgain = requestId => {
+        bridge.fromView({ type: "request", channelId: "", requestId, request: { type: "get_session_request", sessionId: "s" } })
+        bridge.fromExtension({ message: { type: "response", requestId, response: { type: "get_session_response", messages: [], liveInOtherSurface: false } } })
+        const { response } = told.find(message => message.requestId === requestId)
+        return response.liveInOtherSurface
+    }
+    assert.equal(readAgain("ended"), false)
+    holder = { pid: 7, kind: "terminal", state: "waiting" }
+    assert.equal(readAgain("held elsewhere"), true)
+    holder = null
+    bridge.fromView({ type: "launch_claude", channelId: "a", resume: "s" })
+    assert.equal(readAgain("opened, not woken"), false)
+    bridge.fromView(say("u1", "one"))
+    assert.equal(readAgain("woken here"), true)
+})

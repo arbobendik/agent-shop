@@ -21,7 +21,7 @@ Tested, unless something else is said, means: used once or more in the real view
 | Choosing another model or effort | The extension's own: as in VSCodium it is written into `~/.claude/settings.json` and so becomes the default of new conversations. Here it also stays with the session when its process ends before the next message | yes |
 | Permission modes: Manual, Edit automatically, Plan, Auto, Bypass | The extension's own | yes; Auto and Bypass seen in the list |
 | Plan with its preview | The preview is a tile beside the chat | yes; comments on a plan: no |
-| Questions with choices | The extension's own | yes |
+| Questions with choices | The extension's own. After a reload of the page the same question stands there once | yes |
 | Changes to files | The view shows them inside the chat, as in a tab of VSCodium; accepted or refused there as a whole | yes |
 | Accept or refuse a change piece by piece | Missing: only the editor's own window for changes has it | – |
 | Tool calls, subagents, commands in the background | The extension's own | yes |
