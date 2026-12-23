@@ -13,7 +13,7 @@ async function below(script, number, start = ["--input-format", "stream-json"], 
         process.stdin.on("end", () => child.stdin.end()).resume()`)
     const parent = spawn(process.execPath, [at(script)], { stdio: ["pipe", "pipe", "inherit"] })
     const pid = Number(await new Promise(resolve => parent.stdout.once("data", resolve)))
-    await startLineOf(pid)
+    await startLineOf(pid, start.at(-1))
     const procStart = readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").at(-1).split(" ")[19]
     put(`claude/sessions/${pid}.json`, JSON.stringify({ pid, procStart, sessionId: ID(number), cwd: at("W"), startedAt: number }))
     if (isOurs) put(`home/locks/${ID(number)}`, `${pid} ${procStart} headless\n`)
