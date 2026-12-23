@@ -2,10 +2,11 @@
 import { existsSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { extname, join } from "node:path"
-import { viewFile } from "./extension.js"
+import { installedExtension, viewFile } from "./extension.js"
 import { draftsFile, Memory } from "./memory.js"
 import { Panels } from "./panels.js"
 import { PORT, SHOP_HOME } from "../server/config.js"
+import { wakeInChat } from "../server/messages.js"
 import { COMMON_HEADERS, Refusal, sendJson } from "../server/requests.js"
 import { allowed, everything, onChange, tell, transcriptOf } from "../server/sessions.js"
 
@@ -43,6 +44,11 @@ function forget(session) {
 const holderOf = ({ id, pid, kind, state }) => (pid ? { pid, kind, state, mode: transcriptOf(id)?.mode ?? "default" } : null)
 
 export function startPanels() {
+    wakeInChat(async what => {
+        if (!allowed.chat) return { missing: "writing in chats is switched off" }
+        if (!installedExtension()) return { missing: "Claude Code's extension for VSCodium isn't installed" }
+        return panels.wake(what)
+    })
     onChange(({ type, id, session, sessions }) => {
         if (type === "session") panels.noteHolder(session.id, holderOf(session))
         if (type === "sessions") for (const one of sessions) panels.noteHolder(one.id, holderOf(one))

@@ -26,6 +26,7 @@ const BY_ITSELF = [
 // Looking at something only the process knows is no reason to start it.
 const LOOKING = /^(get|list|read|refresh)_/
 const NOT_RUNNING = "Only the running session knows this. It runs again with your next message."
+const NOT_WOKEN = "Another process runs this session now."
 const READ_ONLY = "The service is read-only for now: nothing is sent and nothing starts."
 
 // The gate's sentence in what the extension says about a process that didn't start.
@@ -84,12 +85,15 @@ class Channel {
     stopFollowing = null
     // Set while another process runs the session.
     elsewhere = null
-    // The permission mode of its process, as that said it last.
+    // The permission mode of its process, as that said it last; before its first word the one it is started with.
     mode = null
+    // Called with null once the process has said its first word, or with the reason why it never will.
+    onHeard = () => {}
     constructor(start) {
         this.id = this.shownAs = start.channelId
         this.session = start.resume
         this.start = start
+        this.mode = start.permissionMode ?? null
         this.asleep = [start]
     }
     note(message) {
@@ -129,6 +133,8 @@ export class Conversation {
     choices = new Map()
     // Requests for the transcript of a session that a process runs.
     readsOfLiving = new Set()
+    // Messages from outside of the view, by their uuid: whoever sent one hears what became of it, not the view.
+    fromOutside = new Set()
     // Whether the view has its list of models. Before that it can't name one, and it adopts a model only once.
     knowsModels = false
     // The session's own model when the view opened, first as a promise, and what tells the view the models, one after the other.
@@ -217,6 +223,24 @@ export class Conversation {
         this.tellStatus(running, running.mode)
     }
 
+    // Words that reach the session from outside of the view, such as from the simpler one: they wake it as if he had written them
+    // here, so that it can ask him, or go to its running process. Answers null once that has them, or the reason why it can't.
+    async write(session, cwd, text) {
+        const known = () => [...this.channels.values()].find(channel => channel.session === session)
+        // Before the view opens there is no channel yet; the view then finds the running process.
+        const { mode } = (await this.ownOf(session)) ?? {}
+        if (!known()) this.launch({ type: "launch_claude", channelId: randomUUID(), resume: session, cwd, permissionMode: mode })
+        if (known().elsewhere?.holder) return NOT_WOKEN
+        const channel = known(),
+            content = [{ type: "text", text }]
+        const message = { type: "user", uuid: randomUUID(), session_id: "", parent_tool_use_id: null, message: { role: "user", content } }
+        this.fromOutside.add(message.uuid)
+        return new Promise(resolve => {
+            channel.onHeard = resolve
+            this.fromView({ type: "io_message", channelId: channel.shownAs, message, done: false })
+            if (!channel.unheard) resolve(channel.asleep ? NOT_WOKEN : null)
+        })
+    }
     // The conversation comes from its file while no process of ours runs it.
     readAlong(channel) {
         const tell = said => this.show(channel, { type: "io_message", message: said, done: false })
@@ -302,6 +326,7 @@ export class Conversation {
             return this.toView({ ...envelope, message: { ...message, response: { ...message.response, liveInOtherSurface: true } } })
         if (!channel) return this.toView(envelope)
         if (message.type === "io_message") {
+            if (channel.unheard) channel.onHeard(null)
             channel.unheard = null
             channel.note(message.message)
         }
@@ -362,6 +387,7 @@ export class Conversation {
     // The chat goes on from the session's file. What a process never heard didn't reach the session.
     goOnWithout(channel, reason) {
         const { session, unheard } = channel
+        channel.onHeard(reason)
         this.givenUp.add(channel.id)
         this.channels.delete(channel.id)
         const next = new Channel({ ...channel.start, channelId: randomUUID(), resume: session })
@@ -370,7 +396,9 @@ export class Conversation {
         if (channel.busy)
             this.show(next, { type: "io_message", message: { type: "result", subtype: "success", session_id: session }, done: false })
         this.readAlong(next)
-        const his = (unheard ?? []).filter(({ type, message }) => type === "io_message" && message.type === "user")
+        const his = (unheard ?? []).filter(
+            ({ type, message }) => type === "io_message" && message.type === "user" && !this.fromOutside.has(message.uuid),
+        )
         for (const { type, requestId } of unheard ?? []) if (type === "request") this.refuse(requestId, reason)
         if (his.length)
             next.elsewhere.notSent(

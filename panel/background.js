@@ -8,6 +8,8 @@ import { Refusal } from "../server/requests.js"
 const CHAT_VIEW = "claudeVSCodePanel"
 const LONGEST_START = 25_000
 const LONGEST_ANSWER = 10_000
+// Its program starts meanwhile and reads a conversation that can be large.
+const LONGEST_WAKE = 60_000
 const ENDED = "The background process of this chat ended."
 const SILENT = "The background process of this chat doesn't answer."
 
@@ -25,7 +27,7 @@ export class Background {
     panels = new Map() // id: {title, session, tiles}
     unsent = [] // what is meant for it before it has said hello
     opening = [] // resolvers, in the order of the requests
-    views = new Map() // request id: resolver
+    views = new Map() // request id: resolver, for views and written words
     // takeWhole: see lines.js.
     constructor({ onMessage, onEnd, takeWhole }) {
         Object.assign(this, { onMessage, onEnd, takeWhole })
@@ -62,6 +64,13 @@ export class Background {
         this.panels.get(id).session = session
         return id
     }
+    // Gives an ended session his words. Answers null once its process has them, or the reason why it can't.
+    async wake(panel, session, text) {
+        const request = randomUUID()
+        const written = new Promise(resolve => this.views.set(request, resolve))
+        this.send({ type: "write", request, panel, session, text })
+        return (await within(written, LONGEST_WAKE)).reason
+    }
     // A new view of the panel: {html, view, state}.
     async view(panel) {
         const request = randomUUID()
@@ -90,10 +99,8 @@ export class Background {
             else this.onMessage(this, message)
         },
         unopened: ({ reason }) => this.opening.shift()?.(reason),
-        view: ({ request, ...view }) => {
-            this.views.get(request)(view)
-            this.views.delete(request)
-        },
+        view: message => this.answered(message),
+        written: message => this.answered(message),
         // He cleared the conversation, or a forked one has got its own.
         moved: message => {
             this.panels.get(message.panel).session = message.session
@@ -107,6 +114,10 @@ export class Background {
             this.panels.delete(message.panel)
             this.onMessage(this, message)
         },
+    }
+    answered({ request, ...answer }) {
+        this.views.get(request)?.(answer)
+        this.views.delete(request)
     }
     receive(message) {
         // Said about a panel that is closed by now.
