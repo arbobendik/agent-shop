@@ -2,6 +2,11 @@
 import { spawn } from "node:child_process"
 import { readdir, readFile, readlink } from "node:fs/promises"
 import { basename } from "node:path"
+import { setTimeout as wait } from "node:timers/promises"
+
+// Together one second.
+const LOOK_MS = 5
+const MOST_LOOKS = 200
 
 // null only when it isn't there: any other failure must not look like a process that is over.
 export const readIfThere = file => readFile(file, "utf8").then(text => text, error => ["ENOENT", "ESRCH"].includes(error.code) ? null : Promise.reject(error))
@@ -39,10 +44,24 @@ export const kindOf = args =>
 // Whether a headless process can get further messages from whoever started it, and so doesn't end with its turn.
 export const takesMore = args => args.some((part, index) => part === "--input-format=stream-json" || part === "--input-format" && args[index + 1] === "stream-json")
 
+// A program that a session starts shows the start line of its starter, or parts of it, until it has become itself, mostly for less
+// than a millisecond. So one that seems to be on the session of its starter is asked again; one that goes on saying it counts.
+async function ownArguments({ pid, args }, sessions) {
+    const starter = await parentOf(pid), session = sessions.get(starter)
+    // Over since its line was read.
+    if (!starter) return []
+    for (let asked = 0; session && sessionOf(args) === session && asked < MOST_LOOKS; asked++) {
+        await wait(LOOK_MS)
+        args = await argumentsOf(pid)
+    }
+    return args
+}
+
 // Every process of Claude Code, also before it stands in the registry: [{pid, kind, session}].
 export async function claudeProcesses() {
     const pids = (await readdir("/proc")).filter(name => /^\d+$/.test(name))
-    const found = await Promise.all(pids.map(async pid => ({ pid: Number(pid), args: await argumentsOf(pid) })))
+    const all = await Promise.all(pids.map(async pid => ({ pid: Number(pid), args: await argumentsOf(pid) }))), claude = all.filter(({ args }) => isClaude(args))
+    const sessions = new Map(claude.map(({ pid, args }) => [pid, sessionOf(args)])), found = await Promise.all(claude.map(async one => ({ pid: one.pid, args: await ownArguments(one, sessions) })))
     return found.filter(({ args }) => isClaude(args)).map(({ pid, args }) => ({ pid, kind: kindOf(args), session: sessionOf(args) }))
 }
 

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { at, ID, put, startLineOf } from "./world.js"
 
-const { readHolders } = await import("../server/registry.js"), { record, sessionOfId } = await import("../server/sessions.js")
+const { startedOn } = await import("../server/processes.js"), { readHolders } = await import("../server/registry.js"), { record, sessionOfId } = await import("../server/sessions.js")
 
 // A session without a lock, because the gate is only asked before one is resumed. Its process runs below this script.
 async function below(script, number, start = ["--input-format", "stream-json"], isOurs = false) {
@@ -43,4 +43,19 @@ test("a message can wait for the end of a turn only where the process ends with 
         const number = index + 3, [script, ...rest] = more
         assert.deepEqual([await below(script, number, ...rest), sessionOfId(ID(number)).canKeep], [kind, canKeep], rest[0].join(" "))
     }
+})
+
+test("a program that a session starts isn't taken for a second process on it, one that stays the same is", async () => {
+    // A shell instead of Claude Code: its helpers show the shell's own line until they become another program.
+    const run = (number, script) => spawn("bash", ["-c", script, "x", "--session-id", ID(number)], { argv0: "claude", stdio: "ignore" })
+    const starter = run(20, "while :; do (sleep 0.05; exec true) & wait; done")
+    await startLineOf(starter.pid, ID(20))
+    for (let look = 0; look < 20; look++) assert.deepEqual((await startedOn(ID(20))).map(({ pid }) => pid), [starter.pid])
+    starter.kill()
+    const twin = run(21, "(sleep 9; true) & wait")
+    await startLineOf(twin.pid, ID(21))
+    await new Promise(resolve => setTimeout(resolve, 100))
+    const both = await startedOn(ID(21))
+    assert.deepEqual([both.length, both.some(({ pid }) => pid === twin.pid)], [2, true])
+    for (const { pid } of both) process.kill(pid)
 })
