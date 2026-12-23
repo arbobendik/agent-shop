@@ -77,10 +77,36 @@ async function toLiving(holder, text, taken) {
     throw new Refusal(504, "The session hasn't taken the message. Sessions that ask for permissions hold such messages back. It isn't sent again.")
 }
 
-async function toEnded(id, text, read) {
+// To a session that runs in its chat, as he would write it there: the messenger would only bring a message from another session, which
+// one that asks for permissions holds back. In the middle of a turn nothing is written down before it is read.
+async function toChat(holder, text, taken) {
+    const { missing, reason } = await inChat({ session: holder.id, folder: holder.folder, text })
+    if (missing) return toLiving(holder, text, taken)
+    if (reason) throw new NotTaken(409, reason)
+}
+
+// Wakes a session in its chat, where it can ask him: {session, folder, text} becomes {}, {reason} why it didn't start, or {missing}
+// when its chat can't: nothing has started then. Given by the panels.
+let inChat = async () => ({ missing: "there are no chats here" })
+export const wakeInChat = wake => inChat = wake
+
+// Without a window a session can ask nobody: no question with choices, no permission. So his own words wake it in its chat, and
+// so does anything else when it runs with permission checks. Answers a sentence about what is missing, or nothing.
+async function toEnded(id, text, read, words) {
     if (!transcriptOf(id)) throw new Refusal(404, "This session isn't known.")
-    const { folder } = transcriptOf(id), { model, effort, mode } = await ownOf(id), wrapped = await isWrapped(id, transcriptOf(id))
+    const { folder } = transcriptOf(id), { model, effort, mode } = await ownOf(id)
     if (!folder || !model || !effort) throw new Refusal(409, "The folder, model or effort of this session isn't known, so it can't be started again.")
+    const asks = words || mode !== "bypassPermissions", { missing, reason } = asks ? await inChat({ session: id, folder, text }) : {}
+    if (!asks || missing) {
+        await withoutChat(id, { folder, model, effort, mode, text, read })
+        return missing && `The session was woken without its chat and can't ask you anything until it ends: ${missing}.`
+    }
+    if (reason) throw new NotTaken(409, reason)
+    if (await within(read, STARTED_WITHIN) === null) throw new Refusal(504, "The session was started, but the message doesn't stand in its transcript. Its chat may say why.")
+}
+
+async function withoutChat(id, { folder, model, effort, mode, text, read }) {
+    const wrapped = await isWrapped(id, transcriptOf(id))
     const started = await startSession({ id, folder, model, effort, mode, wrapped, prompt: text, resume: true, environment })
     if (!started.ok) throw new NotTaken(409, `Process ${started.held.pid} just took this session. Send the message again.`)
     const at = await within(readOrOver(id, started.pid, read), STARTED_WITHIN)
@@ -95,22 +121,22 @@ export function checkedText(given) {
     return text
 }
 
-// {delivered: true, at} or {delivered: false, waiting: sentence}, otherwise a Refusal with the reason. outcome: a promise
+// {delivered: true, at, missing: a sentence or undefined} or {delivered: false, waiting: sentence}, otherwise a Refusal with the reason. outcome: a promise
 // of the time when it was read, or of null if the session ended before. A headless session ends after
 // every turn, so a message it didn't take or read wakes it up again, if wanted() still says so then. his: his own click or
 // words. Only of those the page hears what became of them, and they don't wake a session he had open himself and closed.
-// onlyEnded: never to a living session.
-export async function deliverAndFollow(id, given, { wanted, his = false, onlyEnded = false, tries = TRIES }) {
-    const { kind } = holderOf(id) ?? {}, more = { wanted, his, onlyEnded, tries: tries - 1 }
+// onlyEnded: never to a living session. words: written by him in a chat.
+export async function deliverAndFollow(id, given, { wanted, his = false, onlyEnded = false, words = false, tries = TRIES }) {
+    const { kind } = holderOf(id) ?? {}, more = { wanted, his, onlyEnded, words, tries: tries - 1 }
     const again = () => tries > 1 && mayRepeat(id, { wanted, his, kind })
-    const { answer, error } = await deliverOnce(id, given, { his, onlyEnded }, () => again() ? deliverAndFollow(id, given, more) : null).then(answer => ({ answer }), error => ({ error }))
+    const { answer, error } = await deliverOnce(id, given, { his, onlyEnded, words }, () => again() ? deliverAndFollow(id, given, more) : null).then(answer => ({ answer }), error => ({ error }))
     if (answer) return answer
     if (!(error instanceof NotTaken) || !again()) throw error
     return deliverAndFollow(id, given, more)
 }
 
 // repeat: what to do when the process ended before it read the message; null when nothing can be done.
-async function deliverOnce(id, given, { his, onlyEnded }, repeat) {
+async function deliverOnce(id, given, { his, onlyEnded, words }, repeat) {
     const text = checkedText(given)
     if (underway.has(id)) throw new Refusal(409, "The message before this one hasn't been read yet.")
     const message = { text }, taken = new Promise(resolve => { message.taken = () => resolve(true) }), read = new Promise(resolve => { message.read = resolve })
@@ -120,7 +146,7 @@ async function deliverOnce(id, given, { his, onlyEnded }, repeat) {
         underway.delete(id)
         throw new NotTaken(409, `Process ${holder.pid} has this session.`)
     }
-    const failure = await (holder ? toLiving(holder, text, taken) : toEnded(id, text, read)).then(() => null, error => error)
+    const { failure, missing } = await (!holder ? toEnded(id, text, read, words) : holder.kind === "panel" ? toChat(holder, text, taken) : toLiving(holder, text, taken)).then(missing => ({ missing }), failure => ({ failure }))
     if (failure) underway.delete(id)
     if (failure) throw failure
     // A waiting message is lost when the process ends before it has read it.
@@ -132,7 +158,7 @@ async function deliverOnce(id, given, { his, onlyEnded }, repeat) {
         return at
     })
     const at = await within(read, READ_WITHIN)
-    return at ? { delivered: true, at, outcome } : { delivered: false, waiting: "It stands in the session's inbox and is read after the running step.", outcome }
+    return at ? { delivered: true, at, missing, outcome } : { delivered: false, waiting: "It stands in the session's inbox and is read after the running step.", outcome }
 }
 
 export async function deliver(id, text, options) {
@@ -145,8 +171,16 @@ export async function sendFixedText(request, response, [, id], { kind }) {
     sendJson(response, 200, await deliver(id, TEXTS[kind], { his: true, wanted: () => allowed.buttons }))
 }
 
-export async function sendHisText(request, response, [, id], { text, when }) {
-    if (when !== "turn-end") return sendJson(response, 200, await deliver(id, text, { his: true, wanted: () => allowed.chat }))
+// What he sent last to each session: {text, answer}. A page that was loaded anew asks again what became of it.
+const lastSaid = new Map()
+const UNKNOWN = "Nobody knows whether this arrived, because the service was started anew meanwhile. Look into the conversation before you send it again."
+
+export async function sendHisText(request, response, [, id], { text, when, again }) {
+    if (again && lastSaid.get(id)?.text !== text) throw new Refusal(409, UNKNOWN)
+    if (when !== "turn-end") {
+        if (!again) lastSaid.set(id, { text, answer: deliver(id, text, { his: true, words: true, wanted: () => allowed.chat }) })
+        return sendJson(response, 200, await lastSaid.get(id).answer)
+    }
     await keepText(id, text)
     sendJson(response, 200, { kept: true })
 }

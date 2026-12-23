@@ -40,7 +40,7 @@ async function give(id) {
     const failure = await (async () => {
         if (kept.from !== null && await wasGiven(id, kept.from, text => text === kept.text)) return tell({ type: "delivered", id, text: kept.text, at: Date.now() })
         await save(id, { ...kept, from: await endOf(id) })
-        await deliver(id, kept.text, { onlyEnded: true, his: true, wanted: () => allowed.chat, tries: 1 })
+        await deliver(id, kept.text, { onlyEnded: true, his: true, words: true, wanted: () => allowed.chat, tries: 1 })
     })().then(() => null, error => error)
     giving.delete(id)
     // Somebody else was faster: wait for the end of that process, too.
