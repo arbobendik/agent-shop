@@ -7,18 +7,21 @@ import { Background } from "./background.js"
 import { installedExtension } from "./extension.js"
 import { Parcels } from "./parcels.js"
 import { parentOf } from "./process.js"
-import { SOCKETS, startUnit } from "./unit.js"
+import { CODE, SOCKETS, startUnit } from "./unit.js"
 import { FRAMES_PORT } from "../server/config.js"
 import { deliver } from "../server/messages.js"
 import { allowed } from "../server/sessions.js"
 
 const keyOf = folder => createHash("sha256").update(folder).digest("hex").slice(0, 16)
+const LONGEST_RENEWAL = 3000
+const NOTICED_WITHIN = 2000
 const urlOf = panel => `http://127.0.0.1:${FRAMES_PORT}/panel/${panel}`
 
 export class Panels {
     backgrounds = new Map() // key of the folder: Background
     holders = new Map() // session: {pid, kind, state} of the process that runs it
     actions = false
+    kept = new Map() // session: {state, tiles} that a background process of older code left for the next one
     // emit puts an event of the contract on the stream.
     constructor(emit) {
         this.emit = emit
@@ -62,6 +65,9 @@ export class Panels {
         if (holder) this.holders.set(session, holder)
         else this.holders.delete(session)
         this.tellAll({ type: "holder", session, holder })
+        // One from before it could be asked may be free now, a moment after it has noticed that itself.
+        const old = holder ? [] : [...this.backgrounds.values()].filter(({ pid, code }) => pid && !code)
+        if (old.length) setTimeout(() => old.forEach(background => background.hasLeft || this.renew(background)), NOTICED_WITHIN)
     }
 
     // {panel, url}. A session with a panel keeps that one.
@@ -71,7 +77,14 @@ export class Panels {
         if (holder?.kind === "panel") await this.backgrounds.get(key)?.listens()
         const owner = holder && [...this.backgrounds.values()].find(({ pid }) => pid && pid === parentOf(holder.pid))
         const background = owner ?? this.backgrounds.get(key) ?? this.start(folder)
-        const panel = await background.open(session)
+        const kept = this.kept.get(session)
+        this.kept.delete(session)
+        const panel = await background.open(session, kept).then(
+            panel => panel,
+            // It left in this moment; the next one is asked.
+            error => (background.hasLeft ? this.open({ session, folder }) : Promise.reject(error)),
+        )
+        if (panel.url) return panel
         return { panel, url: urlOf(panel) }
     }
     async say({ request, session, text }, from) {
@@ -82,13 +95,55 @@ export class Panels {
         from.send({ type: "said", request, outcome })
     }
 
+    // Background processes outlive an update of the service with their old code. Each that has another one than ours goes as
+    // soon as it runs no session, and its chats open again in a new process. No session is ended for it. Resolves once it has
+    // gone or said that it stays.
+    renew(background, atOnce = false) {
+        if (background.code === CODE) return Promise.resolve()
+        const known = [...background.panels].map(([panel, { session = null }]) => ({ panel, session, tiles: [] }))
+        // From before it could be asked: closing its chats ends it.
+        const isBusy = known.some(({ session }) => (session ? this.runsIn(background, session) : !atOnce))
+        if (!background.code && (isBusy || !known.length)) return Promise.resolve()
+        const answered = new Promise(resolve => (background.settled = resolve))
+        if (background.code) background.send({ type: "leave", atOnce })
+        else background.closing = known
+        for (const { panel } of background.closing ?? []) background.send({ type: "close", panel })
+        return answered
+    }
+    runsIn(background, session) {
+        const holder = this.holders.get(session)
+        return holder?.kind === "panel" && parentOf(holder.pid) === background.pid
+    }
+    // Before the page is served, so that it finds the new ones. One that doesn't answer in time is left as it is.
+    async renewAll() {
+        const all = [...this.backgrounds.values()].map(background =>
+            background.listens().then(
+                () => this.renew(background, true),
+                () => {},
+            ),
+        )
+        await Promise.race([Promise.all(all), new Promise(resolve => setTimeout(resolve, LONGEST_RENEWAL))])
+    }
+    left(background, panels) {
+        background.hasLeft = true
+        background.panels.clear()
+        this.backgrounds.delete(keyOf(background.folder))
+        background.settled?.()
+        for (const { panel, session, state, tiles } of panels) {
+            if (session) this.kept.set(session, { state, tiles })
+            this.emit({ type: session ? "renewed" : "closed", panel })
+        }
+    }
+
     RECEIVE = {
         hello: () => {},
+        left: ({ panels }, from) => this.left(from, panels),
+        stays: (_, from) => from.settled?.(),
         say: (message, from) => this.say(message, from),
         opened: ({ panel, title, beside }) => this.emit({ type: "opened", panel, url: urlOf(panel), title, beside }),
-        gone: message => this.emit({ ...message, type: "closed" }),
+        gone: (message, from) => !from.closing && this.emit({ ...message, type: "closed" }),
         // Its socket closes in a moment; a chat that is opened now gets a new process.
-        ending: (_, from) => this.backgrounds.delete(keyOf(from.folder)),
+        ending: (_, from) => (from.closing ? this.left(from, from.closing) : this.backgrounds.delete(keyOf(from.folder))),
     }
     receive(from, message) {
         const handle = this.RECEIVE[message.type] ?? this.emit
