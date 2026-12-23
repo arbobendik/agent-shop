@@ -90,6 +90,17 @@ export class Panels {
         if (panel.url) return panel
         return { panel, url: urlOf(panel) }
     }
+    // Wakes an ended session with words, so that it can ask him in its chat. The answer: see wakeInChat in server/messages.js.
+    async wake({ session, folder, text }) {
+        const { panel, trouble } = await this.open({ session, folder }).then(
+            opened => opened,
+            error => ({ trouble: error.message }),
+        )
+        if (trouble) return { missing: `its chat didn't open (${trouble})` }
+        const background = this.of(panel)
+        if (background.writes) return { reason: await background.wake(panel, session, text) }
+        return { missing: "another session still runs in this folder's older chat process" }
+    }
     async say({ request, session, text }, from) {
         const outcome = await deliver(session, text, { his: true, wanted: () => allowed.chat }).then(
             result => result,

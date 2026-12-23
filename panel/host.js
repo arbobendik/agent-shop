@@ -117,6 +117,8 @@ const hello = () => ({
     version: manifest.version,
     extension,
     missing,
+    // One that began before this could be done stays after an update.
+    writes: true,
     memory: process.memoryUsage.rss(),
     panels: [...window.panels.values()].map(describe),
 })
@@ -178,6 +180,12 @@ const RECEIVE = {
             window.opening = window.kept = undefined
             if (failure) send({ type: "unopened", reason: `The extension can't open this chat: ${failure.message}` })
         })
+    },
+    // His words for the ended session of a panel, which wakes it up.
+    write: ({ request, panel: id, session, text }) => {
+        panel(id)
+            .conversation.write(session, folder, text)
+            .then(reason => send({ type: "written", request, reason }))
     },
     view: ({ request, panel: id }) => send({ type: "view", request, ...panel(id).startView() }),
     frame: ({ panel: id, said }) => {
