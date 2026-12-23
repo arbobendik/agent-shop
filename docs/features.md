@@ -110,5 +110,6 @@ His wrapper runs for sessions, not for commands such as `claude plugin`, which d
 ## Limits
 
 - One background process for each folder with an open chat, 130 to 230 MB each. It ends when its last chat is closed and no session runs in it.
+- Each session of the full view runs in a systemd unit of its own. When the background process ends, crashes or is ended for memory, the session finishes its running turn and ends; a question it asks then can't be answered. Jobs and other sessions that it left running go on.
 - A session that he wakes by writing in the full view gets VSCodium's settings, not those of agent-shop for sessions it starts itself.
 - Pictures in a message that couldn't be delivered don't come back, only its text.

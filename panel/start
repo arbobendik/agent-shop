@@ -2,6 +2,7 @@
 // Without an ending in its name: the extension runs a .js file in a way of its own.
 // The extension starts every program of a session through this one (claudeCode.claudeProcessWrapper).
 // It asks the gate, then becomes the real program: same process number, same input and output.
+import { randomBytes } from "node:crypto"
 import { setTimeout as wait } from "node:timers/promises"
 import { claim } from "../server/gate.js"
 import { withMode } from "../server/modes.js"
@@ -50,5 +51,10 @@ const started = args.includes("--resume") ? await asItsOwn() : args
 const { AGENT_SHOP_INNER_WRAPPER: wrapper, ...environment } = process.env
 // His wrapper adds options for sessions, which "claude plugin list" and the like don't know.
 const isSession = args[0]?.startsWith("-")
-const command = [...(wrapper && isSession ? [wrapper] : []), program, ...started]
+// A session gets a systemd unit of its own, still with this process number: what it leaves running there outlives the background process,
+// however that ends, and isn't counted with it. A process that needs too much memory ends alone.
+const unit = `agent-shop-chat-${randomBytes(6).toString("hex")}`
+const ownUnit = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--expand-environment=no", `--unit=${unit}`]
+const inItsUnit = ["/usr/bin/env", ...ownUnit, "--slice=agents.slice", "--property=OOMPolicy=continue", "--"]
+const command = [...(isSession ? inItsUnit : []), ...(wrapper && isSession ? [wrapper] : []), program, ...started]
 process.execve(command[0], command, environment)

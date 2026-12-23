@@ -24,6 +24,9 @@ export function startUnit(folder, key, extension) {
         "--collect",
         "--expand-environment=no",
         `--unit=${unit}`,
+        // Whatever was started in here outlives this process.
+        "--property=KillMode=process",
+        "--property=OOMPolicy=continue",
         "--slice=agents.slice",
         `--working-directory=${folder}`,
     ]

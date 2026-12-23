@@ -22,7 +22,7 @@ Log: `journalctl --user -u agent-shop`. Remove it, keeping its data:
 
     systemctl --user disable --now agent-shop; rm -r ~/.config/systemd/user/agent-shop.service ~/.local/share/agent-shop/app; systemctl --user daemon-reload
 
-Sessions that run in a chat of the page go on after that, each folder in a background process of its own; `systemctl --user stop 'agent-shop-panel-*'` ends them, their conversations stay. `rm -r ~/.local/share/agent-shop` removes the data, too. Claude Code's own files aren't touched by any of this.
+Sessions that run in a chat of the page go on after that, each folder in a background process of its own; `systemctl --user stop 'agent-shop-panel-*'` ends them once their running turn is over, their conversations stay. What such a session has left running, like a long job or another session, goes on after that in the unit `agent-shop-chat-…` of the session that started it. `rm -r ~/.local/share/agent-shop` removes the data, too. Claude Code's own files aren't touched by any of this.
 
 ## The page
 
