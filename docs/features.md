@@ -21,6 +21,7 @@ Tested, unless something else is said, means: used once or more in the real view
 | Choosing another model or effort | The extension's own: as in VSCodium it is written into `~/.claude/settings.json` and so becomes the default of new conversations. Here it also stays with the session when its process ends before the next message | yes |
 | Permission modes: Manual, Edit automatically, Plan, Auto, Bypass | The extension's own | yes; Auto and Bypass seen in the list |
 | Plan with its preview | The preview is a tile beside the chat | yes; comments on a plan: no |
+| Writing to an ended session before the full view is there | The words wait in the simpler view ("Waking the session") and wake the session in the full one | yes, with a stand-in for the API |
 | Questions with choices | The extension's own. After a reload of the page the same question stands there once | yes |
 | Changes to files | The view shows them inside the chat, as in a tab of VSCodium; accepted or refused there as a whole | yes |
 | Accept or refuse a change piece by piece | Missing: only the editor's own window for changes has it | – |
@@ -112,5 +113,5 @@ His wrapper runs for sessions, not for commands such as `claude plugin`, which d
 - One background process for each folder with an open chat, 130 to 230 MB each. It ends when its last chat is closed and no session runs in it.
 - Each session of the full view runs in a systemd unit of its own. When the background process ends, crashes or is ended for memory, the session finishes its running turn and ends; a question it asks then can't be answered. Jobs and other sessions that it left running go on.
 - After an update of agent-shop a background process with the older code is replaced at the start of the service, or as soon as no session runs in it any more: a session that waits idle keeps it. Nothing is ended for that. The chats open again by themselves within about three seconds, with what he typed, his place and the files beside them. Processes from before this was built keep only what he typed. They also stay as long as anything runs that a session has left there.
-- A session that he wakes by writing in the full view gets VSCodium's settings, not those of agent-shop for sessions it starts itself.
+- A session that is woken in the full view, also by words from the simpler one, gets VSCodium's settings, not those of agent-shop for sessions it starts itself.
 - Pictures in a message that couldn't be delivered don't come back, only its text.
