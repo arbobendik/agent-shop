@@ -1,6 +1,6 @@
 // A file that an agent or its manager was asked for. When its turn is over without one, he is asked what to do, with its last
 // words. The file can still come meanwhile; then the question closes by itself.
-import { askAsHim, send } from "./job-steps.js"
+import { askAsHim, mustBeThere, send } from "./job-steps.js"
 import { saveJob } from "./jobs.js"
 import { aside } from "./line.js"
 import { Refusal } from "./requests.js"
@@ -37,6 +37,7 @@ export async function waitOrAsk(job, asked) {
 }
 
 async function askHim(job, { who, role, what, isIt, accept, draft = "", before = () => {} }, text) {
+    mustBeThere(who.id, who.name)
     await before()
     const answer = (await lastWords(who.id, job.message?.at ?? 0))?.slice(0, LONGEST_ANSWER) ?? null
     await saveJob(job, { needs: "missing", text, missing: { session: who.id, name: who.name, role, what, answer, asMe: canAskAsHim(who.id), draft } })

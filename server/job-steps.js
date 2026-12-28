@@ -6,7 +6,7 @@ import { finishJob, isOpen, saveJob, stopIfCalledOff, Stopped } from "./jobs.js"
 import { aside, inTurn } from "./line.js"
 import { deliver, deliverAndFollow, NotTaken } from "./messages.js"
 import { attempt } from "./queue.js"
-import { allowed, sessionOfId } from "./sessions.js"
+import { allowed, sessionOfId, transcriptOf } from "./sessions.js"
 import { endOf, wasGiven } from "./was-given.js"
 import { CalledOff, waitFor, waitForAnswer, waitForEndOfTurn } from "./waiting.js"
 
@@ -28,11 +28,17 @@ async function hasArrived(job, id) {
     return false
 }
 
+// Both can be deleted by another click while a job needs them.
+export function mustBeThere(id, name) {
+    if (!transcriptOf(id)) throw new Error(`${name} isn't there any more.`)
+}
+
 // Sends a job's message, once; write makes its text. If a restart came in between and the transcript doesn't show it, nobody
 // knows whether it still arrives; then he decides.
 export async function send(job, id, write) {
     stopIfCalledOff(job)
     if (job.sent) return
+    mustBeThere(id, nameOf(job, id))
     if (job.sending && await hasArrived(job, id)) return saveJob(job, { sending: false, sent: true, informed: informed(job, id) })
     if (job.sending && !(await ask(job, "resend", {})).send) return
     const text = await write(), message = { hash: hashOf(text), from: await endOf(id), at: Date.now() }
@@ -49,6 +55,7 @@ export async function send(job, id, write) {
 export async function askAsHim(job, id, write) {
     for (;;) {
         await waitForEndOfTurn(job, id)
+        mustBeThere(id, nameOf(job, id))
         const text = await write(), message = { hash: hashOf(text), from: await endOf(id), at: Date.now() }
         await saveJob(job, { message, sending: false, sent: false })
         stopIfCalledOff(job)
