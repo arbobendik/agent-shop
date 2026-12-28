@@ -23,6 +23,7 @@
   <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
   <symbol id="copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="3.5"/><path d="M5.5 15.5A2 2 0 0 1 3.5 13.5V7a3.5 3.5 0 0 1 3.5-3.5h6.5a2 2 0 0 1 2 2"/></symbol>
   <symbol id="swap" viewBox="0 0 24 24"><path d="M4 8.5h15M15 4.5l4 4-4 4M20 15.5H5M9 11.5l-4 4 4 4"/></symbol>
+  <symbol id="tick" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
   <symbol id="activity" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
 </svg>
 <header>
@@ -32,22 +33,25 @@
   <p id="found" role="status"></p>
   <input id="search" class="squircle" type="search" placeholder="Search sessions" aria-label="Search sessions by name, title, folder, id or state">
   <button id="show-ended" class="squircle" hidden></button>
+  <button id="select" class="squircle" aria-pressed="false" title="Select several: drag to draw a box around them, or click them (S). Without this button: Shift + drag, Ctrl + click">Select</button>
   <button id="zoom-out" class="sign squircle" aria-label="Zoom out" title="Zoom out (−)"><svg aria-hidden="true"><use href="#minus"/></svg></button>
   <button id="fit" class="squircle" aria-pressed="false" title="Show everything, however small; again for readable boxes">Fit</button>
   <button id="zoom-in" class="sign squircle" aria-label="Zoom in" title="Zoom in (+)"><svg aria-hidden="true"><use href="#plus"/></svg></button>
 </header>
 <ul id="asks" aria-label="Waits for your answer" hidden></ul>
 <main>
-  <section id="graph" aria-label="Sessions. Arrow keys move between them, Enter opens one, Shift+F10 its menu, F6 goes on to the open ones.">
+  <section id="graph" aria-label="Sessions. Arrow keys move between them, Enter opens one, Space selects it, Shift+F10 opens its menu, F6 goes on to the open ones.">
     <div id="world">
       <svg id="lines" aria-hidden="true"><path/><path/></svg>
       <h2 id="alone" class="squircle" hidden>No manager</h2>
     </div>
+    <div id="drawn" hidden></div>
     <div id="news" class="squircle" hidden><p role="status"></p><button class="sign squircle" aria-label="Close this message"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
     <button id="beyond-left" class="beyond squircle" hidden></button>
     <button id="beyond-right" class="beyond squircle" hidden></button>
     <button id="beyond-top" class="beyond squircle" hidden></button>
     <button id="beyond-bottom" class="beyond squircle" hidden></button>
+    <div id="bar" class="squircle" role="group" aria-label="For all selected" hidden></div>
   </section>
   <div id="border" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the open sessions" title="Drag for a width of your own; double click or Home: as many side by side as fit" aria-controls="tiles" hidden></div>
   <aside id="tiles" aria-label="Open sessions" hidden></aside>

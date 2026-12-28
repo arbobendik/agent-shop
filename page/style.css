@@ -13,6 +13,7 @@
   --stopped: light-dark(#c0212f, #ff6b70);
   --ended: light-dark(#76736c, #8a8892);
   --focus: light-dark(#2457d6, #8ab0ff);
+  --chosen: light-dark(#7a35c9, #bd94ff);
   /* One pixel of the screen, set by page/main.js. What is to lie exactly in the middle of something starts and ends at whole ones. */
   --dot: 1px;
   /* The radius of everything small, and its distance to the shape around it, whose radius is the sum of both. */
@@ -54,6 +55,7 @@ header #counts button:focus-visible { background: var(--focus); }
 #notice { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; margin: 0 auto 0 10px; }
 header button, header input { height: 32px; border: 0; padding: 0 13px; background: var(--area); color: inherit; font: inherit; }
 header button:is(:hover, [aria-pressed="true"]) { background: var(--empty); }
+#select[aria-pressed="true"] { background: var(--chosen); color: var(--page); }
 header input { flex: 0 1 230px; min-width: 120px; }
 header button { flex: none; }
 /* Nothing but a symbol, whose distance to the edges is whole pixels of the screen. */
@@ -78,11 +80,18 @@ main { flex: 1; min-height: 0; display: flex; }
 
 .box { cursor: pointer; --tone: var(--busy); width: round(var(--side) * 1px, var(--dot)); height: round(var(--side) * 1px, var(--dot)); container-type: size; --small: 5.5cqw; --rim: round(max(1.5px, 1.4cqw), var(--dot)); --inset: calc(var(--rim) + round(max(2px, 2.2cqw), var(--dot))); --round: calc(var(--small) + var(--inset)); --thin: round(up, max(.5px, .6cqw), var(--dot)); --press: round(16.5cqw, var(--dot)); transition: opacity .2s; }
 .open { position: absolute; inset: 0; border: 0; outline: 0; background: none; cursor: inherit; }
-.box.other { opacity: .2; }
+.box.other:not(.is-selected) { opacity: .2; }
 .halo, .rim, .field { position: absolute; inset: 0; }
 .halo { display: none; inset: -5px; --radius: calc(var(--round) + 5px); }
 .is-open .halo { display: block; inset: -4px; --radius: calc(var(--round) + 4px); background: var(--soft); }
 .box:has(.open:focus-visible) .halo { display: block; background: var(--focus); }
+/* Selected: a ring in a colour no state has, and a tick. An open chat and the focus show around it. */
+.ring, .tick { display: none; }
+.is-selected :is(.ring, .tick) { display: block; }
+.ring { position: absolute; inset: -4px; --radius: calc(var(--round) + 4px); background: var(--chosen); }
+.box.is-selected .halo { inset: -8px; --radius: calc(var(--round) + 8px); }
+.tick { position: absolute; --size: round(clamp(12px, 17cqw, 30px), var(--dot)); top: calc(var(--size) * -.35); right: calc(var(--size) * -.35); width: var(--size); height: var(--size); padding: calc(var(--size) * .14); border-radius: 50%; background: var(--chosen); color: var(--page); }
+.tick svg { display: block; width: 100%; height: 100%; stroke-width: 3.5; }
 .rim, .edge { background: var(--tone); }
 .rim { --radius: var(--round); }
 [data-look="idle"] { --tone: var(--idle); }
@@ -232,7 +241,28 @@ dialog option { padding: 5px 8px; border-radius: 4px; }
 #beyond-left { left: 8px; }
 #beyond-right { right: 8px; }
 #beyond-top { top: 8px; }
-#beyond-bottom { bottom: 8px; }
+#beyond-bottom { bottom: calc(8px + var(--bar, 0px)); }
+
+/* While he draws a box around those he wants. */
+.selects, .selects .box { cursor: crosshair; }
+#drawn { position: absolute; border: 2px solid var(--chosen); background: color-mix(in srgb, var(--chosen) 18%, transparent); pointer-events: none; }
+#drawn[hidden] { display: none; }
+/* What he can do with all selected. */
+#bar { --radius: calc(var(--small) + var(--near) + 2px); position: absolute; bottom: 12px; left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 24px); padding: 2px; background: var(--chosen); cursor: default; }
+#bar[hidden], #bar [hidden] { display: none; }
+#bar .face { --radius: calc(var(--small) + var(--near)); max-height: 45vh; overflow: auto; padding: var(--near); background: var(--card); }
+.for-all, .rounds > li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.for-all strong { margin: 0 8px; white-space: nowrap; }
+#bar button { display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 12px; border: 0; background: var(--area); color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
+#bar button:hover { background: var(--empty); }
+#bar button:focus-visible { outline: 0; background: var(--focus); color: var(--page); }
+/* Far enough from what deletes. */
+#bar .none { margin-left: 26px; }
+#bar .swap { color: var(--stopped); }
+.rounds > li { max-width: 640px; margin: 0 8px 8px; }
+.rounds p { flex: 1 1 200px; font-weight: 600; }
+.failures { flex: 1 1 100%; overflow-wrap: anywhere; user-select: text; }
+.failures b { color: var(--stopped); }
 
 #border { flex: none; width: 9px; cursor: col-resize; touch-action: none; background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat; }
 #border:is(:hover, :focus-visible) { outline: 0; background: linear-gradient(var(--focus), var(--focus)) center / 3px 100% no-repeat; }
