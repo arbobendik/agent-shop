@@ -8,9 +8,9 @@ const OUTCOME_MS = 8000;
 // While one of these goes on, no further click counts.
 const OCCUPIED = { busy: "Another message to it is on its way.", job: "A copy, swap or deletion of it is going on." };
 
-const send = (kind) => async (session, show) => {
+const send = (kind, key) => async (session, show) => {
   show("Sending", "busy");
-  const answer = await call("POST", `/api/sessions/${session.id}/message`, { kind });
+  const answer = await call("POST", `/api/sessions/${session.id}/message`, { kind, key });
   if (answer.error) show(answer.error, "failed");
   else if (answer.waiting) show(answer.waiting, "waits");
   else show(`Delivered ${timeOfDay(answer.at)}`, "done");
@@ -88,7 +88,7 @@ export function createActions() {
       showJob(next.job);
       ACTIONS.forEach(({ label }, index) => buttons[index].setAttribute("aria-label", `${label}: ${next.name}`));
     },
-    tell: (kind) => (state in OCCUPIED ? { error: OCCUPIED[state] } : send(kind)(session, show)),
+    tell: (kind, key) => (state in OCCUPIED ? { error: OCCUPIED[state] } : send(kind, key)(session, show)),
     // What became of a message that had to wait.
     settled({ type, at }) {
       if (!awaits) return;
