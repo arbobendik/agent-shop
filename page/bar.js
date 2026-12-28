@@ -3,6 +3,7 @@ import { keepAim } from "/aim.js";
 import { batchLine, copyAll, swapAll, wipeAll } from "/batch.js";
 import { element, icon } from "/box.js";
 import { focusGraph, tellFrom } from "/graph.js";
+import { toldApart } from "/names.js";
 import { createLine } from "/news.js";
 import { createRounds, isOver, standing } from "/rounds.js";
 import { select } from "/selection.js";
@@ -21,7 +22,7 @@ const news = element("ul", { class: "news squircle", role: "status", hidden: "" 
 const count = element("strong", {});
 const buttons = FOR_ALL.map(({ name, symbol, label, forAll }) => {
   const button = element("button", { class: `${name} squircle`, title: `${label}: all selected` }, icon(symbol), forAll);
-  button.addEventListener("click", () => (ASKS_FIRST[name] ? ASKS_FIRST[name](chosen.map(({ id }) => id), known) : rounds.start(name, chosen)));
+  button.addEventListener("click", () => (ASKS_FIRST[name] ? ASKS_FIRST[name](chosen.map(({ id }) => id), known) : rounds.start(name, toldApart(chosen))));
   return button;
 });
 const none = element("button", { class: "none squircle", title: "Select none (Escape)" }, "None");
@@ -114,7 +115,7 @@ export function showBar(ids, switchedOn, sessions) {
   const words = `${ids.length} selected`;
   known = sessions;
   chosen = ids.map((id) => sessions.get(id));
-  count.title = chosen.map(({ name }) => name).join("\n");
+  count.title = toldApart(chosen).map(({ name }) => name).join("\n");
   if (count.textContent === words && buttons.every((button) => button.hidden === !switchedOn)) return;
   keepAim(() => {
     count.textContent = words;
