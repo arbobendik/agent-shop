@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { appendFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs"
 import { setTimeout as wait } from "node:timers/promises"
 import { after, beforeEach, test } from "node:test"
-import { at, ID, put, session, there } from "./world.js"
+import { at, ID, living, put, session, there } from "./world.js"
 
 put("home/hierarchy.json", "{}")
 put("home/locks/gate")
@@ -12,9 +12,10 @@ const { callOff, jobOf, resumeJobs } = await import("../server/jobs.js"), { noti
 
 // Everybody who is told something wakes "in its chat": what was sent to whom.
 const sent = [], ended = []
-let atEnd = () => {}
+let atEnd = () => {}, atWaking = () => {}
 wakeInChat(async ({ session, text }) => {
     sent.push([session, text])
+    await atWaking(session)
     setImmediate(noticeMessage, session, { type: "user", message: { content: text } })
     return { reason: null }
 })
@@ -65,7 +66,7 @@ beforeEach(() => {
     applySettings({ buttons: true })
     below([])
     sent.length = ended.length = 0
-    atEnd = () => {}
+    atEnd = atWaking = () => {}
 })
 
 test("people go before their manager, who isn't told, and the .agent of all goes with the last one", async () => {
@@ -190,6 +191,49 @@ test("a manager that asks him itself, still to be deleted, hears nothing yet, an
     assert.deepEqual(sent.map(([id]) => id), [manager])
 })
 
+test("a manager that waits for its deletion by another click isn't told, unless that is called off", async () => {
+    const [manager, one, slow, other, two] = await made(["N0", "N1", "N2", "N3", "N4"])
+    below([[one, manager], [two, other]])
+    for (let file = 0; file < 3000; file++) put(`N2/.agent/${file}`)
+    const all = await lists([slow, manager]), people = await lists([one, two]), wait = await start(all.slice(0, 1)), first = await start(people), second = await start([all[1], ...await lists([other])])
+    assert.match(await over(first), /^2 deleted\. N0 is told if it isn't deleted itself\. N3 is told if it isn't deleted itself\.$/)
+    await ask(callOff, [jobOf(other).id])
+    assert.equal(await over(second), "1 deleted, 1 called off.")
+    await until(() => shown(first).text === "2 deleted. N3 is told.")
+    assert.deepEqual([sent.map(([id]) => id), await over(wait)], [[other], "1 deleted."])
+})
+
+test("a manager woken by our own notice since he saw its list goes without a question, one that he opened himself asks", async () => {
+    const [manager, one, opened, two] = await made(["P0", "P1", "P2", "P3"]), processes = new Map(), wake = async id => processes.set(id, await living(Number(id.slice(0, 8)), at(id === manager ? "P0" : "P2")))
+    below([[one, manager], [two, opened]])
+    const all = await lists([manager, opened]), people = await lists([one, two])
+    atWaking = async id => {
+        put(`claude/file-history/${id}/x`)
+        if (id === manager) await wake(id)
+    }
+    await over(await start(people))
+    await wake(opened)
+    const batch = await start(all)
+    await until(() => shown(batch).members[1].state === "asks")
+    assert.equal(shown(batch).members[0].state, "done")
+    assert.ok(processes.get(manager).killed || processes.get(manager).signalCode === "SIGTERM")
+    assert.equal(processes.get(opened).signalCode, null)
+    await ask(callOffBatch, [batch])
+    assert.equal(await over(batch), "1 deleted, 1 called off.")
+})
+
+test("buttons off and on again at once stops the first one, too, while its list is being made", async () => {
+    for (let round = 0; round < 6; round++) {
+        const batch = await start(await lists(await made([`S${round}`, `T${round}`])))
+        await wait(round / 2)
+        applySettings({ buttons: false })
+        applySettings({ buttons: true })
+        const text = await over(batch)
+        assert.ok(/^0 deleted, 2 not: /.test(text) || ended.length === 1 && /^1 deleted, 1 not: /.test(text), text)
+        ended.length = 0
+    }
+})
+
 test("after a restart the line goes on in its order, a click that wasn't through counts for nothing, a notice isn't sent twice", async () => {
     const [manager, one, two, three] = await made(["K0", "K1", "K2", "K3"]), id = "11111111-1111-4111-8111-111111111111"
     below([[one, manager]])
@@ -199,6 +243,8 @@ test("after a restart the line goes on in its order, a click that wasn't through
     const [lost] = await lists([three])
     mkdirSync(at("home/batches"), { recursive: true })
     put(`home/batches/${id}.json`, JSON.stringify({ id, kind: "wipe", at: 1, text: null, told: ["The old one may not have heard of it."], owed: [], members: all.map(({ id, name }) => ({ id, name, state: null, text: "" })) }))
+    // Of an older try that failed, whose file the click was about to remove.
+    put("home/jobs/99999999-1111-4111-8111-111111111111.json", JSON.stringify({ ...job(all[0], 9, null), id: "99999999-1111-4111-8111-111111111111", step: "failed", error: "old" }))
     for (const file of [job(all[1], 1, id), job(all[0], 0, id), job(lost, 2, other)]) put(`home/jobs/${file.id}.json`, JSON.stringify(file))
     await readBatches()
     await resumeJobs(wasStarted)
