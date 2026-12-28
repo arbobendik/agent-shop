@@ -3,9 +3,10 @@
 import { randomUUID } from "node:crypto"
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import { checkedIds, DONE } from "./batch-lists.js"
+import { amongOf, checkedIds, DONE } from "./batch-lists.js"
 import { SHOP_HOME } from "./config.js"
 import { callOffJob, isGoing, jobOf, lastJobOf, newJobs, onJobEnd } from "./jobs.js"
+import { isAtWork } from "./line.js"
 import { deliver } from "./messages.js"
 import { attempt } from "./queue.js"
 import { Refusal, sendJson } from "./requests.js"
@@ -40,7 +41,7 @@ const jobIn = (batch, { id }) => {
 }
 function describe(batch, member) {
     const { id, name, state, text } = member, job = state ? null : jobIn(batch, member)
-    return { id, name, state: state ?? (job?.needs ? "asks" : job?.step === "queued" ? "waits" : "works"), text: state ? text : job?.text ?? "" }
+    return { id, name, state: state ?? (job?.needs ? "asks" : job && isAtWork(job) ? "works" : "waits"), text: state ? text : job?.text ?? "" }
 }
 const show = batch => batch.isClosed || setBatch({ id: batch.id, kind: batch.kind, at: batch.at, isOver: batch.text !== null, text: batch.text, members: batch.members.map(member => describe(batch, member)) })
 onChange(({ type, job }) => type === "job" && batches.has(job.batch) && show(batches.get(job.batch)))
@@ -48,13 +49,14 @@ onChange(({ type, job }) => type === "job" && batches.has(job.batch) && show(bat
 // All begin, or none. Whether each one's list is still the one he saw is asked when its turn comes.
 export async function startBatch(request, response, match, { kind, sessions }) {
     const ids = checkedIds(kind, Array.isArray(sessions) ? sessions.map(session => session?.id) : null)
-    if (!sessions.every(({ digest, sharedAgentFolder }) => typeof digest === "string" && DIGEST.test(digest) && ["undefined", "boolean"].includes(typeof sharedAgentFolder))) throw new Refusal(400, "Each session needs the digest of the list that he saw.")
+    if (kind !== "copy" && !sessions.every(({ digest, sharedAgentFolder }) => typeof digest === "string" && DIGEST.test(digest) && ["undefined", "boolean"].includes(typeof sharedAgentFolder))) throw new Refusal(400, "Each session needs the digest of the list that he saw.")
+    const successors = ids.map(() => randomUUID())
     const unknown = ids.find(id => !sessionOfId(id))
     if (unknown) throw new Refusal(404, `Nothing was started: the session ${unknown} isn't known any more.`)
     const id = randomUUID(), at = Date.now()
     const members = ids.map(id => ({ id, name: sessionOfId(id).name, state: null, text: "" })), batch = { id, kind, at, members, owed: [], told: [], text: null }
     const jobs = sessions.map(({ id: session, digest, sharedAgentFolder }, place) => ({
-        batch: id, batchAt: at, place, later: ids.slice(place + 1), session, name: members[place].name, folder: sessionOfId(session).folder, digest, seenList: shownList(session, digest), sharedAgentFolder, takesAgent: sharedAgentFolder === true, step: "queued", text: "Waits for its turn",
+        batch: id, batchAt: at, place, among: amongOf(kind, ids, place, successors), successor: successors[place], session, name: members[place].name, folder: sessionOfId(session).folder, digest, seenList: shownList(session, digest), sharedAgentFolder, takesAgent: sharedAgentFolder === true, step: "queued", text: "Waits for its turn",
     }))
     // From the moment in which its file is there the click counts, also after a restart.
     await newJobs(kind, jobs, async () => {
