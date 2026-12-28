@@ -6,7 +6,7 @@ import { at, ID, session } from "./world.js"
 
 const { jobKind, newJob } = await import("../server/jobs.js"), { goThrough, send } = await import("../server/job-steps.js"), { waitOrAsk } = await import("../server/missing.js")
 const { applySettings, publish, record, sessionOfId } = await import("../server/sessions.js"), { newTranscript, readOn } = await import("../server/transcript.js")
-const { Refusal } = await import("../server/requests.js"), { giveAnswer } = await import("../server/waiting.js"), { inTurn } = await import("../server/queue.js"), { endOf } = await import("../server/was-given.js")
+const { Refusal } = await import("../server/requests.js"), { giveAnswer } = await import("../server/waiting.js"), { inTurn } = await import("../server/queue.js"), { endOf } = await import("../server/was-given.js"), { readAgain } = await import("../server/watch.js")
 applySettings({ buttons: true })
 const accept = text => {
     if (!text) throw new Refusal(400, "The text is empty.")
@@ -96,6 +96,7 @@ test("a turn that is over without the file becomes a question", { concurrency: t
             await until(() => telling.step === "failed")
             assert.equal(telling.error, "boss isn't there any more.")
             await assert.rejects(endOf(ID(23)), /isn't there any more/)
+            await readAgain(ID(23))
         }),
     ])
     setTimeout(process.exit, 500).unref()
