@@ -14,7 +14,7 @@ chmodSync(at("bin/systemd-run"), 0o755)
 put("home/hierarchy.json", "{}")
 put("home/settings.json", '{"buttons":true}')
 await import("../server/copy.js")
-const { askManagerToConfirm } = await import("../server/copy-texts.js"), { finishJob, jobKind, newJob, resumeJobs } = await import("../server/jobs.js"), { startSwap } = await import("../server/job-requests.js")
+const { askManagerToConfirm } = await import("../server/copy-texts.js"), { finishJob, jobKind, jobOf, newJob, resumeJobs } = await import("../server/jobs.js"), { startCopy, startSwap } = await import("../server/job-requests.js")
 const { applySettings, onChange, sessionOfId } = await import("../server/sessions.js"), { giveAnswer } = await import("../server/waiting.js"), { start } = await import("../server/watch.js")
 const { wipeList } = await import("../server/wipe-list.js"), { seenIn } = await import("../server/wipe.js")
 await start()
@@ -78,10 +78,11 @@ test("'I have looked myself' after a manager that didn't confirm follows the sam
     await until(() => asked(job) === "missing")
     assert.ok(sessionOfId(job.session).job.willStay.some(({ path }) => path === at("T40/.agent")))
     // The manager would be told of the deletion by a real process.
-    onChange(({ type, job }) => type === "job" && job.step === "telling" && applySettings({ buttons: false }))
+    const stop = onChange(({ type, job }) => type === "job" && job.step === "telling" && applySettings({ buttons: false }))
     await giveAnswer(job.id, "missing", { choice: "write" })
     await until(() => isGone(job) && !there(`home/jobs/${job.id}.json`))
     assert.ok(has(40, "HANDOVER.md") && has(40, "new.md"))
+    stop()
 })
 
 test("after a long wait for the manager he sees what goes now, not what went when it began", async () => {
@@ -156,7 +157,6 @@ test("into a folder whose .agent is just going the new session starts only when 
     await until(() => there("started"))
 })
 
-test("another folder, not ticked: he is asked before the old .agent goes", async () => {
 // Swaps whose .agent goes, and which ask him in their last step because another session has worked in the folder since.
 async function asking(number, more = {}) {
     const job = await onDisk(number, { takesAgent: true, step: "deleting", ...more })
@@ -214,6 +214,7 @@ test("his answer and a click on another session of the folder at the same moment
     assert.ok(seen.kept + seen.refused, JSON.stringify(seen))
 })
 
+test("another folder, not ticked: he is asked before the old .agent goes", async () => {
     const job = await onDisk(60, { takesAgent: false, agreed: [file(60)], seen: [file(60)] }, "T61")
     await resumeJobs()
     await until(() => asked(job) === "confirm")
