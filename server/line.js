@@ -28,7 +28,18 @@ function look() {
     })
 }
 // Nothing in the line goes on by itself after that, also when it is switched on again at once.
-onChange(({ type, buttons }) => type === "sessions" && !buttons && waiting.forEach(({ reject }) => reject(new Stopped('Not begun, because "buttons" was switched off. Nothing goes on by itself.'))))
+const notBegun = () => new Stopped('Not begun, because "buttons" was switched off. Nothing goes on by itself.')
+const stopped = new WeakSet() // whose turn it was already, but whose list was still being made
+onChange(({ type, buttons }) => {
+    if (type !== "sessions" || buttons) return
+    waiting.forEach(({ reject }) => reject(notBegun()))
+    for (const job of running) if (job.step === "queued") stopped.add(job)
+})
+// Asked directly before its first step that changes something.
+export function mayBegin(job) {
+    mayGoOn()
+    if (stopped.has(job)) throw notBegun()
+}
 
 async function enter(job) {
     // A deletion that has begun says itself how far it came.
