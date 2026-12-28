@@ -112,3 +112,99 @@ test("a double click and a second window start nothing more", async () => {
     assert.equal(await over(results[0].value), "2 deleted.")
     assert.ok(there(`claude/projects/p/${ids[2]}.jsonl`))
 })
+
+test("one whose list has changed asks at its box, the others go on, and its answer lets it go", async () => {
+    const [one, two, three] = await made(["F1", "F2", "F3"]), all = await lists([one, two, three])
+    put(`claude/file-history/${two}/x`)
+    const id = await start(all)
+    await until(() => jobOf(two)?.needs === "list" && ended.length === 2)
+    assert.deepEqual([ended, shown(id).members.map(({ state }) => state), shown(id).isOver], [[one, three], ["done", "asks", "done"], false])
+    const { id: job, list } = jobOf(two)
+    assert.ok(there(`claude/projects/p/${two}.jsonl`) && list.delete.some(({ path }) => path === at("claude/file-history", two)))
+    await assert.rejects(ask(answerJob, [job, "list"], { digest: all[1].digest }), refused(409, /isn't the list/))
+    await ask(answerJob, [job, "list"], { digest: list.digest })
+    assert.equal(await over(id), "3 deleted.")
+})
+
+test("one that fails is named at the end, the others go on, and calling off takes what hasn't begun", async () => {
+    const [one, two, three, four] = await made(["G1", "G2", "G3", "G4"]), all = await lists([one, two, three, four])
+    record(two).transcript = null // it is gone meanwhile
+    const id = await start(all.filter(({ id }) => id !== two).toSpliced(1, 0, all[1])).catch(error => error)
+    assert.ok(refused(404, /isn't known any more/)(id))
+    const [failing, off, last] = [one, three, four], rest = all.filter(({ id }) => id !== two), batch = await start(rest)
+    record(failing).transcript = null
+    await ask(callOff, [jobOf(off).id])
+    assert.equal(await over(batch), `1 deleted, 1 called off, 1 not: ${rest[0].name}, because: This session isn't there any more.`)
+    assert.deepEqual([ended, there(`claude/projects/p/${off}.jsonl`)], [[last], true])
+    await ask(closeBatch, [batch])
+    assert.deepEqual([shown(batch), there(`home/batches/${batch}.json`)], [undefined, false])
+    await assert.rejects(ask(closeBatch, [batch]), refused(404, /over/))
+})
+
+test("calling all off, and buttons off, leave what hasn't begun, also when it is on again at once", async () => {
+    const ids = await made(["H1", "H2", "H3"]), first = await start(await lists(ids))
+    await assert.rejects(ask(closeBatch, [first]), refused(409, /isn't over/))
+    await ask(callOffBatch, [first])
+    assert.equal(await over(first), "0 deleted, 3 called off.")
+    const second = await start(await lists(ids))
+    applySettings({ buttons: false })
+    applySettings({ buttons: true })
+    assert.match(await over(second), /^0 deleted, 3 not: .*Nothing goes on by itself\./)
+    assert.ok(ids.every(id => there(`claude/projects/p/${id}.jsonl`)))
+})
+
+test("each manager hears once of all its people, by name, id and folder, and not while buttons is off", async () => {
+    const [manager, one, two, other, three] = await made(["I0", "I1", "I2", "I3", "I4"])
+    below([[one, manager], [two, manager], [three, other]])
+    const all = await lists([one, two, three]), text = await over(await start(all))
+    assert.deepEqual(sent.map(([id]) => id).sort(), [manager, other].sort())
+    const [, words] = sent.find(([id]) => id === manager)
+    for (const list of all.slice(0, 2)) assert.ok([list.name, list.id, list.folder].every(part => words.includes(part)))
+    assert.ok(!words.includes(three) && text.startsWith("3 deleted. ") && text.split(" is told.").length === 3)
+
+    const [four, five] = await made(["I5", "I6"])
+    below([[four, manager], [five, manager]])
+    sent.length = 0
+    atEnd = () => applySettings({ buttons: false })
+    const batch = await start(await lists([four, five]))
+    assert.match(await over(batch), /^1 deleted, 1 not: I6, because: .* I0 is told when "buttons" is switched on again\.$/)
+    assert.deepEqual(sent, [])
+    // Read by him: the notice is still owed.
+    await ask(closeBatch, [batch])
+    applySettings({ buttons: true })
+    await until(() => sent.length === 1 && !there(`home/batches/${batch}.json`))
+    assert.ok(sent[0][1].includes(four))
+})
+
+test("a manager that asks him itself, still to be deleted, hears nothing yet, and nothing once it is gone", async () => {
+    const [manager, one] = await made(["J0", "J1"])
+    below([[one, manager]])
+    const all = await lists([manager, one])
+    put(`claude/file-history/${manager}/x`)
+    const batch = await start(all)
+    await until(() => jobOf(manager)?.needs === "list" && ended.length === 1)
+    await wait(50)
+    assert.deepEqual(sent, [])
+    await ask(callOffBatch, [batch])
+    assert.match(await over(batch), /^1 deleted, 1 called off\. .* is told\.$/)
+    assert.deepEqual(sent.map(([id]) => id), [manager])
+})
+
+test("after a restart the line goes on in its order, a click that wasn't through counts for nothing, a notice isn't sent twice", async () => {
+    const [manager, one, two, three] = await made(["K0", "K1", "K2", "K3"]), id = "11111111-1111-4111-8111-111111111111"
+    below([[one, manager]])
+    const all = await lists([one, two]), other = "22222222-2222-4222-8222-222222222222", job = (list, place, batch) => ({
+        id: `3333333${place}-1111-4111-8111-111111111111`, kind: "wipe", batch, batchAt: 1, place, later: [], session: list.id, name: list.name, folder: list.folder, digest: list.digest, step: "queued", text: "", since: 1,
+    })
+    const [lost] = await lists([three])
+    mkdirSync(at("home/batches"), { recursive: true })
+    put(`home/batches/${id}.json`, JSON.stringify({ id, kind: "wipe", at: 1, text: null, told: ["The old one may not have heard of it."], owed: [], members: all.map(({ id, name }) => ({ id, name, state: null, text: "" })) }))
+    for (const file of [job(all[1], 1, id), job(all[0], 0, id), job(lost, 2, other)]) put(`home/jobs/${file.id}.json`, JSON.stringify(file))
+    await readBatches()
+    await resumeJobs(wasStarted)
+    await resumeBatches()
+    assert.match(await over(id), /^2 deleted\. The old one may not have heard of it\. .* is told\.$/)
+    assert.deepEqual([ended, sent.length, there(`claude/projects/p/${three}.jsonl`), jobOf(three)], [[one, two], 1, true, null])
+    assert.ok(JSON.parse(readFileSync(at(`home/batches/${id}.json`), "utf8")).text.startsWith("2 deleted."))
+    assert.ok(allowed.buttons)
+})
