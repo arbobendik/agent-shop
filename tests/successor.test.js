@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto"
 import { appendFileSync, chmodSync, readFileSync, rmSync } from "node:fs"
 import { after, test } from "node:test"
 import { setTimeout as wait } from "node:timers/promises"
-import { at, ID, put, session, there } from "./world.js"
+import { at, ENVIRONMENT, ID, put, session, there } from "./world.js"
 
 // The service's own watching would keep this process alive.
 after(() => void setTimeout(process.exit, 500).unref())
@@ -12,7 +12,7 @@ after(() => void setTimeout(process.exit, 500).unref())
 put("bin/systemd-run", `#!/bin/sh\necho x >> ${at("started")}\nexit 1\n`)
 chmodSync(at("bin/systemd-run"), 0o755)
 put("home/hierarchy.json", "{}")
-put("home/settings.json", '{"buttons":true}')
+put("home/settings.json", JSON.stringify({ buttons: true, environment: ENVIRONMENT }))
 await import("../server/copy.js")
 const { askManagerToConfirm } = await import("../server/copy-texts.js"), { finishJob, jobKind, jobOf, newJob, resumeJobs } = await import("../server/jobs.js"), { startCopy, startSwap } = await import("../server/job-requests.js")
 const { applySettings, onChange, sessionOfId } = await import("../server/sessions.js"), { giveAnswer } = await import("../server/waiting.js"), { start } = await import("../server/watch.js")
@@ -87,7 +87,7 @@ test("'I have looked myself' after a manager that didn't confirm follows the sam
 
 test("after a long wait for the manager he sees what goes now, not what went when it began", async () => {
     const manager = { id: ID(49), name: "boss" }, code = { hash: createHash("sha256").update("code").digest("hex"), from: 0, since: Date.now() }
-    applySettings({ buttons: true })
+    applySettings({ buttons: true, environment: ENVIRONMENT })
     const silent = await onDisk(90, { manager, confirmed: { ...code, hash: "x" } }), unproven = await onDisk(100, { manager: { id: ID(48), name: "other" }, confirmed: code })
     put(`home/jobs/${unproven.id}/confirmed-code.md`)
     await resumeJobs()
@@ -101,7 +101,7 @@ test("after a long wait for the manager he sees what goes now, not what went whe
 })
 
 test("ticked: what the old session left goes, what the successor made stays", async () => {
-    applySettings({ buttons: true })
+    applySettings({ buttons: true, environment: ENVIRONMENT })
     const job = await onDisk(50, { takesAgent: true })
     await resumeJobs()
     await until(() => asked(job) === "confirm")
@@ -111,7 +111,7 @@ test("ticked: what the old session left goes, what the successor made stays", as
 })
 
 test("whoever is below the old session is below the new one from the moment in which the swap is over", async () => {
-    applySettings({ buttons: true })
+    applySettings({ buttons: true, environment: ENVIRONMENT })
     const job = await onDisk(110, { takesAgent: false })
     answers(112, at("T112"))
     put("home/hierarchy.json", JSON.stringify({ parents: { [ID(112)]: ID(110) } }))
@@ -127,7 +127,7 @@ test("whoever is below the old session is below the new one from the moment in w
 })
 
 test("ticked, but another swap in the folder is under way, also after a restart: he is asked, and .agent stays", async () => {
-    applySettings({ buttons: true })
+    applySettings({ buttons: true, environment: ENVIRONMENT })
     const job = await onDisk(120, { takesAgent: true }), other = await onDisk(130, { folder: at("T120"), name: "other" })
     await resumeJobs()
     await until(() => asked(job) === "confirm" && asked(other) === "confirm")
@@ -142,7 +142,7 @@ test("ticked, but another swap in the folder is under way, also after a restart:
 
 test("into a folder whose .agent is just going the new session starts only when that is over", async () => {
     rmSync(at("started"), { force: true })
-    applySettings({ buttons: true })
+    applySettings({ buttons: true, environment: ENVIRONMENT })
     jobKind("test", () => new Promise(() => {}))
     put("T142/.agent/file")
     const taker = Object.assign(await newJob("test", { session: ID(142), name: "taker", folder: at("T142"), agreed: [at("T142/.agent")] }), { kind: "wipe", step: "deleting" })
@@ -166,7 +166,7 @@ async function asking(number, more = {}) {
 }
 
 test("a swap that asks him in its last step keeps no other one of the same manager waiting", async context => {
-    applySettings({ buttons: true })
+    applySettings({ buttons: true, environment: ENVIRONMENT })
     rmSync(at("started"), { force: true })
     const manager = { id: ID(159), name: "boss" }, one = await asking(150, { manager })
     const two = await onDisk(160, { manager, step: "starting", newSession: ID(169), newFolder: at("T150"), prompt: "x" }, "T150")
@@ -185,7 +185,7 @@ test("a swap that asks him in its last step keeps no other one of the same manag
 })
 
 test("his answer and a click on another session of the folder at the same moment: never accepted and lost", async context => {
-    applySettings({ buttons: true })
+    applySettings({ buttons: true, environment: ENVIRONMENT })
     jobKind("copy", () => new Promise(() => {}))
     const seen = { kept: 0, refused: 0, late: 0 }
     const round = async (number, job) => {
