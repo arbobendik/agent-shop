@@ -1,6 +1,7 @@
 import { element, STATES } from "/box.js";
 import { STARTS, stepsAhead } from "/copy.js";
 import { openDialog, sizeOf } from "/dialog.js";
+import { toldApart } from "/names.js";
 import { select } from "/selection.js";
 import { call } from "/stream.js";
 import { describe } from "/wipe.js";
@@ -40,8 +41,9 @@ const start = async (kind, orders) => {
 async function confirmAll(kind, ids, { ask, doIt, exactly, choice, intro = [], goes, not }) {
   let orders = () => [];
   const dialog = openDialog(ask(ids.length === 1 ? "this session" : `${ids.length} sessions`), doIt, () => start(kind, orders()));
-  const { error, sessions: entries } = await call("POST", "/api/batches/list", { kind, ids });
+  const { error, sessions: listed } = await call("POST", "/api/batches/list", { kind, ids });
   if (error) return dialog.fail(error);
+  const entries = toldApart(listed);
   const total = element("p", {});
   const showTotal = () => (total.textContent = goes(sizeOf(all.reduce((sum, { bytes }) => sum + bytes(), 0))));
   const refused = entries.filter((entry) => entry.error);
@@ -73,7 +75,7 @@ function stepsForAll(sessions, first, vets, ...last) {
     ...(ended.length ? [element("p", {}, `Ended, and woken up for this: ${names(ended)}.`)] : []),
   ];
 }
-const found = (ids, sessions) => ids.map((id) => sessions.get(id)).filter(Boolean);
+const found = (ids, sessions) => toldApart(ids.map((id) => sessions.get(id)).filter(Boolean));
 
 export function copyAll(ids, sessions) {
   const all = found(ids, sessions);
@@ -109,7 +111,8 @@ const WORDS = { works: "under way", asks: "asking you", waits: "waiting", failed
 const answered = (answer) => answer.then(({ error }) => error);
 
 // How a batch stands, as a line of the bar: call off what still can be, look again at what failed, close it once it is over.
-export function batchLine({ id, kind, isOver, text, members }, sessions) {
+export function batchLine({ id, kind, isOver, text, members: listed }, sessions) {
+  const members = toldApart(listed);
   const { doing, done, again } = KINDS[kind];
   const those = (state) => members.filter((member) => member.state === state);
   const failed = those("failed");
