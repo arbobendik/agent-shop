@@ -11,8 +11,9 @@ const EMPTY = Buffer.from('{"display":"","pastedContents":{},"timestamp":0,"proj
 
 const ifThere = promise => promise.then(value => value, error => error.code === "ENOENT" ? null : Promise.reject(error))
 
-// [{at, length, pasted: names in paste-cache}] of a session, and the pasted texts that others name, too.
-export async function historyOf(id, file = HISTORY) {
+// [{at, length, pasted: names in paste-cache}] of a session, and the pasted texts that others name, too. gone: sessions that count as
+// deleted already.
+export async function historyOf(id, file = HISTORY, gone = []) {
     const handle = await ifThere(open(file, constants.O_RDONLY | constants.O_NOFOLLOW))
     if (!handle) return { lines: [], shared: new Set() }
     const lines = [], shared = new Set()
@@ -25,7 +26,7 @@ export async function historyOf(id, file = HISTORY) {
             if (!entry) return foreign(line)
             const pasted = Object.values(entry.pastedContents ?? {}).map(({ contentHash }) => contentHash).filter(Boolean)
             if (entry.sessionId === id) lines.push({ at, length: Buffer.byteLength(line), pasted })
-            else pasted.forEach(name => shared.add(name))
+            else if (!gone.includes(entry.sessionId)) pasted.forEach(name => shared.add(name))
         })
         const { buffer, bytesRead } = await handle.read(Buffer.alloc(size - end), 0, size - end, end)
         foreign(buffer.toString("utf8", 0, bytesRead))

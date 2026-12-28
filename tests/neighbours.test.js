@@ -15,7 +15,7 @@ test("nobody else, and an ended session that only passed through", async () => {
     session(1, at("A"))
     put("A/.agent/x")
     session(2, at("B"))
-    assert.deepEqual(await look("A"), { reason: null, ended: [] })
+    assert.deepEqual(await look("A"), { reason: null, isLater: false, before: [], ended: [] })
     session(3, at("B"), at("A"), at("B"))
     assert.deepEqual((await look("A")).ended.map(({ id }) => id), [ID(3)])
 })
