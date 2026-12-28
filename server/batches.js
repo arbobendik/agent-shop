@@ -12,6 +12,7 @@ import { Refusal, sendJson } from "./requests.js"
 import { allowed, known, onChange, sessionOfId, setBatch } from "./sessions.js"
 import { parse } from "./tail.js"
 import { notice } from "./wipe.js"
+import { shownList } from "./woken.js"
 
 const BATCHES = join(SHOP_HOME, "batches")
 const DIGEST = /^[0-9a-f]{64}$/
@@ -53,7 +54,7 @@ export async function startBatch(request, response, match, { kind, sessions }) {
     const id = randomUUID(), at = Date.now()
     const members = ids.map(id => ({ id, name: sessionOfId(id).name, state: null, text: "" })), batch = { id, kind, at, members, owed: [], told: [], text: null }
     const jobs = sessions.map(({ id: session, digest, sharedAgentFolder }, place) => ({
-        batch: id, batchAt: at, place, later: ids.slice(place + 1), session, name: members[place].name, folder: sessionOfId(session).folder, digest, sharedAgentFolder, takesAgent: sharedAgentFolder === true, step: "queued", text: "Waits for its turn",
+        batch: id, batchAt: at, place, later: ids.slice(place + 1), session, name: members[place].name, folder: sessionOfId(session).folder, digest, seenList: shownList(session, digest), sharedAgentFolder, takesAgent: sharedAgentFolder === true, step: "queued", text: "Waits for its turn",
     }))
     // From the moment in which its file is there the click counts, also after a restart.
     await newJobs(kind, jobs, async () => {

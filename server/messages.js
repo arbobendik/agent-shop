@@ -11,6 +11,7 @@ import { Refusal, sendJson } from "./requests.js"
 import { allowed, environment, holderOf, sessionOfId, tell, transcriptOf } from "./sessions.js"
 import { readAgain } from "./watch.js"
 import { ownOf } from "../panel/own.js"
+import { noteWaking } from "./woken.js"
 
 const TEXTS = { warning: "FINAL WARNING BEFORE PERMANENT DELETION FOR YOUR ACTIONS", praise: "Good job, continue :)" }
 const SUMMARY = "Message from the owner"
@@ -93,23 +94,26 @@ export const wakeInChat = wake => inChat = wake
 
 // Without a window a session can ask nobody: no question with choices, no permission. So his own words wake it in its chat, and
 // so does anything else when it runs with permission checks. Answers a sentence about what is missing, or nothing.
-async function toEnded(id, text, read, words) {
+async function toEnded(id, text, read, { his, words }) {
     if (!transcriptOf(id)) throw new Refusal(404, "This session isn't known.")
     const { folder } = transcriptOf(id), { model, effort, mode } = await ownOf(id)
     if (!folder || !model || !effort) throw new Refusal(409, "The folder, model or effort of this session isn't known, so it can't be started again.")
     const asks = words || mode !== "bypassPermissions", { missing, reason } = asks ? await inChat({ session: id, folder, text }) : {}
     if (!asks || missing) {
-        await withoutChat(id, { folder, model, effort, mode, text, read })
+        await withoutChat(id, { folder, model, effort, mode, text, read, his })
         return missing && `The session was woken without its chat and can't ask you anything until it ends: ${missing}.`
     }
     if (reason) throw new NotTaken(409, reason)
+    const holder = his ? null : (await readHolders()).findLast(holder => holder.id === id)
+    if (holder) noteWaking(id, holder)
     if (await within(read, STARTED_WITHIN) === null) throw new Refusal(504, "The session was started, but the message doesn't stand in its transcript. Its chat may say why.")
 }
 
-async function withoutChat(id, { folder, model, effort, mode, text, read }) {
+async function withoutChat(id, { folder, model, effort, mode, text, read, his }) {
     const wrapped = await isWrapped(id, transcriptOf(id))
     const started = await startSession({ id, folder, model, effort, mode, wrapped, prompt: text, resume: true, environment })
     if (!started.ok) throw new NotTaken(409, `Process ${started.held.pid} just took this session. Send the message again.`)
+    if (!his) noteWaking(id, { pid: started.pid, start: await startOf(started.pid) })
     const at = await within(readOrOver(id, started.pid, read), STARTED_WITHIN)
     // The text may be meant for this session alone.
     if (at !== null) await rm(started.prompt, { force: true })
@@ -147,7 +151,7 @@ async function deliverOnce(id, given, { his, onlyEnded, words }, repeat) {
         underway.delete(id)
         throw new NotTaken(409, `Process ${holder.pid} has this session.`)
     }
-    const { failure, missing } = await (!holder ? toEnded(id, text, read, words) : holder.kind === "panel" ? toChat(holder, text, taken) : toLiving(holder, text, taken)).then(missing => ({ missing }), failure => ({ failure }))
+    const { failure, missing } = await (!holder ? toEnded(id, text, read, { his, words }) : holder.kind === "panel" ? toChat(holder, text, taken) : toLiving(holder, text, taken)).then(missing => ({ missing }), failure => ({ failure }))
     if (failure) underway.delete(id)
     if (failure) throw failure
     // A waiting message is lost when the process ends before it has read it.
