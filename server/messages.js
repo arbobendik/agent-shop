@@ -6,15 +6,13 @@ import { keepText } from "./kept.js"
 import { sendThroughMessenger } from "./messenger.js"
 import { answerInTime } from "./outcomes.js"
 import { startOf, waitForEnd } from "./processes.js"
-import { atMost } from "./queue.js"
 import { readHolders } from "./registry.js"
-import { Refusal, sendJson } from "./requests.js"
+import { Refusal } from "./requests.js"
 import { allowed, environment, holderOf, sessionOfId, tell, transcriptOf } from "./sessions.js"
 import { readAgain } from "./watch.js"
 import { ownOf } from "../panel/own.js"
 import { noteWaking } from "./woken.js"
 
-const TEXTS = { warning: "FINAL WARNING BEFORE PERMANENT DELETION FOR YOUR ACTIONS", praise: "Good job, continue :)" }
 const SUMMARY = "Message from the owner"
 const LONGEST_TEXT = 100_000
 const TAKEN_WITHIN = 8000 // after the messenger has ended; the text usually stands there before
@@ -26,6 +24,10 @@ const COMMAND = /<command-name>([^<]*)<\/command-name>[^]*?<command-args>([^]*?)
 const TRIES = 3
 // Nothing has arrived: the process was over before, or another one was faster. Sending again can't send twice.
 export class NotTaken extends Refusal {}
+// It can have arrived, or still can.
+export class Unsure extends Refusal {
+    maybe = true
+}
 
 function isBeingDeleted(id) {
     const session = sessionOfId(id)
@@ -76,8 +78,9 @@ async function toLiving(holder, text, taken) {
         if (await within(taken, 0) !== null) return
         throw new NotTaken(409, "The session ended before it took the message. Send it again to wake it up.")
     }
-    if (failed) throw new Refusal(502, `The message wasn't sent: ${said ?? "the messenger ended without sending it"}`)
-    throw new Refusal(504, "The session hasn't taken the message. Sessions that ask for permissions hold such messages back. It isn't sent again.")
+    if (failed && said) throw new Refusal(502, `The message wasn't sent: ${said}`)
+    if (failed) throw new Unsure(502, "The messenger ended without saying whether it sent the message.")
+    throw new Unsure(504, "The session hasn't taken the message. Sessions that ask for permissions hold such messages back. It isn't sent again.")
 }
 
 // To a session that runs in its chat, as he would write it there: the messenger would only bring a message from another session, which
@@ -107,7 +110,7 @@ async function toEnded(id, text, read, { his, words }) {
     if (reason) throw new NotTaken(409, reason)
     const holder = his ? null : (await readHolders()).findLast(holder => holder.id === id)
     if (holder) noteWaking(id, holder)
-    if (await within(read, STARTED_WITHIN) === null) throw new Refusal(504, "The session was started, but the message doesn't stand in its transcript. Its chat may say why.")
+    if (await within(read, STARTED_WITHIN) === null) throw new Unsure(504, "The session was started, but the message doesn't stand in its transcript. Its chat may say why.")
 }
 
 async function withoutChat(id, { folder, model, effort, mode, text, read, his }) {
@@ -118,7 +121,7 @@ async function withoutChat(id, { folder, model, effort, mode, text, read, his })
     const at = await within(readOrOver(id, started.pid, read), STARTED_WITHIN)
     // The text may be meant for this session alone.
     if (at !== null) await rm(started.prompt, { force: true })
-    if (at === null) throw new Refusal(504, `The session was started, but the message doesn't stand in its transcript. ${started.log} may say why.`)
+    if (at === null) throw new Unsure(504, `The session was started, but the message doesn't stand in its transcript. ${started.log} may say why.`)
 }
 
 export function checkedText(given) {
@@ -170,17 +173,6 @@ async function deliverOnce(id, given, { his, onlyEnded, words }, repeat) {
 export async function deliver(id, text, options) {
     const { outcome, ...answer } = await deliverAndFollow(id, text, options)
     return answer
-}
-
-// Each needs a process of its own for a moment; he can send them to many sessions at once, also from two windows.
-const fewAtOnce = atMost(3)
-export async function sendFixedText(request, response, [, id], { kind }) {
-    if (!Object.hasOwn(TEXTS, kind ?? "")) throw new Refusal(400, "The message must be a warning or a praise.")
-    const answer = await fewAtOnce(async () => {
-        if (!allowed.buttons) throw new Refusal(403, `Not sent: "buttons" was switched off meanwhile.`)
-        return deliver(id, TEXTS[kind], { his: true, wanted: () => allowed.buttons })
-    })
-    sendJson(response, 200, answer)
 }
 
 // What he sent last to each session: {text, answer}. A page that was loaded anew asks again what became of it.

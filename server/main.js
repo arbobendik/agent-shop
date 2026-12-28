@@ -8,6 +8,7 @@ import { callOffBatch, closeBatch, readBatches, resumeBatches, startBatch, wasSt
 import { sendConversation } from "./conversation.js"
 import { FRAMES_PORT, PORT } from "./config.js"
 import "./copy.js"
+import { sendFixedText, tellFixedText } from "./fixed-texts.js"
 import { answerJob, startCopy, startSwap } from "./job-requests.js"
 import { callOff, resumeJobs } from "./jobs.js"
 import { resumeKept, takeBack } from "./kept.js"
@@ -46,6 +47,7 @@ const API = [
     ["POST", /^\/api\/streams\/(\d+)\/views$/, setViews],
     ["GET", /^\/api\/sessions\/([0-9a-f-]{36})\/transcript$/, sendConversation],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/message$/, sendFixedText, { needs: "buttons" }],
+    ["GET", /^\/api\/sessions\/([0-9a-f-]{36})\/message\/([0-9a-f-]{36})$/, tellFixedText],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/say$/, sendHisText, { needs: "chat" }],
     ["DELETE", /^\/api\/sessions\/([0-9a-f-]{36})\/say$/, takeBack, { needs: "chat" }],
     ["GET", /^\/api\/sessions\/([0-9a-f-]{36})\/wipe$/, sendWipeList],
@@ -59,9 +61,9 @@ const API = [
     ["DELETE", /^\/api\/batches\/([0-9a-f-]{36})$/, closeBatch],
     ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/cancel$/, callOff, { needs: "buttons" }],
     ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/(approve|confirm|list|missing|resend)$/, answerJob, { needs: "buttons" }],
+    ["GET", /^\/api\/outcomes\/([0-9a-f-]{36})$/, sendOutcome],
     ["GET", /^\/api\/files\/([0-9a-f-]{36})\/text$/, sendShownText],
     ["POST", /^\/api\/files\/([0-9a-f-]{36})\/open$/, openShownFile, { needs: "chat" }],
-    ["GET", /^\/api\/outcomes\/([0-9a-f-]{36})$/, sendOutcome],
     ...PANEL_API,
 ]
 const FRAMES = [
@@ -96,7 +98,7 @@ function serve(port) {
     createServer((request, response) => answer(request, response, port).catch(error => {
         const failure = failureOf(error)
         if (response.headersSent) return response.destroy()
-        sendJson(response, error.status ?? 500, { error: error instanceof Refusal ? error.message : "The service failed; its log says why." })
+        sendJson(response, error.status ?? 500, failure)
     })).listen(port, "127.0.0.1")
 }
 
