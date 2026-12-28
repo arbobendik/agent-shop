@@ -104,6 +104,9 @@ const goOn = job => attempt(`Job ${job.kind} of ${job.name}`, () => kinds.get(jo
 export const lastJobOf = id => open.get(id) ?? null
 export const jobOf = id => lastJobOf(id)?.step === "failed" ? null : lastJobOf(id)
 
+// Being deleted or waiting for it, by whatever click.
+export const isGoing = id => jobOf(id)?.kind === "wipe"
+
 // One job per session at a time. A failed one gives way. All of them begin or none: commit is what makes them count.
 export async function newJobs(kind, all, commit = async () => {}) {
     const busy = all.map(({ session }) => jobOf(session)).find(Boolean)
@@ -130,9 +133,13 @@ export async function resumeJobs(wasStarted = () => true) {
     for (const name of (await readdir(JOBS)).filter(name => name.endsWith(".json"))) await attempt(name, async () => {
         const job = await parse(await readFile(join(JOBS, name), "utf8"))
         if (!wasStarted(job)) return rm(fileOf(job), { force: true })
+        // The service ended before the file of an older job that had failed was removed: that one gives way.
+        const other = open.get(job.session), old = other && (job.step === "failed" ? job : other)
+        if (old) await rm(fileOf(old), { force: true })
+        if (old === job) return
         open.set(job.session, job)
         publishJob(job)
         all.push(job)
     })
-    all.filter(({ step }) => step !== "failed").forEach(goOn)
+    all.filter(job => job.step !== "failed" && lastJobOf(job.session) === job).forEach(goOn)
 }
