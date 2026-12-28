@@ -8,6 +8,7 @@ import { firstPrompt } from "./first-prompt.js"
 import { isWrapped, startSession } from "./gate.js"
 import { replaceManager, setParent } from "./hierarchy.js"
 import { ask, goThrough, send } from "./job-steps.js"
+import { mayBegin } from "./line.js"
 import { waitOrAsk } from "./missing.js"
 import { folderOf, jobKind, keepsAgent, saveJob, stopIfCalledOff } from "./jobs.js"
 import { Refusal } from "./requests.js"
@@ -16,6 +17,7 @@ import { replaceStarter } from "./starters.js"
 import { waitForFirstAnswer } from "./waiting.js"
 import { FOR_SUCCESSOR, FROM_SUCCESSOR, wipeList } from "./wipe-list.js"
 import { agreedPaths, alsoStays, notice, seenIn, wipeFor } from "./wipe.js"
+import { isOnlyWoken, rememberList, shownList } from "./woken.js"
 import { ownOf } from "../panel/own.js"
 
 const FOLDER_LINE = /^folder:[ \t]*(\/[^\r\n]*?)[ \t]*(?:\r?\n|$)/i
@@ -28,7 +30,7 @@ async function prepare(job) {
     job.files = folderOf(job.id)
     await mkdir(job.files, { recursive: true, mode: 0o700 })
     await writeFile(texts.original(job), await firstPrompt(transcriptOf(job.session).file))
-    await saveJob(job, { newSession: randomUUID() })
+    await saveJob(job, { newSession: job.successor ?? randomUUID() })
 }
 
 // In a swap the agent is asked by its manager, so both must be through before the text counts as missing.
@@ -182,5 +184,36 @@ const SWAP = [
     ["telling", "Its manager is told of the deletion", job => send(job, job.manager.id, () => notice(job)), true, true],
 ]
 
-jobKind("copy", goThrough(COPY, job => `Copied: the new session is ${job.newSession}.`))
-jobKind("swap", goThrough(SWAP, job => `Swapped: ${job.newSession} took its place.${job.more ?? ""}`))
+// What a copy or swap begins with, or why there can be none.
+export function sourceOf(id) {
+    const session = sessionOfId(id), manager = session?.manager && sessionOfId(session.manager)
+    if (!session) throw new Refusal(404, "This session isn't known.")
+    const { model, effort } = transcriptOf(id) ?? {}
+    if (!model || !effort || !session.folder) throw new Refusal(409, "The folder, model or effort of this session isn't known, so no other can be started like it.")
+    return { session: id, name: session.name, folder: session.folder, manager: manager ? { id: manager.id, name: manager.name } : null }
+}
+
+// Its successor will work in the folder, so .agent goes only if he said so. If the text names another folder, he is asked about it.
+export function agreedIn(list, sharedAgentFolder) {
+    const takesAgent = sharedAgentFolder === true, seen = seenIn({ ...list, delete: list.delete.filter(({ kind }) => kind !== "agent" || takesAgent) })
+    return { takesAgent, agreed: seen.seen, ...seen }
+}
+
+// One of several, when its turn comes. The list must still be the one he saw, but for what the swaps of its people did by waking it.
+async function begin(job) {
+    for (;;) {
+        const source = sourceOf(job.session), list = job.kind === "swap" ? await wipeList(job.session, null, job.among) : null
+        if (!list || list.digest === job.digest || isOnlyWoken(job.session, job.seenList, list)) {
+            mayBegin(job)
+            stopIfCalledOff(job)
+            return saveJob(job, { ...source, ...list && agreedIn(list, job.sharedAgentFolder) })
+        }
+        await saveJob(job, await ask(job, "list", { list: rememberList(list), text: "What would be deleted has changed" }, ({ digest, sharedAgentFolder }) => {
+            if (digest !== list.digest) throw new Refusal(409, "This isn't the list that was asked about.")
+            return { digest, sharedAgentFolder, seenList: shownList(job.session, digest), text: "Waits for its turn" }
+        }))
+    }
+}
+
+jobKind("copy", goThrough(COPY, job => `Copied: the new session is ${job.newSession}.`, begin))
+jobKind("swap", goThrough(SWAP, job => `Swapped: ${job.newSession} took its place.${job.more ?? ""}`, begin))
