@@ -5,6 +5,7 @@ import { starterOf } from "./starters.js"
 
 const records = new Map() // id: {transcript, subagents, holder, background, status, job, kept, published}
 const listeners = new Set()
+const batches = new Map() // id: several jobs that he started with one click, as the page sees them
 let hierarchy = { parents: new Map(), managers: new Map(), teamOf: new Map(), unread: ["hierarchy.json"] }
 // chat: what he does inside a chat window. buttons: the five buttons, and who is whose manager.
 export const allowed = { chat: false, buttons: false }
@@ -77,7 +78,7 @@ export const unreadTeams = () => hierarchy.unread
 export const sessionOfId = id => known(id) ? describe(id) : null
 export const holderOf = id => records.get(id)?.holder ?? null
 export const sessionIds = () => [...records.keys()]
-export const everything = () => ({ type: "sessions", ...allowed, sessions: sessionIds().filter(known).map(describe) })
+export const everything = () => ({ type: "sessions", ...allowed, sessions: sessionIds().filter(known).map(describe), batches: [...batches.values()] })
 export const onChange = listener => {
     listeners.add(listener)
     return () => listeners.delete(listener)
@@ -105,6 +106,12 @@ export const publishAll = () => sessionIds().forEach(publish)
 export function setJob(id, job) {
     record(id).job = job
     publish(id)
+}
+
+export function setBatch(batch) {
+    if (JSON.stringify(batches.get(batch.id)) === JSON.stringify(batch)) return
+    batch.isGone ? batches.delete(batch.id) : batches.set(batch.id, batch)
+    tell({ type: "batch", batch })
 }
 
 export function setKept(id, kept) {

@@ -4,6 +4,7 @@ import { createServer } from "node:http"
 import { extname, join } from "node:path"
 import { sendBackground } from "./backgrounds.js"
 import { sendLists } from "./batch-lists.js"
+import { callOffBatch, closeBatch, startBatch } from "./batches.js"
 import { sendConversation } from "./conversation.js"
 import { FRAMES_PORT, PORT } from "./config.js"
 import "./copy.js"
@@ -52,6 +53,9 @@ const API = [
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/swap$/, startSwap, { needs: "buttons" }],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/parent$/, changeParent, { needs: "buttons" }],
     ["POST", /^\/api\/batches\/list$/, sendLists],
+    ["POST", /^\/api\/batches$/, startBatch, { needs: "buttons" }],
+    ["POST", /^\/api\/batches\/([0-9a-f-]{36})\/cancel$/, callOffBatch, { needs: "buttons" }],
+    ["DELETE", /^\/api\/batches\/([0-9a-f-]{36})$/, closeBatch],
     ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/cancel$/, callOff, { needs: "buttons" }],
     ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/(approve|confirm|list|missing|resend)$/, answerJob, { needs: "buttons" }],
     ["GET", /^\/api\/files\/([0-9a-f-]{36})\/text$/, sendShownText],
