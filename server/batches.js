@@ -1,15 +1,16 @@
 // The buttons for several sessions at once. Each session has a job of its own, the same as from its box; a batch says which jobs belong
 // together, in which order they go, and what became of them. It lies in AGENT_SHOP_HOME/batches until he has read the outcome.
 import { randomUUID } from "node:crypto"
-import { mkdir, rename, rm, writeFile } from "node:fs/promises"
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { checkedIds, DONE } from "./batch-lists.js"
 import { SHOP_HOME } from "./config.js"
-import { callOffJob, jobOf, newJobs, onJobEnd } from "./jobs.js"
+import { callOffJob, jobOf, lastJobOf, newJobs, onJobEnd } from "./jobs.js"
 import { deliver } from "./messages.js"
 import { attempt } from "./queue.js"
 import { Refusal, sendJson } from "./requests.js"
-import { allowed, onChange, sessionOfId, setBatch } from "./sessions.js"
+import { allowed, known, onChange, sessionOfId, setBatch } from "./sessions.js"
+import { parse } from "./tail.js"
 import { notice } from "./wipe.js"
 
 const BATCHES = join(SHOP_HOME, "batches")
@@ -143,3 +144,27 @@ onChange(({ type, job, buttons }) => {
     if (type === "job" && job.needs && batches.has(job.batch)) goOn(batches.get(job.batch))
     if (type === "sessions" && buttons) for (const batch of batches.values()) if (batch.owed.length) goOn(batch)
 })
+
+// Before the jobs go on after a start of the service.
+export async function readBatches() {
+    await mkdir(BATCHES, { recursive: true, mode: 0o700 })
+    for (const name of (await readdir(BATCHES)).filter(name => name.endsWith(".json"))) await attempt(name, async () => {
+        const batch = await parse(await readFile(join(BATCHES, name), "utf8"))
+        batches.set(batch.id, batch)
+    })
+}
+// A job of a click that never came through isn't one.
+export const wasStarted = ({ batch, step }) => !batch || step !== "queued" || batches.has(batch)
+
+// Afterwards: what ended in the moment in which the service did is caught up on.
+export async function resumeBatches() {
+    for (const batch of batches.values()) {
+        for (const member of batch.members) if (!member.state && !jobIn(batch, member)) {
+            const { id } = member, job = lastJobOf(id)
+            Object.assign(member, { state: "failed", text: job?.batch === batch.id ? job.error : known(id) ? "The service ended in that moment; try again." : "The service ended in that moment, and the session isn't there any more." })
+        }
+        show(batch)
+        if (batch.text === null || batch.owed.length) goOn(batch)
+        else if (batch.isClosed) await forgetOrKeep(batch)
+    }
+}

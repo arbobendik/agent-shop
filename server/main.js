@@ -4,7 +4,7 @@ import { createServer } from "node:http"
 import { extname, join } from "node:path"
 import { sendBackground } from "./backgrounds.js"
 import { sendLists } from "./batch-lists.js"
-import { callOffBatch, closeBatch, startBatch } from "./batches.js"
+import { callOffBatch, closeBatch, readBatches, resumeBatches, startBatch, wasStarted } from "./batches.js"
 import { sendConversation } from "./conversation.js"
 import { FRAMES_PORT, PORT } from "./config.js"
 import "./copy.js"
@@ -101,7 +101,9 @@ function serve(port) {
 startPanels()
 await start()
 await renewPanels()
-await resumeJobs()
+await readBatches()
+await resumeJobs(wasStarted)
+await resumeBatches()
 await resumeKept()
 serve(PORT)
 serve(FRAMES_PORT)
