@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { test } from "node:test"
 import { answers, createCalls, listenAs } from "../panel/address.js"
 import { talk } from "../panel/lines.js"
-import { at, put } from "./world.js"
+import { at, ENVIRONMENT, put } from "./world.js"
 
 put("sockets/none")
 const file = name => at("sockets", name)
@@ -79,9 +79,11 @@ test("a folder whose process is there by now gets no second one", async () => {
     put("bin/systemd-run", `#!/bin/sh\necho started >> ${at("started")}\n`)
     chmodSync(at("bin/systemd-run"), 0o755)
     process.env.PATH = `${at("bin")}:${process.env.PATH}`
-    const { SOCKETS, startUnit } = await import("../panel/unit.js"), one = server()
+    const { SOCKETS, startUnit } = await import("../panel/unit.js"), { applySettings } = await import("../server/sessions.js"), one = server()
     mkdirSync(SOCKETS, { recursive: true })
     await listenAs(one, join(SOCKETS, "k"), at("k"))
+    assert.match(await startUnit(at("folder"), "k", "x"), /isn't started: .* must name a CLAUDE_CONFIG_DIR/)
+    applySettings({ environment: ENVIRONMENT })
     assert.equal(await startUnit(at("folder"), "k", "x"), null)
     assert.equal(existsSync(at("started")), false)
     one.close()
