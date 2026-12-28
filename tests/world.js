@@ -1,7 +1,7 @@
 // A small world of its own for a test: a configuration folder, a home of the service and work folders. Import it before the server's modules.
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { after } from "node:test"
@@ -25,6 +25,14 @@ export function put(name, text = "x") {
     mkdirSync(dirname(at(name)), { recursive: true })
     writeFileSync(at(name), text)
 }
+// No test ever reaches the real systemd, which would start real sessions with the owner's configuration: without a stand-in of its own a
+// test gets this one, whichever part of it runs alone.
+for (const name of ["systemd-run", "systemctl"]) {
+    put(`bin/${name}`, `#!/bin/sh\necho "A test has no ${name}." >&2\nexit 1\n`)
+    chmodSync(at("bin", name), 0o755)
+}
+process.env.PATH = `${at("bin")}:${process.env.PATH}`
+
 // A session that has been in these folders, one after the other.
 export function session(number, ...folders) {
     const line = cwd => JSON.stringify({ type: "user", sessionId: ID(number), timestamp: new Date().toISOString(), cwd, message: { role: "user", content: "x" } })
