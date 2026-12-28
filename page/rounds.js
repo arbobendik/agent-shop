@@ -9,7 +9,8 @@ const LOST = "The session ended before it read this.";
 
 // The same words to several sessions, once to each, at most three on their way at a time over all rounds. A round is {id, kind,
 // rows}, a row {id, name, key, since, state, text}: "waits" for its turn, "goes", "later" when the session reads it after its running
-// step, "done", "failed" when it surely wasn't given, or "unsure". Only the failed ones are tried again.
+// step, "done", "failed" when it surely wasn't given, or "unsure"; "asked" while the service looks up what became of it. Only the
+// failed ones are tried again.
 // `tell(id, kind, key)` sends; `ask(id, kind, key, since)` sends nothing and says what became of it by the service's own record;
 // `changed(rounds)` hears of every step.
 export function createRounds({ tell, ask, changed }, stored = []) {
@@ -45,11 +46,11 @@ export function createRounds({ tell, ask, changed }, stored = []) {
     goOn();
   }
 
-  // Only what the service surely never sent counts as failed.
+  // Only what the service's record says surely never went counts as failed.
   async function find({ kind, row }) {
-    wait(row, "goes", SLOWEST_MS, UNSURE);
+    wait(row, "asked", SLOWEST_MS, UNSURE);
     const answer = await ask(row.id, kind, row.key, row.since);
-    settle(row, answer.error && !answer.never ? { ...answer, maybe: true, isAway: true } : answer);
+    settle(row, answer.isRefused ? { isAway: true } : answer);
     goOn();
   }
 
@@ -64,7 +65,7 @@ export function createRounds({ tell, ask, changed }, stored = []) {
     // After a reload nothing is sent by itself, and the service is asked about what was on its way.
     resume() {
       for (const { row } of under("waits")) Object.assign(row, { state: "failed", text: UNSENT });
-      under("goes", "later", "unsure").forEach(find);
+      under("goes", "asked", "later", "unsure").forEach(find);
       changed(rounds);
     },
     // Whoever is still to get the same words gets them once.
@@ -94,11 +95,11 @@ export function createRounds({ tell, ask, changed }, stored = []) {
   };
 }
 
-const PARTS = [["still to go", "waits", "goes"], ["waiting to be read", "later"], ["not delivered", "failed"], ["uncertain", "unsure"]];
+const PARTS = [["still to go", "waits", "goes"], ["being looked up", "asked"], ["waiting to be read", "later"], ["not delivered", "failed"], ["uncertain", "unsure"]];
 // How a round stands: "5 of 7 delivered, 1 still to go".
 export function standing({ rows }) {
   const count = (states) => rows.filter(({ state }) => states.includes(state)).length;
   const parts = PARTS.map(([words, ...states]) => [count(states), words]).filter(([number]) => number);
   return [`${count(["done"])} of ${rows.length} delivered`, ...parts.map((part) => part.join(" "))].join(", ");
 }
-export const isOver = ({ rows }) => !rows.some(({ state }) => state === "waits" || state === "goes");
+export const isOver = ({ rows }) => !rows.some(({ state }) => ["waits", "goes", "asked"].includes(state));
