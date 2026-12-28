@@ -122,7 +122,7 @@ const answered = promise => promise.then(answer => answer, ({ status, message })
 // A deletion that has said what it takes, by a click at its box or as the last step of a swap.
 const taking = async (id, folder, kind = "wipe") => {
     const job = await newJob("test", { session: id, name: "taker", folder: at(folder), agreed: [at(folder, ".agent")] })
-    return Object.assign(job, { kind, step: "deleting" })
+    return Object.assign(job, { kind, step: "deleting", ...kind === "swap" && { deleting: true } })
 }
 jobKind("test", () => new Promise(() => {}))
 
@@ -141,6 +141,10 @@ test("while an .agent is being deleted nobody who uses it is copied or swapped, 
         await finishJob(jobOf(free), "")
         await finishJob(job, "")
     }
+    // A swap that only asks him in its last step deletes nothing yet.
+    const asking = Object.assign(await taking(one, "F", "swap"), { deleting: undefined })
+    assert.equal((await answered(click("copy", two))).status, 200)
+    for (const job of [jobOf(two), asking]) await finishJob(job, "")
     const since = Date.now(), as = { session: two, name: "x", folder: at("F") }, linked = { session: three, name: "x", folder: at("G") }
     await whileTaken({ id: one, name: "taker", folder: at("F") }, async () => rmSync(at("F/.agent"), { recursive: true }))
     for (const job of [as, linked]) assert.deepEqual([await takerOf(job, since), await takerOf(job, Date.now() + 1), await takerOf(job)], ["taker", null, null])
