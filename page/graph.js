@@ -1,5 +1,6 @@
 import { bestShape, extend, layout, linesOf } from "/layout.js";
 import { createActions } from "/actions.js";
+import { keepAim } from "/aim.js";
 import { createBox, updateBox } from "/box.js";
 import { drawTo, endDrawing, startDrawing } from "/draw.js";
 import { isSelected, select, selectMore, toggle } from "/selection.js";
@@ -177,7 +178,7 @@ export function showSessions(sessions) {
 let actionsOn = false;
 export const switchActions = (on) => (actionsOn = on);
 // The same as its button for these words, for several at once; answers what the service said.
-export const tellFrom = (id, kind) => boxes.get(id)?.actions.tell(kind) ?? { error: "It isn't shown any more." };
+export const tellFrom = (id, kind, key) => boxes.get(id)?.actions.tell(kind, key) ?? { error: "It isn't shown any more." };
 export const settleAction = (event) => boxes.get(event.id)?.actions.settled(event);
 
 export function showSession(session, managerName) {
@@ -371,4 +372,4 @@ GRAPH.addEventListener("pointerdown", (event) => {
   GRAPH.addEventListener("pointercancel", end, stop);
 });
 
-new ResizeObserver(() => view.fitted && shape && refit()).observe(GRAPH);
+new ResizeObserver(() => view.fitted && shape && keepAim(refit)).observe(GRAPH);

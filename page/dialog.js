@@ -1,3 +1,4 @@
+import { keepAim } from "/aim.js";
 import { element } from "/box.js";
 
 export const sizeOf = (bytes) => {
@@ -27,11 +28,11 @@ export function openDialog(title, doIt, act, { tone = "dangerous", leave = "Canc
   });
   node.addEventListener("close", () => node.remove());
   document.body.append(node);
-  node.showModal();
+  keepAim(() => node.showModal());
   return {
     // Fills the dialog; only now the coloured button can be pressed.
     fill(...parts) {
-      content.replaceChildren(...parts);
+      keepAim(() => content.replaceChildren(...parts));
       go.disabled = false;
     },
     // Another choice inside: what the coloured button says and how it looks.
@@ -39,7 +40,7 @@ export function openDialog(title, doIt, act, { tone = "dangerous", leave = "Canc
       go.textContent = label;
       go.className = `squircle ${next}`;
     },
-    fail: (text) => (trouble.textContent = text),
+    fail: (text) => keepAim(() => (trouble.textContent = text)),
     close: () => node.close(),
   };
 }
@@ -62,5 +63,5 @@ export function waysToGoOn(ways, changed) {
 // A job goes on or asks something else now: its question here is no more.
 export function closeAnswered({ id, needs }) {
   const node = document.querySelector(`dialog[data-job="${id}"]`);
-  if (node && node.dataset.needs !== needs) node.close();
+  if (node && node.dataset.needs !== needs) keepAim(() => node.close());
 }
