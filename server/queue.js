@@ -7,6 +7,27 @@ export const attempt = (key, job) => Promise.resolve().then(job).catch(error => 
     return null
 })
 
+// Lets so many of the jobs given to it run at once; the others wait in their order.
+export function atMost(many) {
+    const waiting = []
+    let running = 0
+    const next = () => running < many && waiting.shift()?.()
+    return async job => {
+        await new Promise(resolve => {
+            waiting.push(() => {
+                running++
+                resolve()
+            })
+            next()
+        })
+        const outcome = await job().then(value => ({ value }), error => ({ error }))
+        running--
+        next()
+        if (outcome.error) throw outcome.error
+        return outcome.value
+    }
+}
+
 // One job after another, each at most once in the queue.
 const queued = new Set()
 let last = Promise.resolve()
