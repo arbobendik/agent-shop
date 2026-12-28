@@ -5,10 +5,34 @@ const SECRET = document.querySelector("meta[name=agent-shop-secret]").content;
 
 const request = (path, options) => fetch(path, { ...options, headers: { "X-Agent-Shop-Secret": SECRET, "Content-Type": "application/json" } });
 
-// The service's answer as an object; one with `error`, a plain sentence, when it refused or didn't answer (then with `isAway`, too).
-export async function call(method, path, body) {
+async function ask(method, path, body) {
   const text = await request(path, { method, body: JSON.stringify(body) }).then((response) => response.text(), () => null);
   return text === null ? { error: "The service doesn't answer.", isAway: true } : JSON.parse(text || "{}");
+}
+
+// What takes longer than a moment doesn't keep its connection, of which a browser has only a few: the service gives a key, and the
+// answer comes on the stream.
+const awaited = new Map(); // key: what takes the answer
+function settle(key, answer) {
+  awaited.get(key)?.(answer);
+  awaited.delete(key);
+}
+// The stream can have told it before it was awaited, or while the page was cut off. A service that doesn't know it can't say either
+// that nothing was done.
+async function find(key) {
+  const { outcome, error, isAway } = await ask("GET", `/api/outcomes/${key}`);
+  if (outcome) settle(key, outcome);
+  else if (error && !isAway) settle(key, { error, maybe: true });
+}
+
+// The service's answer as an object; one with `error`, a plain sentence, when it refused or didn't answer (then with `isAway`, too).
+export async function call(method, path, body) {
+  const answer = await ask(method, path, body);
+  if (!answer.underway) return answer;
+  return new Promise((resolve) => {
+    awaited.set(answer.underway, resolve);
+    find(answer.underway);
+  });
 }
 
 async function readLines(body, onEvent) {
@@ -28,7 +52,8 @@ export async function listen(onEvent, onConnection) {
     const response = await request("/api/events").then((answer) => answer, () => null);
     if (response?.ok) {
       onConnection("open");
-      await readLines(response.body, onEvent);
+      [...awaited.keys()].forEach(find);
+      await readLines(response.body, (event) => (event.type === "outcome" ? settle(event.key, event.answer) : onEvent(event)));
       pause = FIRST_PAUSE_MS;
     }
     onConnection(response?.status === REFUSED ? "refused" : "lost");

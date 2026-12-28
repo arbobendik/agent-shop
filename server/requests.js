@@ -13,6 +13,12 @@ export class Refusal extends Error {
     }
 }
 
+// What the page hears of an error. Why the service itself failed stands in its log only.
+export function failureOf(error) {
+    if (!(error instanceof Refusal)) console.error(error)
+    return { error: error instanceof Refusal ? error.message : "The service failed; its log says why.", ...error.maybe && { maybe: true } }
+}
+
 export const rightHost = (request, port) => request.headers.host === `127.0.0.1:${port}`
 
 function sameSecret(given, secret) {
