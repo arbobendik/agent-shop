@@ -3,6 +3,7 @@ import { createHash } from "node:crypto"
 import { setTimeout as wait } from "node:timers/promises"
 import { itIsOff } from "./copy-texts.js"
 import { finishJob, isOpen, saveJob, stopIfCalledOff, Stopped } from "./jobs.js"
+import { aside, inTurn } from "./line.js"
 import { deliver, deliverAndFollow, NotTaken } from "./messages.js"
 import { attempt } from "./queue.js"
 import { allowed, sessionOfId } from "./sessions.js"
@@ -66,9 +67,11 @@ export async function askAsHim(job, id, write) {
 // wait: what else can settle the question while he is asked.
 export async function ask(job, needs, more, check, wait = waitForAnswer) {
     await saveJob(job, { needs, ...more })
-    const answer = await wait(job, needs, check)
-    await saveJob(job, { needs: null, draft: undefined, list: undefined })
-    return answer
+    return aside(job, async () => {
+        const answer = await wait(job, needs, check)
+        await saveJob(job, { needs: null, draft: undefined, list: undefined })
+        return answer
+    })
 }
 
 // A session that was started for a job lives on, however the job ends.
@@ -92,12 +95,21 @@ function off(job) {
     tellOff(job)
     return ` ${names(job)} will hear that the ${job.kind} is off.`
 }
-const calledOff = job => finishJob(job, `Called off. Nothing is deleted.${goesOn(job)}${off(job)}`, "off")
+export const calledOff = job => finishJob(job, `Called off. Nothing is deleted.${goesOn(job)}${off(job)}`, "off")
 
 // steps: [name, what the box says, what is done, whether it belongs to jobs with a manager only (true) or without one only
 // (false), whether it only tells the news: then all is done already, and a failure is no more than a part of the outcome].
-// After a restart a job goes on with the step it was in.
-export const goThrough = (steps, result) => async job => {
+// After a restart a job goes on with the step it was in. begin: what one of several does when its turn comes.
+export const goThrough = (steps, result, begin) => job => inTurn(job, async () => {
+    const missed = job.step === "queued" ? await begin(job).then(() => null, error => error) : null
+    if (missed instanceof CalledOff) return calledOff(job)
+    if (missed) throw missed
+    await goSteps(job, steps, result)
+}, error => {
+    if (error instanceof CalledOff) return calledOff(job)
+    throw new Error(`${error.message}${goesOn(job)}${off(job)}`)
+})
+async function goSteps(job, steps, result) {
     const mine = steps.filter(([, , , withManager]) => withManager === undefined || withManager === Boolean(job.manager))
     for (const [step, text, run, , isNews] of mine.slice(Math.max(0, mine.findIndex(([step]) => step === job.step)))) {
         if (job.calledOff && !isNews) return calledOff(job)

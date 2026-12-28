@@ -6,7 +6,7 @@ import { SHOP_HOME } from "./config.js"
 import { endSession } from "./gate.js"
 import { setParent } from "./hierarchy.js"
 import { eraseHistory, HISTORY } from "./history.js"
-import { ask } from "./job-steps.js"
+import { ask, calledOff } from "./job-steps.js"
 import { finishJob, isGoing, jobKind, mayGoOn, newJob, saveJob, stopIfCalledOff, Stopped } from "./jobs.js"
 import { inTurn, mayBegin } from "./line.js"
 import { deliver } from "./messages.js"
@@ -134,8 +134,7 @@ const ofOne = ({ name, session, folder }) => `Your session ${quoted(name)} (${se
 
 // One of several that he confirmed together. Its list is made anew when its turn comes; if it isn't exactly the one he saw, he is asked
 // at its box, and the others go on. Its manager hears of all together (batches.js).
-async function wipeInTurn(job, outside) {
-    if (job.needs) await saveJob(job, { needs: null, list: undefined })
+async function wipeInTurn(job) {
     while (job.step === "queued") {
         const list = await wipeList(job.session, null, { later: job.later })
         if (!list) throw new Error("This session isn't there any more.")
@@ -145,11 +144,11 @@ async function wipeInTurn(job, outside) {
             // From the next line on it can't be called off any more: nothing may come between these two.
             stopIfCalledOff(job)
             await saveJob(job, { step: "deleting", text: "Deleting", folder, process, manager, projects, agreed, ...seenIn(list) })
-        } else await saveJob(job, await outside(() => ask(job, "list", { list: rememberList(list), text: "What would be deleted has changed" }, ({ digest, sharedAgentFolder }) => {
+        } else await saveJob(job, await ask(job, "list", { list: rememberList(list), text: "What would be deleted has changed" }, ({ digest, sharedAgentFolder }) => {
             if (digest !== list.digest) throw new Refusal(409, "This isn't the list that was asked about.")
             agreedPaths(list, sharedAgentFolder)
             return { digest, seenList: shownList(job.session, digest), sharedAgentFolder, text: "Waits for its turn" }
-        })))
+        }))
     }
     if (job.step === "deleting") await saveJob(job, { more: alsoStays(await wipeFor(job)), step: "telling" })
     await finishJob(job, `${job.name} is deleted: ${amount(job.gone)}.${job.more}`)
@@ -157,9 +156,9 @@ async function wipeInTurn(job, outside) {
 
 jobKind("wipe", async job => {
     const { name, manager } = job
-    if (job.batch) return inTurn(job, outside => wipeInTurn(job, outside)).catch(error => {
+    if (job.batch) return inTurn(job, () => wipeInTurn(job), error => Promise.reject(error)).catch(error => {
         if (!(error instanceof CalledOff)) throw error
-        return finishJob(job, "Called off. Nothing is deleted.", "off")
+        return calledOff(job)
     })
     if (job.step === "new") await saveJob(job, { step: "deleting", text: "Deleting" })
     if (job.step === "deleting") {

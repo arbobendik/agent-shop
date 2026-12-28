@@ -2,6 +2,7 @@
 // words. The file can still come meanwhile; then the question closes by itself.
 import { askAsHim, send } from "./job-steps.js"
 import { saveJob } from "./jobs.js"
+import { aside } from "./line.js"
 import { Refusal } from "./requests.js"
 import { sessionOfId } from "./sessions.js"
 import { waitForFile } from "./waiting.js"
@@ -43,7 +44,9 @@ async function askHim(job, { who, role, what, isIt, accept, draft = "", before =
         if (choice === "as-me" && !canAskAsHim(who.id)) throw new Refusal(400, `${who.name} is held open by another program, so its process doesn't end with its turn.`)
         return { choice, value: choice === "write" ? await accept(text) : null }
     }
-    const result = await waitForFile(job, isIt, { needs: "missing", check })
-    await saveJob(job, { needs: null, missing: undefined, text: job.words })
-    return result
+    return aside(job, async () => {
+        const result = await waitForFile(job, isIt, { needs: "missing", check })
+        await saveJob(job, { needs: null, missing: undefined, text: job.words })
+        return result
+    })
 }
