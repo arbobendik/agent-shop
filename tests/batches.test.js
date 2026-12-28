@@ -7,7 +7,7 @@ import { at, ID, living, put, session, there } from "./world.js"
 
 put("home/hierarchy.json", "{}")
 put("home/locks/gate")
-const { newTranscript, readOn } = await import("../server/transcript.js"), { allowed, applySettings, everything, onChange, record, setHierarchy } = await import("../server/sessions.js")
+const { newTranscript, readOn } = await import("../server/transcript.js"), { allowed, applySettings, everything, onChange, record, sessionOfId, setHierarchy } = await import("../server/sessions.js")
 const { closeBatch, callOffBatch, readBatches, resumeBatches, startBatch, wasStarted } = await import("../server/batches.js"), { sendLists } = await import("../server/batch-lists.js"), { answerJob } = await import("../server/job-requests.js")
 const { callOff, jobOf, resumeJobs } = await import("../server/jobs.js"), { noticeMessage, wakeInChat } = await import("../server/messages.js")
 
@@ -60,6 +60,8 @@ const over = async id => {
     await until(() => shown(id).isOver)
     return shown(id).text
 }
+// Whether the page knows of the question. The job itself has it a moment earlier, before it is saved, and takes no answer yet.
+const asks = id => sessionOfId(id)?.job?.needs === "list"
 const agentOf = list => list.delete.find(({ kind }) => kind === "agent")
 const refused = (status, words) => error => error.status === status && words.test(error.message)
 const nothingRuns = ids => assert.ok(ids.every(id => !jobOf(id)) && (!there("home/jobs") || !readdirSync(at("home/jobs")).length))
@@ -119,13 +121,22 @@ test("one whose list has changed asks at its box, the others go on, and its answ
     const [one, two, three] = await made(["F1", "F2", "F3"]), all = await lists([one, two, three])
     put(`claude/file-history/${two}/x`)
     const id = await start(all)
-    await until(() => jobOf(two)?.needs === "list" && ended.length === 2)
+    await until(() => asks(two) && ended.length === 2)
     assert.deepEqual([ended, shown(id).members.map(({ state }) => state), shown(id).isOver], [[one, three], ["done", "asks", "done"], false])
     const { id: job, list } = jobOf(two)
     assert.ok(there(`claude/projects/p/${two}.jsonl`) && list.delete.some(({ path }) => path === at("claude/file-history", two)))
     await assert.rejects(ask(answerJob, [job, "list"], { digest: all[1].digest }), refused(409, /isn't the list/))
     await ask(answerJob, [job, "list"], { digest: list.digest })
     assert.equal(await over(id), "3 deleted.")
+})
+
+test("an answer counts from the moment in which the page hears of the question", async () => {
+    const ids = await made(["X1", "X2", "X3", "X4", "X5"]), all = await lists(ids), answered = []
+    for (const id of ids) put(`claude/file-history/${id}/x`)
+    const stop = onChange(({ type, job }) => type === "job" && job.needs === "list" && setImmediate(() => answered.push(ask(answerJob, [job.id, "list"], { digest: job.list.digest }))))
+    assert.equal(await over(await start(all)), "5 deleted.")
+    stop()
+    assert.deepEqual((await Promise.all(answered)).map(({ status }) => status), [200, 200, 200, 200, 200])
 })
 
 test("one that fails is named at the end, the others go on, and calling off takes what hasn't begun", async () => {
@@ -148,7 +159,7 @@ test("when the one before is called off, the .agent both use stays, and the last
     assert.deepEqual(all.map(list => Boolean(agentOf(list))), [false, true])
     const batch = await start(all)
     await ask(callOff, [jobOf(one).id])
-    await until(() => jobOf(two)?.needs === "list")
+    await until(() => asks(two))
     assert.deepEqual(jobOf(two).list.formerSessions.map(({ id }) => id), [one])
     await ask(answerJob, [jobOf(two).id, "list"], { digest: jobOf(two).list.digest, sharedAgentFolder: false })
     assert.equal(await over(batch), "1 deleted, 1 called off.")
@@ -203,7 +214,7 @@ test("a manager that asks him itself, still to be deleted, hears nothing yet, an
     const all = await lists([manager, one])
     put(`claude/file-history/${manager}/x`)
     const batch = await start(all)
-    await until(() => jobOf(manager)?.needs === "list" && ended.length === 1)
+    await until(() => asks(manager) && ended.length === 1)
     await wait(50)
     assert.deepEqual(sent, [])
     await ask(callOffBatch, [batch])
@@ -270,7 +281,7 @@ test("the lists of a swap: a shared .agent stays for whoever comes in the place 
         process = await living(Number(id.slice(0, 8)), at("M"))
     }
     const { batch } = await send(all.map(({ id, digest }) => ({ id, digest })))
-    await until(() => jobOf(two)?.needs === "list")
+    await until(() => asks(two))
     // Its person's swap wakes the manager, which gives it a process and more records: that isn't asked about.
     await until(() => jobOf(one)?.step === "writing")
     process.kill()
