@@ -136,7 +136,7 @@ const ofOne = ({ name, session, folder }) => `Your session ${quoted(name)} (${se
 // at its box, and the others go on. Its manager hears of all together (batches.js).
 async function wipeInTurn(job) {
     while (job.step === "queued") {
-        const list = await wipeList(job.session, null, { later: job.later })
+        const list = await wipeList(job.session, null, { later: job.among.later })
         if (!list) throw new Error("This session isn't there any more.")
         if (list.digest === job.digest || isOnlyWoken(job.session, job.seenList, list)) {
             const { folder, process, manager, projects } = list, agreed = agreedPaths(list, job.sharedAgentFolder)

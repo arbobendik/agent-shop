@@ -9,7 +9,7 @@ import { rememberList } from "./woken.js"
 
 const MOST = 200
 const SESSION = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
-export const DONE = { wipe: "deleted" }
+export const DONE = { wipe: "deleted", copy: "copied", swap: "swapped" }
 
 // People before their manager, and whoever works inside of another one's .agent before that one, so that the folder goes with the last
 // that needs it. Where both can't be, the first counts.
