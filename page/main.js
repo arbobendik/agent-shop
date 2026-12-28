@@ -14,6 +14,7 @@ import { listen } from "/stream.js";
 
 const CLOCK_MS = 15_000;
 const RELOADED = "reloaded";
+const SHOWS_ENDED = "shows-ended";
 const OFF = {
   "false false": "Read-only for now: messages and the buttons are not switched on yet",
   "true false": "The five buttons are not switched on yet",
@@ -34,7 +35,8 @@ const shown = new Set();
 let connection = "open";
 let chat = false;
 let buttons = false;
-let showsEnded = false;
+// Kept over a reload, so that ended sessions he has selected are still there.
+let showsEnded = sessionStorage.getItem(SHOWS_ENDED) === "yes";
 
 const leads = (id) => [...sessions.values()].some((session) => session.manager === id);
 const belongs = (session) => session.state !== "ended" || session.job || session.manager !== null || leads(session.id);
@@ -172,6 +174,7 @@ const EVENTS = {
 
 SHOW_ENDED.addEventListener("click", () => {
   showsEnded = !showsEnded;
+  sessionStorage.setItem(SHOWS_ENDED, showsEnded ? "yes" : "no");
   shown.clear();
   showEverything();
   fit(shownSessions());
