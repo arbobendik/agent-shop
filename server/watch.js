@@ -37,7 +37,8 @@ async function readTranscript(id, file) {
 }
 
 // What stands in the transcript now, without waiting for a notification.
-export const readAgain = id => inTurn(() => readTranscript(id, transcriptOf(id).file))
+// One that was deleted meanwhile has nothing more to say.
+export const readAgain = id => inTurn(() => transcriptOf(id) && readTranscript(id, transcriptOf(id).file))
 
 async function watchFolder(name) {
     const folder = join(PROJECTS, name)

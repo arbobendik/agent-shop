@@ -44,10 +44,15 @@ export async function send(job, id, write) {
     const text = await write(), message = { hash: hashOf(text), from: await endOf(id), at: Date.now() }
     await saveJob(job, { sending: true, message, needs: null })
     stopIfCalledOff(job)
-    const { outcome } = await deliverAndFollow(id, text, { wanted: () => isOpen(job) && allowed.buttons })
+    const { outcome } = await deliverAndFollow(id, text, { wanted: () => isOpen(job) && allowed.buttons }).catch(error => {
+        mustBeThere(id, nameOf(job, id))
+        throw error
+    })
     reads.set(keyOf(job, id), outcome)
     await saveJob(job, { sending: false, sent: true, informed: informed(job, id) })
-    if (!await waitFor(job, outcome)) throw new Error("The session ended before it had read the message.")
+    if (await waitFor(job, outcome)) return
+    mustBeThere(id, nameOf(job, id))
+    throw new Error("The session ended before it had read the message.")
 }
 
 // Asks with an input of his own: when the session's process has ended, it is started again with the text as its prompt. If
@@ -84,12 +89,13 @@ export async function ask(job, needs, more, check, wait = waitForAnswer) {
 // A session that was started for a job lives on, however the job ends.
 const goesOn = ({ newSession, started }) => started ? ` The new session ${sessionOfId(newSession)?.name ?? ""} (${newSession}) is there and goes on.` : ""
 const nameOf = (job, id) => id === job.session ? job.name : job.manager.name
-const names = job => job.informed.map(id => nameOf(job, id)).join(" and ")
+const stillThere = job => (job.informed ?? []).filter(id => transcriptOf(id))
+const names = job => stillThere(job).map(id => nameOf(job, id)).join(" and ")
 
 // Only who has read a message of the job hears that it is off, and only after that message: one that is still unread can't be
 // taken back.
 async function tellOff(job) {
-    for (const id of job.informed) await attempt(`Telling ${nameOf(job, id)} that the ${job.kind} is off`, async () => {
+    for (const id of stillThere(job)) await attempt(`Telling ${nameOf(job, id)} that the ${job.kind} is off`, async () => {
         const isRead = await (reads.get(keyOf(job, id)) ?? true)
         if (isRead) await deliver(id, itIsOff(job), { wanted: () => allowed.buttons })
     })
@@ -97,7 +103,7 @@ async function tellOff(job) {
 }
 // What the outcome of a job that ends before its time says about them.
 function off(job) {
-    if (!job.informed?.length || job.deleting) return ""
+    if (!stillThere(job).length || job.deleting) return ""
     if (!allowed.buttons) return ` ${names(job)} heard of the ${job.kind} and can't be told that it is off.`
     tellOff(job)
     return ` ${names(job)} will hear that the ${job.kind} is off.`
