@@ -7,13 +7,16 @@ import { wipeList } from "./wipe-list.js"
 
 const LONGEST_PROMPT = 200_000
 
-export const startCopy = async (request, response, [, id]) => sendJson(response, 200, { job: (await newJob("copy", sourceOf(id))).id })
+// It begins at once, unless another one needs the same session.
+const inLine = () => ({ step: "queued", batchAt: Date.now() })
+
+export const startCopy = async (request, response, [, id]) => sendJson(response, 200, { job: (await newJob("copy", { ...sourceOf(id), ...inLine() })).id })
 
 export async function startSwap(request, response, [, id], { digest, sharedAgentFolder }) {
     const list = await wipeList(id)
     if (!list) throw new Refusal(404, "This session isn't known.")
     if (list.digest !== digest) return sendJson(response, 409, { error: "What would be deleted has changed. Look at the new list.", ...list })
-    const job = await newJob("swap", { ...sourceOf(id), ...agreedIn(list, sharedAgentFolder) })
+    const job = await newJob("swap", { ...sourceOf(id), ...agreedIn(list, sharedAgentFolder), ...inLine() })
     sendJson(response, 200, { job: job.id })
 }
 

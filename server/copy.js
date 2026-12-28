@@ -202,10 +202,11 @@ export function agreedIn(list, sharedAgentFolder) {
     return { takesAgent, agreed: seen.seen, ...seen }
 }
 
-// One of several, when its turn comes. The list must still be the one he saw, but for what the swaps of its people did by waking it.
+// When its turn comes. For one of several the list must still be the one he saw, but for what the swaps of its people did by waking
+// it. One that he started at its box was compared at the click, and is again before the deletion.
 async function begin(job) {
     for (;;) {
-        const source = sourceOf(job.session), list = job.kind === "swap" ? await wipeList(job.session, null, job.among) : null
+        const source = sourceOf(job.session), list = job.kind === "swap" && job.batch ? await wipeList(job.session, null, job.among) : null
         if (!list || list.digest === job.digest || isOnlyWoken(job.session, job.seenList, list)) {
             mayBegin(job)
             stopIfCalledOff(job)
