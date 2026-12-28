@@ -5,6 +5,7 @@ import { isWrapped, startSession } from "./gate.js"
 import { keepText } from "./kept.js"
 import { sendThroughMessenger } from "./messenger.js"
 import { startOf, waitForEnd } from "./processes.js"
+import { atMost } from "./queue.js"
 import { readHolders } from "./registry.js"
 import { Refusal, sendJson } from "./requests.js"
 import { allowed, environment, holderOf, sessionOfId, tell, transcriptOf } from "./sessions.js"
@@ -166,9 +167,15 @@ export async function deliver(id, text, options) {
     return answer
 }
 
+// Each needs a process of its own for a moment; he can send them to many sessions at once, also from two windows.
+const fewAtOnce = atMost(3)
 export async function sendFixedText(request, response, [, id], { kind }) {
     if (!Object.hasOwn(TEXTS, kind ?? "")) throw new Refusal(400, "The message must be a warning or a praise.")
-    sendJson(response, 200, await deliver(id, TEXTS[kind], { his: true, wanted: () => allowed.buttons }))
+    const answer = await fewAtOnce(async () => {
+        if (!allowed.buttons) throw new Refusal(403, `Not sent: "buttons" was switched off meanwhile.`)
+        return deliver(id, TEXTS[kind], { his: true, wanted: () => allowed.buttons })
+    })
+    sendJson(response, 200, answer)
 }
 
 // What he sent last to each session: {text, answer}. A page that was loaded anew asks again what became of it.
