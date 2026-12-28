@@ -6,7 +6,7 @@ import { wipe } from "/wipe.js";
 
 const OUTCOME_MS = 8000;
 // While one of these goes on, no further click counts.
-const OCCUPIED = ["busy", "job"];
+const OCCUPIED = { busy: "Another message to it is on its way.", job: "A copy, swap or deletion of it is going on." };
 
 const send = (kind) => async (session, show) => {
   show("Sending", "busy");
@@ -14,13 +14,15 @@ const send = (kind) => async (session, show) => {
   if (answer.error) show(answer.error, "failed");
   else if (answer.waiting) show(answer.waiting, "waits");
   else show(`Delivered ${timeOfDay(answer.at)}`, "done");
+  return answer;
 };
 
 // The buttons of a box, in the order in which they stand there. run(session, show, manager) says how it went with show(text, state).
-const ACTIONS = [
+// forAll: its word in the bar for all selected.
+export const ACTIONS = [
   { name: "wipe", symbol: "close", label: "Delete for good", run: wipe },
-  { name: "warning", symbol: "stopped", label: "Final warning before deletion", run: send("warning") },
-  { name: "praise", symbol: "up", label: "Good job, continue", run: send("praise") },
+  { name: "warning", symbol: "stopped", label: "Final warning before deletion", forAll: "Warning", run: send("warning") },
+  { name: "praise", symbol: "up", label: "Good job, continue", forAll: "Good job", run: send("praise") },
   { name: "copy", symbol: "copy", label: "Copy into a new session", run: copy },
   { name: "swap", symbol: "swap", label: "Swap for a new session, then delete", run: swap },
 ];
@@ -43,7 +45,7 @@ export function createActions() {
     line.className = `line squircle ${next}`;
     line.hidden = !text;
     if (next === "waits") awaits = true;
-    for (const button of buttons) button.setAttribute("aria-disabled", String(OCCUPIED.includes(next)));
+    for (const button of buttons) button.setAttribute("aria-disabled", String(next in OCCUPIED));
     if (next === "done") fading = setTimeout(show, OUTCOME_MS, "", "");
   }
   const buttons = ACTIONS.map(({ name, symbol, label, run }, place) => {
@@ -51,7 +53,7 @@ export function createActions() {
     face.classList.add("face", "squircle");
     const button = element("button", { class: `${name} squircle`, tabindex: "-1", title: label }, face);
     button.style.setProperty("--place", place);
-    button.addEventListener("click", () => !OCCUPIED.includes(state) && run(session, show, manager));
+    button.addEventListener("click", () => !(state in OCCUPIED) && run(session, show, manager));
     return button;
   });
   // A longer work on this session: its present step with what he can do, until it is done or he has read that it failed.
@@ -86,6 +88,7 @@ export function createActions() {
       showJob(next.job);
       ACTIONS.forEach(({ label }, index) => buttons[index].setAttribute("aria-label", `${label}: ${next.name}`));
     },
+    tell: (kind) => (state in OCCUPIED ? { error: OCCUPIED[state] } : send(kind)(session, show)),
     // What became of a message that had to wait.
     settled({ type, at }) {
       if (!awaits) return;
