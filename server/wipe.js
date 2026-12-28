@@ -10,6 +10,7 @@ import { ask, calledOff } from "./job-steps.js"
 import { finishJob, isGoing, jobKind, mayGoOn, newJob, saveJob, stopIfCalledOff, Stopped } from "./jobs.js"
 import { inTurn, mayBegin } from "./line.js"
 import { deliver } from "./messages.js"
+import { swapReason } from "./neighbours.js"
 import { folderDoubt } from "./own-folder.js"
 import { programsIn } from "./processes.js"
 import { quoted } from "./quoted.js"
@@ -46,7 +47,9 @@ async function removeOne({ path, kind }, { id, folder, projects, successor, act 
     // The transcript goes last, so all has gone once; what somebody wrote anew stays, and the end tells it.
     if (doubt?.gone) return
     if (doubt) throw new Error(`${path} isn't touched: ${doubt.reason}`)
-    return sweep(path, { act, ...isAgent ? await agentRules(folder, successor) : {} })
+    const rules = isAgent ? await agentRules(folder, successor) : {}, reason = isAgent && await swapReason(id, folder)
+    if (reason) return { entries: 0, bytes: 0, kept: [{ path, reason }] }
+    return sweep(path, { act, ...rules })
 }
 
 // what: {id, folder, process, projects, agreed: the paths he saw, former: the ended sessions he saw, kept: the paths of which he
