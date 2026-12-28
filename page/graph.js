@@ -1,6 +1,8 @@
 import { bestShape, extend, layout, linesOf } from "/layout.js";
 import { createActions } from "/actions.js";
 import { createBox, updateBox } from "/box.js";
+import { drawTo, endDrawing, startDrawing } from "/draw.js";
+import { isSelected, select, selectMore, toggle } from "/selection.js";
 
 const MARGIN = 20;
 const LARGEST = 480;
@@ -14,6 +16,7 @@ const PAGE_PART = 0.8;
 const BEYOND_PLACES = 40;
 const BEYOND_EDGE = 8;
 const SETTLE_MS = 150;
+const BAR_GAP = 12;
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 const FIT = document.querySelector("#fit");
@@ -21,6 +24,7 @@ const GRAPH = document.querySelector("#graph");
 const WORLD = document.querySelector("#world");
 const LINES = document.querySelectorAll("#lines path");
 const ALONE = document.querySelector("#alone");
+const BAR = document.querySelector("#bar");
 
 const boxes = new Map();
 // smallest: the size below which boxes rather go on beyond the window; none when he wants to see everything.
@@ -47,7 +51,8 @@ const BEYOND = {
   left: { is: ({ x }) => view.left + (x + 0.5) * view.side < 0, go: [1, 0] },
   right: { is: ({ x }) => view.left + (x + 0.5) * view.side > GRAPH.clientWidth, go: [-1, 0] },
   top: { is: ({ y }) => view.top + (y + 0.5) * view.side < 0, go: [0, 1] },
-  bottom: { is: ({ y }) => view.top + (y + 0.5) * view.side > GRAPH.clientHeight, go: [0, -1] },
+  // With the bar for those selected a box counts as soon as the bar covers anything of it.
+  bottom: { is: ({ y }) => view.top + (y + (BAR.hidden ? 0.5 : 1)) * view.side > GRAPH.clientHeight - barHeight(), go: [0, -1] },
 };
 
 function showBeyond() {
@@ -70,7 +75,7 @@ function placeBeyond() {
     const room = (across ? clientWidth - offsetWidth : clientHeight - offsetHeight) - 2 * BEYOND_EDGE;
     const covers = (at) => {
       const x = across ? at : edge === "left" ? BEYOND_EDGE : clientWidth - offsetWidth - BEYOND_EDGE;
-      const y = !across ? at : edge === "top" ? BEYOND_EDGE : clientHeight - offsetHeight - BEYOND_EDGE;
+      const y = !across ? at : edge === "top" ? BEYOND_EDGE : clientHeight - offsetHeight - BEYOND_EDGE - barHeight();
       const shared = (start, size, other) => Math.max(0, Math.min(start + size, other + view.side) - Math.max(start, other));
       return spots.reduce((sum, spot) => sum + shared(x, offsetWidth, spot.x) * shared(y, offsetHeight, spot.y), 0) + Math.abs(at - BEYOND_EDGE - room / 2) / room;
     };
@@ -92,6 +97,13 @@ function settle() {
   WORLD.style.setProperty("--side", drawnSide);
   showAtRest();
 }
+
+// The bar for those selected lies over the graph's lower end.
+new ResizeObserver(() => {
+  GRAPH.style.setProperty("--bar", `${barHeight()}px`);
+  showAtRest();
+}).observe(BAR);
+const barHeight = () => (BAR.hidden ? 0 : BAR.offsetHeight + BAR_GAP);
 
 const room = () => ({ width: GRAPH.clientWidth - 2 * MARGIN, height: GRAPH.clientHeight - 2 * MARGIN });
 
@@ -164,6 +176,8 @@ export function showSessions(sessions) {
 
 let actionsOn = false;
 export const switchActions = (on) => (actionsOn = on);
+// The same as its button for these words, for several at once; answers what the service said.
+export const tellFrom = (id, kind) => boxes.get(id)?.actions.tell(kind) ?? { error: "It isn't shown any more." };
 export const settleAction = (event) => boxes.get(event.id)?.actions.settled(event);
 
 export function showSession(session, managerName) {
@@ -194,12 +208,24 @@ export function zoomStep(steps) {
 function bringIntoView({ x, y }) {
   const shift = (start, size) => Math.max(0, MARGIN - start) + Math.min(0, size - MARGIN - start - view.side);
   const across = shift(view.left + x * view.side, GRAPH.clientWidth);
-  const down = shift(view.top + y * view.side, GRAPH.clientHeight);
+  const down = shift(view.top + y * view.side, GRAPH.clientHeight - barHeight());
   if (!across && !down) return;
   view.left += across;
   view.top += down;
   view.fitted = false;
   showAtRest();
+}
+
+// Moves the graph, but no farther than to its last boxes, and these above the bar.
+function moveBy(right, down) {
+  const along = (by, start, size, whole) => (by > 0 ? Math.min(by, Math.max(0, MARGIN - start)) : Math.max(by, Math.min(0, size - MARGIN - start - whole)));
+  const across = along(right, view.left, GRAPH.clientWidth, placed.width * view.side);
+  const up = along(down, view.top, GRAPH.clientHeight - barHeight(), placed.height * view.side);
+  if (!across && !up) return;
+  view.left += across;
+  view.top += up;
+  view.fitted = false;
+  showView();
 }
 
 export const focusBox = (id) => boxes.get(id).open.focus({ preventScroll: true });
@@ -208,10 +234,27 @@ export function showBox(id) {
   bringIntoView(placed.boxes.get(id));
 }
 export const focusGraph = () => WORLD.querySelector('.open[tabindex="0"]')?.focus({ preventScroll: true });
-export const onOpen = (open, openPicture) => WORLD.addEventListener("click", ({ target }) => {
-  const box = target.closest(".box");
-  if (box && !target.closest(".actions")) (target.closest(".has-picture .background") ? openPicture : open)(box.dataset.id);
+export const onOpen = (open, openPicture) => WORLD.addEventListener("click", ({ target, shiftKey, ctrlKey, metaKey }) => {
+  const id = target.closest(".box")?.dataset.id;
+  if (!id || target.closest(".actions")) return;
+  if (shiftKey) return selectMore([id]);
+  if (ctrlKey || metaKey || drawsAlways) return toggle(id);
+  (target.closest(".has-picture .background") ? openPicture : open)(id);
 });
+
+// Whether dragging draws a box and a click selects, without a key.
+let drawsAlways = false;
+export function switchDrawing(on) {
+  drawsAlways = on;
+  GRAPH.classList.toggle("selects", on);
+}
+
+export function markSelected() {
+  for (const [id, { node, open }] of boxes) {
+    node.classList.toggle("is-selected", isSelected(id));
+    open.setAttribute("aria-description", isSelected(id) ? "Selected" : "");
+  }
+}
 
 // The menu of a box: the right mouse button, the menu key or Shift+F10. With the keyboard it opens at the box.
 export const onMenu = (open) => WORLD.addEventListener("contextmenu", (event) => {
@@ -241,10 +284,8 @@ function neighbour(id, [right, down]) {
 
 for (const [edge, { go: [right, down] }] of Object.entries(BEYOND)) {
   document.querySelector(`#beyond-${edge}`).addEventListener("click", () => {
-    view.left += right * GRAPH.clientWidth * PAGE_PART;
-    view.top += down * GRAPH.clientHeight * PAGE_PART;
-    view.fitted = false;
-    showAtRest();
+    moveBy(right * GRAPH.clientWidth * PAGE_PART, down * GRAPH.clientHeight * PAGE_PART);
+    placeBeyond();
   });
 }
 
@@ -258,6 +299,10 @@ WORLD.addEventListener("focusin", ({ target }) => {
 GRAPH.addEventListener("keydown", (event) => {
   const id = event.target.closest(".box")?.dataset.id;
   if (event.ctrlKey || event.altKey || event.metaKey || !id) return;
+  if (event.key === " " && event.target.matches(".open")) {
+    event.preventDefault();
+    if (!event.repeat) toggle(id);
+  }
   if (event.key === "+" || event.key === "-") {
     zoomStep(event.key === "+" ? 1 : -1);
     bringIntoView(placed.boxes.get(id));
@@ -265,7 +310,9 @@ GRAPH.addEventListener("keydown", (event) => {
   if (!ARROWS[event.key]) return;
   event.preventDefault();
   const next = neighbour(id, ARROWS[event.key]);
-  if (next) focusBox(next);
+  if (!next) return;
+  if (event.shiftKey) selectMore([id, next]);
+  focusBox(next);
 });
 
 GRAPH.addEventListener("wheel", (event) => {
@@ -278,23 +325,44 @@ GRAPH.addEventListener("wheel", (event) => {
   settling = setTimeout(settle, SETTLE_MS);
 }, { passive: false });
 
+// What drawing a box needs to know of the graph.
+const FOR_DRAWING = {
+  size: () => ({ width: GRAPH.clientWidth, height: GRAPH.clientHeight }),
+  boxes: () => placed.boxes,
+  toBoxes: ({ x, y }) => ({ x: (x - view.left) / view.side, y: (y - view.top) / view.side }),
+  toWindow: ({ x, y }) => ({ x: view.left + x * view.side, y: view.top + y * view.side }),
+  moveBy,
+};
+
 GRAPH.addEventListener("pointerdown", (event) => {
   if (event.button !== 0) return;
+  const draws = drawsAlways || event.shiftKey;
   const start = { x: event.clientX - view.left, y: event.clientY - view.top };
+  const inGraph = ({ clientX, clientY }) => {
+    const { left, top } = GRAPH.getBoundingClientRect();
+    return { x: clientX - left, y: clientY - top };
+  };
   const stop = new AbortController();
+  let moves = false;
   const move = ({ clientX, clientY, pointerId }) => {
-    if (!GRAPH.classList.contains("moving")) {
+    if (!moves) {
       if (Math.hypot(clientX - event.clientX, clientY - event.clientY) < DRAG_START) return;
-      GRAPH.classList.add("moving");
+      moves = true;
       GRAPH.setPointerCapture(pointerId);
-      view.fitted = false;
+      if (draws) startDrawing(FOR_DRAWING, inGraph(event));
+      else GRAPH.classList.add("moving");
     }
+    if (draws) return drawTo(inGraph({ clientX, clientY }));
+    view.fitted = false;
     view.left = clientX - start.x;
     view.top = clientY - start.y;
     showView();
   };
-  const end = () => {
+  const end = ({ type }) => {
     GRAPH.classList.remove("moving");
+    if (moves && draws) endDrawing();
+    // A click on empty ground: none.
+    if (!moves && type === "pointerup" && !event.target.closest(".box, button")) select([]);
     placeBeyond();
     stop.abort();
   };

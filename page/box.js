@@ -100,7 +100,7 @@ export function createBox() {
   const edge = element("div", { class: "edge squircle" }, front);
   const open = element("button", { class: "open", tabindex: "-1" });
   const node = element("article", { class: "box" },
-    element("div", { class: "halo squircle" }), element("div", { class: "rim squircle" }), field, open, edge);
+    element("div", { class: "halo squircle" }), element("div", { class: "ring squircle" }), element("div", { class: "rim squircle" }), field, open, edge, element("span", { class: "tick" }, icon("tick")));
   return { node, frames, show, open, front, backgroundAt: null };
 }
 
