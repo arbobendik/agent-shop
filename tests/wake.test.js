@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { chmodSync, mkdirSync, readFileSync, watch } from "node:fs"
 import { after, test } from "node:test"
-import { at, ID, living, put } from "./world.js"
+import { at, ENVIRONMENT, ID, living, put } from "./world.js"
 
 // Instead of systemd: that it was asked is written down, and the process is a living one.
 put("bin/systemd-run", `#!/bin/sh\necho > ${at("started/one")}\n`)
@@ -12,7 +12,7 @@ put("home/locks/gate")
 mkdirSync(at("started"))
 const { deliver, noticeMessage, sendHisText, wakeInChat } = await import("../server/messages.js"), { applySettings, record } = await import("../server/sessions.js")
 const { newTranscript, readOn } = await import("../server/transcript.js"), { Conversation } = await import("../panel/conversation.js")
-applySettings({ chat: true, buttons: true })
+applySettings({ chat: true, buttons: true, environment: ENVIRONMENT })
 after(() => setTimeout(process.exit, 500).unref())
 
 let number = 0
