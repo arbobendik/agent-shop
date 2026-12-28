@@ -1,11 +1,14 @@
 import "/squircle.js";
 import { showAsks } from "/asks.js";
 import { followPicture, openBoxPicture } from "/box-picture.js";
+import { settleRounds, showBar } from "/bar.js";
 import { closeAnswered } from "/dialog.js";
+import { giveUpDrawing } from "/draw.js";
 import { element, icon, look, STATES, TROUBLE } from "/box.js";
-import { fit, focusBox, markFound, onMenu, onOpen, settleAction, showBox, showSession, showSessions, switchActions, zoomStep } from "/graph.js";
+import { fit, focusBox, markFound, markSelected, onMenu, onOpen, settleAction, showBox, showSession, showSessions, switchActions, switchDrawing, zoomStep } from "/graph.js";
 import { chooseManager, openMenu } from "/menu.js";
 import { addEntry, compareHeard, noteHeard, openNew, openSession, PANEL_EVENTS, reconnect, settleMessage, showOpen } from "/open.js";
+import { allSelected, keepSelected, onSelected, select } from "/selection.js";
 import { listen } from "/stream.js";
 
 const CLOCK_MS = 15_000;
@@ -23,7 +26,7 @@ measureDot();
 addEventListener("resize", measureDot);
 
 const find = (id) => document.querySelector(`#${id}`);
-const [COUNTS, NOTICE, FOUND, SEARCH, SHOW_ENDED, NEWS] = ["counts", "notice", "found", "search", "show-ended", "news"].map(find);
+const [COUNTS, NOTICE, FOUND, SEARCH, SHOW_ENDED, NEWS, SELECT] = ["counts", "notice", "found", "search", "show-ended", "news", "select"].map(find);
 
 const sessions = new Map();
 const shown = new Set();
@@ -57,6 +60,12 @@ const COUNTERS = new Map(Object.entries(STATES).map(([state, word]) => {
   return [state, { button, number }];
 }));
 
+function showSelected() {
+  markSelected();
+  showBar(allSelected().filter((id) => shown.has(id)).map((id) => sessions.get(id)), buttons);
+}
+onSelected(showSelected);
+
 function showHeader() {
   const looks = shownSessions().map(look);
   for (const [state, { button, number }] of COUNTERS) {
@@ -73,12 +82,15 @@ function showHeader() {
   const hidden = found.filter((session) => !shown.has(session.id)).length;
   FOUND.textContent = SEARCH.value ? `${found.length - hidden} found${hidden ? `, ${hidden} more among the ended` : ""}` : "";
   markFound((id) => matches(sessions.get(id)));
+  showSelected();
   showOpen(sessions, chat);
 }
 
 function showEverything() {
   for (const session of sessions.values()) if (isShown(session)) shown.add(session.id);
   showSessions(shownSessions());
+  // Who isn't on the graph can't be selected: nothing happens to anyone he doesn't see.
+  keepSelected((id) => shown.has(id));
   showHeader();
 }
 
@@ -101,6 +113,7 @@ NEWS.lastElementChild.addEventListener("click", () => showNews("", null));
 function settle(event) {
   settleMessage(event);
   settleAction(event);
+  settleRounds(event);
 }
 
 const EVENTS = {
@@ -185,6 +198,28 @@ onMenu((id, x, y) => {
     ...(chat && session.folder && { "New conversation in its folder": () => openNew(session.folder).then((error) => error && showNews(error)) }),
     ...(buttons && { "Choose its manager": () => chooseManager(session, shownSessions().filter((other) => other !== session)) }),
   }, x, y);
+});
+const switchSelecting = (on) => {
+  SELECT.setAttribute("aria-pressed", String(on));
+  switchDrawing(on);
+};
+const selects = () => SELECT.getAttribute("aria-pressed") === "true";
+SELECT.addEventListener("click", () => switchSelecting(!selects()));
+
+// Keys for the graph as a whole, wherever the focus is, unless something else has a use for them there.
+const TAKEN = "input, textarea, select, dialog, [contenteditable], [role=menu], #tiles";
+document.addEventListener("keydown", (event) => {
+  const { key, target, ctrlKey, metaKey, altKey, repeat } = event;
+  if (altKey || repeat || event.defaultPrevented || target.closest(TAKEN) || document.querySelector("dialog[open]")) return;
+  if ((ctrlKey || metaKey) && key.toLowerCase() === "a") {
+    event.preventDefault();
+    select(shownSessions().filter(matches).map(({ id }) => id));
+  }
+  if (ctrlKey || metaKey) return;
+  if (key.toLowerCase() === "s") switchSelecting(!selects());
+  if (key !== "Escape" || giveUpDrawing()) return;
+  switchSelecting(false);
+  select([]);
 });
 document.addEventListener("open-session", ({ detail }) => openChat(detail));
 setInterval(() => {
