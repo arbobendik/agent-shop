@@ -61,10 +61,11 @@ async function foldersOfAll() {
 
 // {reason: why the folder's .agent stays, or null; ended: the others that worked there before; isLater: it stays only for sessions that go
 // after this one; before: those of gone that used it}. pid: the session's own process. among: when several are deleted, one after the
-// other, {gone: those before this one, which count as deleted already, later: those after it}. For a list only: directly before a
-// deletion only what is really gone counts.
-export async function neighbours(id, folder, pid, successor = null, { gone = [], later = [] } = {}) {
-    const own = [id, successor?.id, ...gone], { folders, unread } = await foldersOfAll(), holders = await readHolders()
+// other, {gone: those before this one, which count as deleted already, later: those after it}. When several are swapped, {isSwap, gone, later:
+// all others and their successors}: somebody goes on in the place of each. For a list only: directly before a deletion only what is really
+// gone counts.
+export async function neighbours(id, folder, pid, successor = null, { gone = [], later = [], isSwap = false } = {}) {
+    const before = isSwap ? [] : gone, own = [id, successor?.id, ...before], { folders, unread } = await foldersOfAll(), holders = await readHolders()
     const agent = await ifThere(realpath(join(folder, ".agent")), null)
     if (!agent) return { reason: null, ended: [], before: [] }
     const home = await realpath(folder), looked = new Map()
@@ -95,8 +96,8 @@ export async function neighbours(id, folder, pid, successor = null, { gone = [],
     unread.push(...(await unreadHolders()).map(pid => `The registry entry of process ${pid} can't be read.`), ...unreadTeams().map(name => `The team list ${name} can't be read.`))
     const reason = running.length ? `${running[0]} is running in this folder.` : member ? `${member.name} of the team ${member.team} belongs to this folder.`
         : unread.length ? `Whether another session needs it isn't certain: ${unread[0]}`
-        : after.length ? `${after[0]} is selected, too, and needs it until it is deleted itself.` : null
-    const before = []
-    for (const other of gone) if (await usesOne(folders.get(other) ?? [])) before.push({ id: other, name: sessions.find(({ id }) => id === other)?.name ?? other })
-    return { reason, isLater: !running.length && !member && !unread.length && after.length > 0, before, ended: reason ? [] : ended.map(({ id, name, title }) => ({ id, name, title })).sort((a, b) => a.id < b.id ? -1 : 1) }
+        : after.length ? `${after[0]} is selected, too, and ${isSwap ? "somebody goes on working there in its place" : "needs it until it is deleted itself"}.` : null
+    const used = []
+    for (const other of before) if (await usesOne(folders.get(other) ?? [])) used.push({ id: other, name: sessions.find(({ id }) => id === other)?.name ?? other })
+    return { reason, isLater: !running.length && !member && !unread.length && after.length > 0, before: used, ended: reason ? [] : ended.map(({ id, name, title }) => ({ id, name, title })).sort((a, b) => a.id < b.id ? -1 : 1) }
 }
