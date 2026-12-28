@@ -122,6 +122,20 @@ test("whoever is below the old session is below the new one from the moment in w
     assert.equal(manager, ID(111))
 })
 
+test("ticked, but another swap in the folder is under way, also after a restart: he is asked, and .agent stays", async () => {
+    applySettings({ buttons: true })
+    const job = await onDisk(120, { takesAgent: true }), other = await onDisk(130, { folder: at("T120"), name: "other" })
+    await resumeJobs()
+    await until(() => asked(job) === "confirm" && asked(other) === "confirm")
+    await giveAnswer(job.id, "confirm", true)
+    await until(() => asked(job) === "list")
+    const { digest, keep } = sessionOfId(job.session).job.list
+    assert.equal(keep.find(({ path }) => path === at("T120/.agent")).reason, "other is being swapped and needs it.")
+    await giveAnswer(job.id, "list", { digest })
+    await until(() => isGone(job))
+    assert.ok(has(120, "HANDOVER.md"))
+})
+
 test("another folder, not ticked: he is asked before the old .agent goes", async () => {
     const job = await onDisk(60, { takesAgent: false, agreed: [file(60)], seen: [file(60)] }, "T61")
     await resumeJobs()
