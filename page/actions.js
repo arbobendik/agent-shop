@@ -23,8 +23,8 @@ export const ACTIONS = [
   { name: "wipe", symbol: "close", label: "Delete for good", forAll: "Delete", run: wipe },
   { name: "warning", symbol: "stopped", label: "Final warning before deletion", forAll: "Warning", run: send("warning") },
   { name: "praise", symbol: "up", label: "Good job, continue", forAll: "Good job", run: send("praise") },
-  { name: "copy", symbol: "copy", label: "Copy into a new session", run: copy },
-  { name: "swap", symbol: "swap", label: "Swap for a new session, then delete", run: swap },
+  { name: "copy", symbol: "copy", label: "Copy into a new session", forAll: "Copy", run: copy },
+  { name: "swap", symbol: "swap", label: "Swap for a new session, then delete", forAll: "Swap", run: swap },
 ];
 
 // Buttons and the line above them that says what became of a click. They belong to the page: nothing of an agent's

@@ -3,9 +3,9 @@ import { openDialog } from "/dialog.js";
 import { call } from "/stream.js";
 import { confirmWithList } from "/wipe.js";
 
-const stepsAhead = (...steps) => element("ol", { class: "steps-ahead" }, ...steps.map((step) => element("li", {}, step)));
+export const stepsAhead = (...steps) => element("ol", { class: "steps-ahead" }, ...steps.map((step) => element("li", {}, step)));
 
-const STARTS = "A new session starts with exactly this text, with the same model and effort, in the same folder unless the text names another one.";
+export const STARTS = "A new session starts with exactly this text, with the same model and effort, in the same folder unless the text names another one.";
 const ASKS = "Its first turn can't ask you; what needs permission is refused there. Your next message to it opens the questions.";
 const starts = ({ asks }) => (asks ? `${STARTS} ${ASKS}` : STARTS);
 const woken = ({ name, state }) => (state === "ended" ? [element("p", {}, `${name} has ended. It is woken up for this.`)] : []);
