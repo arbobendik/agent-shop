@@ -1,3 +1,4 @@
+import "./first.js"
 import { randomBytes } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { createServer } from "node:http"
