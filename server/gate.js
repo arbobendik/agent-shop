@@ -9,6 +9,7 @@ import { alone, readLock, writeLock } from "./locks.js"
 import { withMode } from "./modes.js"
 import { readIfThere, startedOn, startOf, waitForEnd } from "./processes.js"
 import { readHolders, unreadHolders } from "./registry.js"
+import { testDoubt } from "./test-home.js"
 
 const STARTS = join(SHOP_HOME, "starts")
 const STREAMING = ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
@@ -62,9 +63,11 @@ export const startSession = ({ id, folder, model, effort, mode, wrapped, prompt,
     const line = JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "text", text: prompt }] }, parent_tool_use_id: null, session_id: "" })
     await writeFile(`${files}.prompt`, wrapped ? `${line}\n` : prompt, { mode: 0o600 })
     if (wrapped) await writeFile(`${files}.wrapped`, "", { mode: 0o600 })
-    const variables = { CLAUDE_CODE_AUTO_COMPACT_WINDOW: COMPACT_AT, CLAUDE_CODE_EFFORT_LEVEL: effort }
+    const variables = { CLAUDE_CODE_AUTO_COMPACT_WINDOW: COMPACT_AT, CLAUDE_CODE_EFFORT_LEVEL: effort }, given = wrapped ? { ...variables, ...environment, ...editor.environment } : environment
+    const doubt = testDoubt(given)
+    if (doubt) throw new Error(`Nothing is started: ${doubt}`)
     await run("systemd-run", [
-        ...unitArguments(unit, folder, wrapped ? { ...variables, ...environment, ...editor.environment } : environment, files),
+        ...unitArguments(unit, folder, given, files),
         "--", ...wrapped ? [editor.wrapper] : [], CLAUDE_PROGRAM, ...withMode(["-p", "--model", model, "--effort", effort,
         // His settings would outrank variables given otherwise. The wrapper has settings of its own and ignores his.
         ...wrapped ? STREAMING : ["--settings", JSON.stringify({ ...settings, env: { ...variables, ...settings.env } })],

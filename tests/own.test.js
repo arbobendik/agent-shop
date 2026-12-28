@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process"
 import { chmodSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { after, test } from "node:test"
-import { at, ID, living, put } from "./world.js"
+import { at, ENVIRONMENT, ID, living, put } from "./world.js"
 
 // Instead of systemd: the start line is written down, and the process is a living one. With --scope the program itself follows.
 put("bin/systemd-run", `#!/bin/sh\nfor part; do printf '%s\\n' "$part"; done > ${at("line")}\n[ "$2" = --scope ] || exit 0\nuntil [ "$1" = -- ]; do shift; done\nshift\nexec "$@"\n`)
@@ -112,7 +112,7 @@ test("no way of waking a session leaves its mode to his default, whatever the co
         assert.equal(own.mode, mode, what)
         for (const more of given) assert.deepEqual(modes(startedAs(number, ...more).split(" ")), [`--permission-mode=${mode}`], `${what}: ${more}`)
         for (const resume of [true, false]) {
-            await startSession({ id: ID(100 + second++), folder: at("claude"), model: "m", effort: "low", mode: own.mode, prompt: "x", resume })
+            await startSession({ id: ID(100 + second++), folder: at("claude"), model: "m", effort: "low", mode: own.mode, prompt: "x", resume, environment: ENVIRONMENT })
             assert.deepEqual(modes(readFileSync(at("line"), "utf8").split("\n")), [`--permission-mode=${mode}`], what)
         }
     }
