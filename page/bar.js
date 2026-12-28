@@ -1,6 +1,6 @@
 import { ACTIONS } from "/actions.js";
 import { keepAim } from "/aim.js";
-import { batchLine, wipeAll } from "/batch.js";
+import { batchLine, copyAll, swapAll, wipeAll } from "/batch.js";
 import { element, icon } from "/box.js";
 import { focusGraph, tellFrom } from "/graph.js";
 import { createLine } from "/news.js";
@@ -14,14 +14,14 @@ const OUTCOME_MS = 8000;
 const LEAVING_MS = 5000;
 const FOR_ALL = ACTIONS.filter(({ forAll }) => forAll);
 // These ask first, in one popup for all; the others are words that go at once.
-const ASKS_FIRST = { wipe: wipeAll };
+const ASKS_FIRST = { wipe: wipeAll, copy: copyAll, swap: swapAll };
 
 const BAR = document.querySelector("#bar");
 const news = element("ul", { class: "news squircle", role: "status", hidden: "" });
 const count = element("strong", {});
 const buttons = FOR_ALL.map(({ name, symbol, label, forAll }) => {
   const button = element("button", { class: `${name} squircle`, title: `${label}: all selected` }, icon(symbol), forAll);
-  button.addEventListener("click", () => (ASKS_FIRST[name] ? ASKS_FIRST[name](chosen) : rounds.start(name, chosen)));
+  button.addEventListener("click", () => (ASKS_FIRST[name] ? ASKS_FIRST[name](chosen.map(({ id }) => id), known) : rounds.start(name, chosen)));
   return button;
 });
 const none = element("button", { class: "none squircle", title: "Select none (Escape)" }, "None");
@@ -35,6 +35,8 @@ none.addEventListener("click", () => {
 for (const type of ["pointerdown", "wheel"]) BAR.addEventListener(type, (event) => event.stopPropagation());
 
 let chosen = [];
+// All sessions the page knows, by id.
+let known = new Map();
 let told = [];
 // What the service does for several, by its id; what is over, too, until he closes it.
 const batches = new Map();
@@ -57,7 +59,7 @@ const lineOf = (round) => {
 };
 
 function showNews() {
-  const all = [...told.map(lineOf), ...[...batches.values()].map(batchLine)];
+  const all = [...told.map(lineOf), ...[...batches.values()].map((batch) => batchLine(batch, known))];
   for (const id of [...lines.keys()].filter((id) => !all.some((line) => line.id === id))) {
     lines.get(id).node.remove();
     lines.delete(id);
@@ -108,9 +110,10 @@ export function showBatches(all) {
 export const settleRounds = (event) => rounds.settled(event);
 
 // What stands in the bar: these sessions, and the buttons if they are switched on.
-export function showBar(sessions, switchedOn) {
-  const words = `${sessions.length} selected`;
-  chosen = sessions;
+export function showBar(ids, switchedOn, sessions) {
+  const words = `${ids.length} selected`;
+  known = sessions;
+  chosen = ids.map((id) => sessions.get(id));
   count.title = chosen.map(({ name }) => name).join("\n");
   if (count.textContent === words && buttons.every((button) => button.hidden === !switchedOn)) return;
   keepAim(() => {

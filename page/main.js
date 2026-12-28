@@ -63,7 +63,7 @@ const COUNTERS = new Map(Object.entries(STATES).map(([state, word]) => {
 
 function showSelected() {
   markSelected();
-  showBar(allSelected().filter((id) => shown.has(id)).map((id) => sessions.get(id)), buttons);
+  showBar(allSelected().filter((id) => shown.has(id)), buttons, sessions);
 }
 onSelected(showSelected);
 
