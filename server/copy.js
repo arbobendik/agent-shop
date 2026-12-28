@@ -6,13 +6,13 @@ import { isDecision, newDecision, waitForProof } from "./approvals.js"
 import * as texts from "./copy-texts.js"
 import { firstPrompt } from "./first-prompt.js"
 import { isWrapped, startSession } from "./gate.js"
-import { replaceManager, setParent } from "./hierarchy.js"
+import { readHierarchy, replaceManager, setParent } from "./hierarchy.js"
 import { ask, goThrough, mustBeThere, send } from "./job-steps.js"
 import { mayBegin } from "./line.js"
 import { waitOrAsk } from "./missing.js"
 import { folderOf, jobKind, keepsAgent, saveJob, stopIfCalledOff } from "./jobs.js"
 import { Refusal } from "./requests.js"
-import { environment, holderOf, sessionOfId, transcriptOf } from "./sessions.js"
+import { environment, holderOf, sessionOfId, setHierarchy, transcriptOf } from "./sessions.js"
 import { replaceStarter } from "./starters.js"
 import { waitForFirstAnswer } from "./waiting.js"
 import { FOR_SUCCESSOR, FROM_SUCCESSOR, wipeList } from "./wipe-list.js"
@@ -141,6 +141,8 @@ async function deleteOld(job) {
         }
     }
     await replaceManager(job.session, job.newSession)
+    // The next one can be one of its people, and must not go to the old one.
+    setHierarchy(await readHierarchy())
     await replaceStarter(job.session, job.newSession)
     await saveJob(job, { more: alsoStays(await wipeFor(job, successor)) })
 }

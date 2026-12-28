@@ -106,6 +106,22 @@ test("ticked: what the old session left goes, what the successor made stays", as
     assert.ok(!has(50, "HANDOVER.md") && has(50, "new.md"))
 })
 
+test("whoever is below the old session is below the new one from the moment in which the swap is over", async () => {
+    applySettings({ buttons: true })
+    const job = await onDisk(110, { takesAgent: false })
+    answers(112, at("T112"))
+    put("home/hierarchy.json", JSON.stringify({ parents: { [ID(112)]: ID(110) } }))
+    await until(() => sessionOfId(ID(112))?.manager === ID(110))
+    let manager
+    const stop = onChange(({ type, job: { session, step } = {} }) => type === "job" && session === job.session && step === "done" && (manager = sessionOfId(ID(112)).manager))
+    await resumeJobs()
+    await until(() => asked(job) === "confirm")
+    await giveAnswer(job.id, "confirm", true)
+    await until(() => manager)
+    stop()
+    assert.equal(manager, ID(111))
+})
+
 test("another folder, not ticked: he is asked before the old .agent goes", async () => {
     const job = await onDisk(60, { takesAgent: false, agreed: [file(60)], seen: [file(60)] }, "T61")
     await resumeJobs()
