@@ -6,8 +6,10 @@ const SECRET = document.querySelector("meta[name=agent-shop-secret]").content;
 const request = (path, options) => fetch(path, { ...options, headers: { "X-Agent-Shop-Secret": SECRET, "Content-Type": "application/json" } });
 
 async function ask(method, path, body) {
-  const text = await request(path, { method, body: JSON.stringify(body) }).then((response) => response.text(), () => null);
-  return text === null ? { error: "The service doesn't answer.", isAway: true } : JSON.parse(text || "{}");
+  const response = await request(path, { method, body: JSON.stringify(body) }).then((response) => response, () => null);
+  const text = await response?.text().then((text) => text, () => null);
+  if (typeof text !== "string") return { error: "The service doesn't answer.", isAway: true };
+  return { ...JSON.parse(text || "{}"), ...(!response.ok && { isRefused: true }) };
 }
 
 // What takes longer than a moment doesn't keep its connection, of which a browser has only a few: the service gives a key, and the
@@ -25,7 +27,8 @@ async function find(key) {
   else if (error && !isAway) settle(key, { error, maybe: true });
 }
 
-// The service's answer as an object; one with `error`, a plain sentence, when it refused or didn't answer (then with `isAway`, too).
+// The service's answer as an object; one with `error`, a plain sentence, when it refused (then with `isRefused`, too) or didn't
+// answer (`isAway`).
 export async function call(method, path, body) {
   const answer = await ask(method, path, body);
   if (!answer.underway) return answer;
