@@ -11,9 +11,10 @@ import "./copy.js"
 import { answerJob, startCopy, startSwap } from "./job-requests.js"
 import { callOff, resumeJobs } from "./jobs.js"
 import { resumeKept, takeBack } from "./kept.js"
-import { sendFixedText, sendHisText } from "./messages.js"
+import { sendHisText } from "./messages.js"
+import { sendOutcome } from "./outcomes.js"
 import { changeParent } from "./parents.js"
-import { apiRefusal, COMMON_HEADERS, LARGEST_BODY, readBody, Refusal, rightHost, sendJson } from "./requests.js"
+import { apiRefusal, COMMON_HEADERS, failureOf, LARGEST_BODY, readBody, Refusal, rightHost, sendJson } from "./requests.js"
 import { sendSeenPicture } from "./seen.js"
 import { allowed, everything } from "./sessions.js"
 import { openShownFile, sendShownFile, sendShownText } from "./shown-files.js"
@@ -60,6 +61,7 @@ const API = [
     ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/(approve|confirm|list|missing|resend)$/, answerJob, { needs: "buttons" }],
     ["GET", /^\/api\/files\/([0-9a-f-]{36})\/text$/, sendShownText],
     ["POST", /^\/api\/files\/([0-9a-f-]{36})\/open$/, openShownFile, { needs: "chat" }],
+    ["GET", /^\/api\/outcomes\/([0-9a-f-]{36})$/, sendOutcome],
     ...PANEL_API,
 ]
 const FRAMES = [
@@ -92,7 +94,7 @@ async function answer(request, response, port) {
 
 function serve(port) {
     createServer((request, response) => answer(request, response, port).catch(error => {
-        if (!(error instanceof Refusal)) console.error(error)
+        const failure = failureOf(error)
         if (response.headersSent) return response.destroy()
         sendJson(response, error.status ?? 500, { error: error instanceof Refusal ? error.message : "The service failed; its log says why." })
     })).listen(port, "127.0.0.1")

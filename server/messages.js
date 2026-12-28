@@ -4,6 +4,7 @@ import { rm } from "node:fs/promises"
 import { isWrapped, startSession } from "./gate.js"
 import { keepText } from "./kept.js"
 import { sendThroughMessenger } from "./messenger.js"
+import { answerInTime } from "./outcomes.js"
 import { startOf, waitForEnd } from "./processes.js"
 import { atMost } from "./queue.js"
 import { readHolders } from "./registry.js"
@@ -186,12 +187,12 @@ export async function sendFixedText(request, response, [, id], { kind }) {
 const lastSaid = new Map()
 const UNKNOWN = "Nobody knows whether this arrived, because the service was started anew meanwhile. Look into the conversation before you send it again."
 
-export async function sendHisText(request, response, [, id], { text, when, again }) {
+export const sendHisText = (request, response, [, id], { text, when, again }) => answerInTime(response, async () => {
     if (again && lastSaid.get(id)?.text !== text) throw new Refusal(409, UNKNOWN)
     if (when !== "turn-end") {
         if (!again) lastSaid.set(id, { text, answer: deliver(id, text, { his: true, words: true, wanted: () => allowed.chat }) })
-        return sendJson(response, 200, await lastSaid.get(id).answer)
+        return lastSaid.get(id).answer
     }
     await keepText(id, text)
-    sendJson(response, 200, { kept: true })
-}
+    return { kept: true }
+})
