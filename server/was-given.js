@@ -26,6 +26,20 @@ export const lastWords = (id, since) => withTranscript(id, async (handle, size) 
     return words
 })
 
+const BACK = 32 << 20
+// When a text was read, and when it came into the inbox, since a time. isWhole: whether all since then was looked at.
+export const findSince = (id, text, since) => withTranscript(id, async (handle, size) => {
+    const from = Math.max(0, size - BACK), found = { readAt: null, queuedAt: null, isWhole: from === 0 }
+    await eachLine(handle, from, size, async line => {
+        const entry = await parse(line).then(value => value, () => null), at = Date.parse(entry?.timestamp)
+        if (at < since) found.isWhole = true
+        const isQueued = entry?.type === "queue-operation" && entry.operation === "enqueue", isRead = entry?.type === "user" || entry?.type === "attachment" && entry.attachment.type === "queued_command"
+        if (!(at >= since) || !isQueued && !isRead || broughtText(entry) !== text) return
+        found[isQueued ? "queuedAt" : "readAt"] ??= at
+    })
+    return found
+})
+
 // Whether a text for which isIt says yes stands behind the position from.
 export const wasGiven = (id, from, isIt) => withTranscript(id, async (handle, size) => {
     let found = false
