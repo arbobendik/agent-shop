@@ -5,7 +5,7 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promise
 import { join } from "node:path"
 import { checkedIds, DONE } from "./batch-lists.js"
 import { SHOP_HOME } from "./config.js"
-import { callOffJob, jobOf, lastJobOf, newJobs, onJobEnd } from "./jobs.js"
+import { callOffJob, isGoing, jobOf, lastJobOf, newJobs, onJobEnd } from "./jobs.js"
 import { deliver } from "./messages.js"
 import { attempt } from "./queue.js"
 import { Refusal, sendJson } from "./requests.js"
@@ -96,8 +96,10 @@ export async function closeBatch(request, response, [, id]) {
 const names = members => members.map(({ name, text }) => `${name}, because: ${text}`).join(" ")
 function outcome({ kind, members, told }) {
     const by = state => members.filter(member => member.state === state), failed = by("failed"), off = by("off").length
-    return [`${by("done").length} ${DONE[kind]}${off ? `, ${off} called off` : ""}${failed.length ? `, ${failed.length} not: ${names(failed)}` : "."}`, ...told].join(" ")
+    return [`${by("done").length} ${DONE[kind]}${off ? `, ${off} called off` : ""}${failed.length ? `, ${failed.length} not: ${names(failed)}` : "."}`, ...told].filter(Boolean).join(" ")
 }
+
+const owing = ({ owed }) => [...new Map(owed.map(({ manager }) => [manager.id, manager.name]))].map(([id, name]) => isGoing(id) ? `${name} is told if it isn't deleted itself.` : `${name} is told when "buttons" is switched on again.`)
 
 // Tells each manager once of all its deleted people, when nothing goes on any more but what waits for an answer of his. One that was
 // deleted itself hears nothing, and one that still may be waits. What a restart cut off isn't sent again.
@@ -106,18 +108,24 @@ async function goOn(batch) {
     if (telling.has(batch)) return void telling.set(batch, true)
     if (batch.members.some(member => !member.state && !jobIn(batch, member)?.needs)) return
     telling.set(batch, false)
-    const memberOf = id => batch.members.find(member => member.id === id)
+    const isGone = id => batch.members.some(member => member.id === id && member.state === "done")
     for (const [id, people] of Object.entries(Object.groupBy(batch.owed, ({ manager }) => manager.id))) {
-        const its = memberOf(id), { name } = people[0].manager
-        if (its && !its.state || !allowed.buttons && its?.state !== "done") continue
-        batch.owed = batch.owed.filter(({ manager }) => manager.id !== id)
-        if (its?.state === "done") continue
+        const { name } = people[0].manager, owed = batch.owed
+        if (!owed.includes(people[0]) || isGoing(id) || !allowed.buttons && !isGone(id)) continue
+        batch.owed = owed.filter(({ manager }) => manager.id !== id)
+        if (isGone(id)) continue
         // Until it is known, this stands there.
         const place = batch.told.push(`${name} may not have heard of it.`) - 1
         await keep(batch)
+        // His click on it came in this moment.
+        if (isGoing(id)) {
+            batch.owed = [...people, ...batch.owed]
+            batch.told[place] = ""
+            continue
+        }
         batch.told[place] = await deliver(id, notice(people), { wanted: () => allowed.buttons }).then(({ delivered }) => `${name} ${delivered ? "is told" : "will read it after the running step"}.`, error => `${name} isn't told: ${error.message}`)
     }
-    if (batch.members.every(({ state }) => state)) batch.text = outcome(batch) + batch.owed.map(({ manager }) => manager.name).filter((name, index, all) => all.indexOf(name) === index).map(name => ` ${name} is told when "buttons" is switched on again.`).join("")
+    if (batch.members.every(({ state }) => state)) batch.text = [outcome(batch), ...owing(batch)].join(" ")
     await keep(batch)
     show(batch)
     const hasNews = telling.get(batch)
@@ -134,11 +142,20 @@ async function settle(batch, job, { state, text }) {
     await keep(batch)
     show(batch)
 }
+// What others owe a manager waits for the end of its own deletion.
+function endOfManager({ kind, session }, { state }) {
+    for (const batch of kind === "wipe" ? batches.values() : []) if (batch.owed.some(({ manager }) => manager.id === session)) {
+        if (state === "done") batch.owed = batch.owed.filter(({ manager }) => manager.id !== session)
+        goOn(batch)
+    }
+}
 onJobEnd(async (job, end) => {
     const batch = batches.get(job.batch)
-    if (!batch) return () => {}
-    await settle(batch, job, end)
-    return () => void goOn(batch)
+    if (batch) await settle(batch, job, end)
+    return () => {
+        endOfManager(job, end)
+        if (batch) goOn(batch)
+    }
 })
 // One that asks him doesn't keep the others' managers waiting; and what was owed while the buttons were off is told now.
 onChange(({ type, job, buttons }) => {

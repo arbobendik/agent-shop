@@ -169,6 +169,7 @@ jobKind("wipe", async job => {
     // A notice that a restart cut off isn't sent twice; the page says that it may be missing.
     if (!manager || job.sending) return finishJob(job, `${name} is deleted: ${amount(job.gone)}.${manager ? ` ${manager.name} may not have heard of it.` : ""}${job.more}`)
     if (!allowed.buttons) return finishJob(job, `${name} is deleted: ${amount(job.gone)}. ${manager.name} isn't told: "buttons" is switched off.${job.more}`)
+    if (isGoing(manager.id)) return finishJob(job, `${name} is deleted: ${amount(job.gone)}. ${manager.name} isn't told, because it is being deleted itself.${job.more}`)
     await saveJob(job, { sending: true })
     const told = await deliver(manager.id, notice(job), { wanted: () => allowed.buttons }).then(({ delivered }) => delivered ? "is told" : "will read it after the running step", error => `isn't told: ${error.message}`)
     await finishJob(job, `${name} is deleted: ${amount(job.gone)}. ${manager.name} ${told}.${job.more}`)
