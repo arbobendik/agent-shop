@@ -1,24 +1,28 @@
 import assert from "node:assert/strict"
 import { spawn, spawnSync } from "node:child_process"
-import { mkdirSync, rmSync, symlinkSync } from "node:fs"
+import { cpSync, mkdirSync, readdirSync, rmSync, symlinkSync } from "node:fs"
 import { homedir, userInfo } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { setTimeout as wait } from "node:timers/promises"
 import { test } from "node:test"
 import { at, ENVIRONMENT, ID, put } from "./world.js"
 
 put("home/locks/gate")
-const { startSession } = await import("../server/gate.js"), { editorFile, forChats, testDoubt } = await import("../server/test-home.js")
+const { startSession } = await import("../server/gate.js"), { editorFile, forChats, homeDoubt, isInstalledCode, testDoubt } = await import("../server/test-home.js")
 const { startUnit } = await import("../panel/unit.js"), { applySettings } = await import("../server/sessions.js")
 const OWNER = userInfo().homedir, OWN = join(OWNER, ".claude"), INSTALLED = join(OWNER, ".local/share/agent-shop"), CODE = join(import.meta.dirname, "..")
 const folder = CLAUDE_CONFIG_DIR => ({ ...ENVIRONMENT, CLAUDE_CONFIG_DIR }), address = ANTHROPIC_BASE_URL => ({ ...ENVIRONMENT, ANTHROPIC_BASE_URL })
 const start = environment => startSession({ id: ID(1), folder: at(), model: "m", effort: "low", mode: "default", prompt: "x", resume: false, environment })
 symlinkSync(OWN, at("link"))
 symlinkSync(OWNER, at("home-link"))
+for (const name of ["projects", "sessions"]) {
+    mkdirSync(at(`linked/${name}-of`), { recursive: true })
+    symlinkSync(OWN, at(`linked/${name}-of`, name))
+}
 
 // Nothing here is started in any of these: each is refused before.
 test("a test starts nothing without a configuration folder of its own and an API on this machine, by whatever name they go", async () => {
-    const folders = [undefined, "", " ", OWN, `${OWN}/`, `${OWN}/../.claude`, join(OWN, "projects"), at("link"), at("link/projects"), at("home-link/.claude"), `/proc/self/root${OWN}`, at("missing"), "~/.claude", "claude", "../claude"]
+    const folders = [undefined, "", " ", OWN, `${OWN}/`, `${OWN}/../.claude`, join(OWN, "projects"), at("link"), at("link/projects"), at("home-link/.claude"), `/proc/self/root${OWN}`, at("missing"), "~/.claude", "claude", "../claude", OWNER, dirname(OWNER), "/", at("home-link"), at("linked/projects-of"), at("linked/sessions-of")]
     const addresses = [undefined, "", "127.0.0.1", "https://api.anthropic.com", "https://127.0.0.1.example.com", "http://0.0.0.0:1"]
     assert.equal(testDoubt(ENVIRONMENT), null)
     for (const environment of [{}, ...folders.map(folder), ...addresses.map(address)]) {
@@ -39,10 +43,22 @@ test("a folder that becomes the owner's after a good start is refused at the nex
 })
 
 test("nothing of it holds for the installed service", () => {
-    for (const environment of [{}, folder(OWN), address("https://api.anthropic.com")]) for (const home of [INSTALLED, `${INSTALLED}/`]) assert.equal(testDoubt(environment, home), null)
+    for (const environment of [{}, folder(OWN), address("https://api.anthropic.com")]) for (const home of [INSTALLED, `${INSTALLED}/`]) assert.equal(testDoubt(environment, home, true), null)
     assert.deepEqual(forChats(ENVIRONMENT, INSTALLED), {})
     const file = join(OWNER, ".config/VSCodium/User/settings.json")
     assert.equal(editorFile(file, INSTALLED), file)
+})
+
+test("only the installed code runs on the installed home, whatever its settings say", () => {
+    const APP = join(INSTALLED, "app"), copy = at("copy/app")
+    for (const home of [INSTALLED, `${INSTALLED}/`, `${INSTALLED}/../agent-shop`]) {
+        assert.match(homeDoubt(home), /isn't its code\. A test needs an AGENT_SHOP_HOME of its own\./)
+        assert.match(testDoubt(ENVIRONMENT, home), /isn't its code/)
+        assert.equal(homeDoubt(home, true), null)
+    }
+    assert.equal(homeDoubt(), null)
+    // Also in the moment in which an update has taken the folder away.
+    assert.deepEqual([APP, copy, CODE, at("missing")].map(isInstalledCode), [true, false, false, false])
 })
 
 test("the chats of a test get both, and a missing one never takes a value away", () => {
@@ -74,6 +90,20 @@ test("its service ends before it serves anything, also when it shows other sessi
         assert.deepEqual([status, stdout], [1, ""], stderr)
         assert.match(stderr, words)
     }
+})
+
+// With a made-up owner, whose home the installed service would have: should it ever not be refused, nothing of the real one is touched.
+test("without an AGENT_SHOP_HOME it ends before it has read or written anything", () => {
+    const owner = at("owner"), home = join(owner, ".local/share/agent-shop"), { AGENT_SHOP_HOME: _, ...rest } = process.env
+    put("as-owner.mjs", `import os from "node:os"\nimport { syncBuiltinESMExports } from "node:module"\nconst info = os.userInfo()\nos.userInfo = () => ({ ...info, homedir: ${JSON.stringify(owner)} })\nsyncBuiltinESMExports()\n`)
+    mkdirSync(home, { recursive: true })
+    const run = code => spawnSync(process.execPath, ["--import", at("as-owner.mjs"), "server/main.js"], { cwd: code, encoding: "utf8", timeout: 3000, env: { ...rest, HOME: owner, AGENT_SHOP_PORT: "4766" } })
+    const { status, stdout, stderr } = run(CODE)
+    assert.deepEqual([status, stdout, readdirSync(home)], [1, "", []], stderr)
+    assert.ok(stderr.startsWith(`agent-shop doesn't run: ${home} is the home of the installed service, and ${CODE} isn't its code.`), stderr)
+    // The same code in the installed one's place runs, although its settings name nothing.
+    for (const name of ["server", "panel", "page", "package.json"]) cpSync(join(CODE, name), join(home, "app", name), { recursive: true })
+    assert.match(run(join(home, "app")).stdout, /^agent-shop: http:/)
 })
 
 test("it ends when its settings lose them while it runs", async () => {
