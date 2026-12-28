@@ -10,7 +10,7 @@ import { ask, calledOff } from "./job-steps.js"
 import { finishJob, isGoing, jobKind, mayGoOn, newJob, saveJob, stopIfCalledOff, Stopped } from "./jobs.js"
 import { inTurn, mayBegin } from "./line.js"
 import { deliver } from "./messages.js"
-import { swapReason } from "./neighbours.js"
+import { swapReason, whileTaken } from "./neighbours.js"
 import { folderDoubt } from "./own-folder.js"
 import { programsIn } from "./processes.js"
 import { quoted } from "./quoted.js"
@@ -37,7 +37,7 @@ const sizeOf = bytes => {
 const amount = ({ entries, bytes, isLeast }) => `${isLeast ? "at least " : ""}${entries === 1 ? "1 file" : `${entries.toLocaleString("en")} files and folders`}, ${sizeOf(bytes)}`
 const few = (list, word) => `${list.slice(0, SHOWN).join(" ")}${list.length > SHOWN ? ` And ${(list.length - SHOWN).toLocaleString("en")} ${word}.` : ""}`
 
-async function removeOne({ path, kind }, { id, folder, projects, successor, act }) {
+async function removeOne({ path, kind }, { id, name, folder, projects, successor, act }) {
     mayGoOn()
     if (kind === "lines") return eraseHistory(id, HISTORY)
     if (kind === "entry") return path === STARTERS_FILE ? forgetStarter(id) : setParent(id, undefined)
@@ -49,14 +49,14 @@ async function removeOne({ path, kind }, { id, folder, projects, successor, act 
     if (doubt) throw new Error(`${path} isn't touched: ${doubt.reason}`)
     const rules = isAgent ? await agentRules(folder, successor) : {}, reason = isAgent && await swapReason(id, folder)
     if (reason) return { entries: 0, bytes: 0, kept: [{ path, reason }] }
-    return sweep(path, { act, ...rules })
+    return isAgent ? whileTaken({ id, name, folder }, () => sweep(path, { act, ...rules })) : sweep(path, { act, ...rules })
 }
 
-// what: {id, folder, process, projects, agreed: the paths he saw, former: the ended sessions he saw, kept: the paths of which he
+// what: {id, name, folder, process, projects, agreed: the paths he saw, former: the ended sessions he saw, kept: the paths of which he
 // saw that they stay, successor: {id, since, keepsAgent} after a swap, gone: how much went before a restart, counted on
 // here, save: called several times a second to keep that}.
 // Nothing goes that isn't agreed. Answers what else stayed: [{path, reason}].
-export async function wipe({ id, folder, process, projects, agreed, former = [], kept = [], successor = null, gone = { entries: 0, bytes: 0 }, save = () => {} }) {
+export async function wipe({ id, name, folder, process, projects, agreed, former = [], kept = [], successor = null, gone = { entries: 0, bytes: 0 }, save = () => {} }) {
     let savedAt = Date.now()
     let refused = new Map() // path: why it couldn't go in the last round
     const surprises = new Set() // the same of every round: no list had said it, so he sees it before the conversation goes
@@ -75,7 +75,7 @@ export async function wipe({ id, folder, process, projects, agreed, former = [],
             savedAt = Date.now()
             save()
         }
-        const done = await removeOne(entry, { id, folder, projects, successor, act })
+        const done = await removeOne(entry, { id, name, folder, projects, successor, act })
         if (done) count(done)
         for (const { path, reason } of done?.kept ?? []) if (!kept.includes(path)) refused.set(path, reason)
         for (const path of refused.keys()) surprises.add(path)

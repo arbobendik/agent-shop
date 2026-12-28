@@ -110,6 +110,10 @@ export const isGoing = id => jobOf(id)?.kind === "wipe"
 // The copies and swaps that wait, work or ask him. Their sessions come back to work, also while no process of theirs runs.
 export const openSwaps = () => [...open.values()].filter(({ kind, step }) => ["copy", "swap"].includes(kind) && step !== "failed")
 
+// The deletions under way that take an .agent. A deletion says so in its record before it looks for such copies and swaps, and these are
+// open before they look for it: so at least one of the two sees the other, also after a restart.
+export const openTakers = () => [...open.values()].filter(({ kind, step, folder, agreed }) => (kind === "wipe" ? ["new", "deleting"] : ["deleting"]).includes(step) && folder && agreed?.includes(join(folder, ".agent")))
+
 // One job per session at a time. A failed one gives way. All of them begin or none: commit is what makes them count.
 export async function newJobs(kind, all, commit = async () => {}) {
     const busy = all.map(({ session }) => jobOf(session)).find(Boolean)
@@ -121,13 +125,14 @@ export async function newJobs(kind, all, commit = async () => {}) {
         jobs.forEach(({ session }, index) => before[index] ? open.set(session, before[index]) : open.delete(session))
         await Promise.all(jobs.map(job => rm(fileOf(job), { force: true }).catch(() => {})))
         for (const { session } of jobs) setJob(session, null)
+        if (failure instanceof Refusal) throw failure
         throw new Refusal(507, `Nothing was done: the job can't be saved on the disk (${failure.code}).`)
     }
     await Promise.all(before.filter(Boolean).flatMap(old => [fileOf(old), folderOf(old.id)]).map(path => rm(path, { recursive: true, force: true })))
     jobs.forEach(goOn)
     return jobs
 }
-export const newJob = async (kind, more) => (await newJobs(kind, [more]))[0]
+export const newJob = async (kind, more, commit) => (await newJobs(kind, [more], commit))[0]
 
 // wasStarted(job): whether a click that began several was through before the service ended.
 export async function resumeJobs(wasStarted = () => true) {
