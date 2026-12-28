@@ -6,7 +6,9 @@ import { SHOP_HOME } from "./config.js"
 import { endSession } from "./gate.js"
 import { setParent } from "./hierarchy.js"
 import { eraseHistory, HISTORY } from "./history.js"
-import { finishJob, jobKind, mayGoOn, newJob, saveJob, Stopped } from "./jobs.js"
+import { ask } from "./job-steps.js"
+import { finishJob, jobKind, mayGoOn, newJob, saveJob, stopIfCalledOff, Stopped } from "./jobs.js"
+import { inTurn } from "./line.js"
 import { deliver } from "./messages.js"
 import { folderDoubt } from "./own-folder.js"
 import { programsIn } from "./processes.js"
@@ -15,6 +17,7 @@ import { Refusal, sendJson } from "./requests.js"
 import { allowed } from "./sessions.js"
 import { forgetStarter, STARTERS_FILE } from "./starters.js"
 import { ADDED, sweep } from "./sweep.js"
+import { CalledOff } from "./waiting.js"
 import { agentRules, belongings, isOwnPlace, wipeList } from "./wipe-list.js"
 
 const ROUNDS = 3 // Jobs the session left running can still write while its folder goes.
@@ -123,10 +126,40 @@ export async function wipeFor(job, successor = null) {
 
 export const alsoStays = more => more.length ? ` What the list didn't say: ${few(more.map(({ path, reason }) => `${path} stays. ${reason}`), "more")}` : ""
 
-export const notice = ({ name, session, folder }) => `Your session ${quoted(name)} (${session}, folder ${quoted(folder)}) was permanently deleted by the owner in agent-shop, with its logs and its .agent folder where no other session needs it.`
+// To a manager, of one session or of several at once.
+export const notice = one => Array.isArray(one) && one.length > 1 ? ofSeveral(one) : ofOne([one].flat()[0])
+const ofSeveral = all => `Your sessions ${all.map(({ name, session, folder }) => `${quoted(name)} (${session}, folder ${quoted(folder)})`).join(", ")} were permanently deleted by the owner in agent-shop, with their logs and their .agent folders where no other session needs them.`
+const ofOne = ({ name, session, folder }) => `Your session ${quoted(name)} (${session}, folder ${quoted(folder)}) was permanently deleted by the owner in agent-shop, with its logs and its .agent folder where no other session needs it.`
+
+// One of several that he confirmed together. Its list is made anew when its turn comes; if it isn't exactly the one he saw, he is asked
+// at its box, and the others go on. Its manager hears of all together (batches.js).
+async function wipeInTurn(job, outside) {
+    if (job.needs) await saveJob(job, { needs: null, list: undefined })
+    while (job.step === "queued") {
+        const list = await wipeList(job.session, null, { later: job.later })
+        if (!list) throw new Error("This session isn't there any more.")
+        if (list.digest === job.digest) {
+            const { folder, process, manager, projects } = list, agreed = agreedPaths(list, job.sharedAgentFolder)
+            mayGoOn()
+            // From the next line on it can't be called off any more: nothing may come between these two.
+            stopIfCalledOff(job)
+            await saveJob(job, { step: "deleting", text: "Deleting", folder, process, manager, projects, agreed, ...seenIn(list) })
+        } else await saveJob(job, await outside(() => ask(job, "list", { list, text: "What would be deleted has changed" }, ({ digest, sharedAgentFolder }) => {
+            if (digest !== list.digest) throw new Refusal(409, "This isn't the list that was asked about.")
+            agreedPaths(list, sharedAgentFolder)
+            return { digest, sharedAgentFolder, text: "Waits for its turn" }
+        })))
+    }
+    if (job.step === "deleting") await saveJob(job, { more: alsoStays(await wipeFor(job)), step: "telling" })
+    await finishJob(job, `${job.name} is deleted: ${amount(job.gone)}.${job.more}`)
+}
 
 jobKind("wipe", async job => {
     const { name, manager } = job
+    if (job.batch) return inTurn(job, outside => wipeInTurn(job, outside)).catch(error => {
+        if (!(error instanceof CalledOff)) throw error
+        return finishJob(job, "Called off. Nothing is deleted.", "off")
+    })
     if (job.step === "new") await saveJob(job, { step: "deleting", text: "Deleting" })
     if (job.step === "deleting") {
         const more = await wipeFor(job)
