@@ -4,9 +4,9 @@ import { setTimeout as wait } from "node:timers/promises"
 import { test } from "node:test"
 import { at, ID, session } from "./world.js"
 
-const { jobKind, newJob } = await import("../server/jobs.js"), { goThrough } = await import("../server/job-steps.js"), { waitOrAsk } = await import("../server/missing.js")
+const { jobKind, newJob } = await import("../server/jobs.js"), { goThrough, send } = await import("../server/job-steps.js"), { waitOrAsk } = await import("../server/missing.js")
 const { applySettings, publish, record, sessionOfId } = await import("../server/sessions.js"), { newTranscript, readOn } = await import("../server/transcript.js")
-const { Refusal } = await import("../server/requests.js"), { giveAnswer } = await import("../server/waiting.js"), { inTurn } = await import("../server/queue.js")
+const { Refusal } = await import("../server/requests.js"), { giveAnswer } = await import("../server/waiting.js"), { inTurn } = await import("../server/queue.js"), { endOf } = await import("../server/was-given.js")
 applySettings({ buttons: true })
 const accept = text => {
     if (!text) throw new Refusal(400, "The text is empty.")
@@ -84,6 +84,18 @@ test("a turn that is over without the file becomes a question", { concurrency: t
             assert.deepEqual([held.job.needs, busy.job.needs], [null, null])
             held.set(8, "idle")
             await asked(held.job)
+        }),
+        t.test("a job whose agent or manager has been deleted meanwhile says so", async () => {
+            const { job, set } = await waiting(21, "busy")
+            record(ID(21)).transcript = null
+            set(21, "ended")
+            await until(() => job.step === "failed")
+            assert.equal(job.error, "agent isn't there any more.")
+            jobKind("tell", goThrough([["telling", "x", job => send(job, job.manager.id, () => "x")]], () => "Done."))
+            const telling = await newJob("tell", { session: ID(22), name: "other", manager: { id: ID(23), name: "boss" } })
+            await until(() => telling.step === "failed")
+            assert.equal(telling.error, "boss isn't there any more.")
+            await assert.rejects(endOf(ID(23)), /isn't there any more/)
         }),
     ])
     setTimeout(process.exit, 500).unref()

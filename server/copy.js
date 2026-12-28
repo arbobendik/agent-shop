@@ -7,7 +7,7 @@ import * as texts from "./copy-texts.js"
 import { firstPrompt } from "./first-prompt.js"
 import { isWrapped, startSession } from "./gate.js"
 import { replaceManager, setParent } from "./hierarchy.js"
-import { ask, goThrough, send } from "./job-steps.js"
+import { ask, goThrough, mustBeThere, send } from "./job-steps.js"
 import { mayBegin } from "./line.js"
 import { waitOrAsk } from "./missing.js"
 import { folderOf, jobKind, keepsAgent, saveJob, stopIfCalledOff } from "./jobs.js"
@@ -27,6 +27,7 @@ const ANY_FOLDER_LINE = /^folder:/i
 const agentOf = job => ({ id: job.session, name: job.name })
 
 async function prepare(job) {
+    mustBeThere(job.session, job.name)
     job.files = folderOf(job.id)
     await mkdir(job.files, { recursive: true, mode: 0o700 })
     await writeFile(texts.original(job), await firstPrompt(transcriptOf(job.session).file))

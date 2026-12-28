@@ -5,7 +5,9 @@ import { transcriptOf } from "./sessions.js"
 import { eachLine, openFile, parse } from "./tail.js"
 
 const withTranscript = (id, job) => inTurn(async () => {
-    const handle = await openFile(transcriptOf(id).file), { size } = await handle.stat()
+    const transcript = transcriptOf(id), handle = transcript && await openFile(transcript.file)
+    if (!handle) throw new Error(`The conversation of ${id} isn't there any more.`)
+    const { size } = await handle.stat()
     const outcome = await job(handle, size).then(value => ({ value }), error => ({ error }))
     await handle.close()
     if (outcome.error) throw outcome.error
