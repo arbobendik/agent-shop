@@ -95,10 +95,11 @@ export async function closeBatch(request, response, [, id]) {
     sendJson(response, 200, {})
 }
 
-const names = members => members.map(({ name, text }) => `${name}, because: ${text}`).join(" ")
+// Two of the same name are told apart as in the page's popups.
+const nameIn = (members, { id, name }) => members.some(other => other.id !== id && other.name === name) ? `${name} (${id.slice(0, 8)})` : name
 function outcome({ kind, members, told }) {
     const by = state => members.filter(member => member.state === state), failed = by("failed"), off = by("off").length
-    return [`${by("done").length} ${DONE[kind]}${off ? `, ${off} called off` : ""}${failed.length ? `, ${failed.length} not: ${names(failed)}` : "."}`, ...told].filter(Boolean).join(" ")
+    return [`${by("done").length} ${DONE[kind]}${off ? `, ${off} called off` : ""}${failed.length ? `, ${failed.length} not: ${failed.map(member => `${nameIn(members, member)}, because: ${member.text}`).join(" ")}` : "."}`, ...told].filter(Boolean).join(" ")
 }
 
 const owing = ({ owed }) => [...new Map(owed.map(({ manager }) => [manager.id, manager.name]))].map(([id, name]) => isGoing(id) ? `${name} is told if it isn't deleted itself.` : `${name} is told when "buttons" is switched on again.`)
