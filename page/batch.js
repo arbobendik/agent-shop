@@ -11,20 +11,28 @@ const many = (sessions) => (sessions.length === 1 ? sessions[0].name : `${sessio
 const line = ({ name, state }, manager) => [element("b", {}, name), ` ${STATES[state].toLowerCase()}, ${manager ? `manager ${manager.name}` : "no manager"}`];
 
 // One session of several: name, state, manager and size in a line; what goes and what stays unfolds with a click. What he is to
-// choose about a shared .agent folder stands open below the line.
+// choose about a shared .agent folder is `choice`, which stands above the list.
 function oneOf(entry, how, changed) {
   const size = element("span", { class: "size" });
+  const showSize = () => (size.textContent = sizeOf(bytes()));
   const { facts, choice, goes, stays, bytes, sharedAgentFolder } = describe(entry, how, () => {
-    size.textContent = sizeOf(bytes());
+    showSize();
     changed();
   });
-  size.textContent = sizeOf(bytes());
-  const node = element("li", { class: "one-of squircle" },
-    element("details", {},
-      element("summary", {}, ...line(entry, entry.manager), size),
-      facts, goes, stays),
-    ...(choice ? [choice] : []));
-  return { node, bytes, order: () => ({ id: entry.id, digest: entry.digest, sharedAgentFolder: sharedAgentFolder() }) };
+  showSize();
+  const node = element("li", { class: "one-of squircle" }, element("details", {}, element("summary", {}, ...line(entry, entry.manager), size), facts, goes, stays));
+  return { node, choice, bytes, id: entry.id, sharedAgentFolder, order: () => ({ id: entry.id, digest: entry.digest, sharedAgentFolder: sharedAgentFolder() }) };
+}
+
+// All shared folders together at the top, where nobody has to look for them.
+function folders(all, title) {
+  const choices = all.map(({ choice }) => choice).filter(Boolean);
+  if (!choices.length) return [];
+  const keep = element("button", { class: "squircle" }, choices.length === 1 ? "Keep it" : "Keep all of them");
+  keep.addEventListener("click", () => {
+    for (const box of choices.map((choice) => choice.querySelector("input"))) if (box.checked) box.click();
+  });
+  return [element("section", { class: "folders" }, element("h3", {}, title(choices.length)), ...choices, ...(choices.some((choice) => choice.querySelector("input").checked) ? [keep] : []))];
 }
 
 const refusals = (title, refused) => (refused.length ? [element("section", {}, element("h3", {}, `${title} (${refused.length})`),
@@ -37,28 +45,38 @@ const start = async (kind, orders) => {
 };
 
 // One popup for all: exactly the sessions it lists are meant, in this order, whatever is selected meanwhile. `ask` gives the title for
-// so many, `exactly` what the coloured button then says, `choice` is how each list is read, `intro` what stands above them, `not` heads those that can't.
-async function confirmAll(kind, ids, { ask, doIt, exactly, choice, intro = [], goes, not }) {
-  let orders = () => [];
-  const dialog = openDialog(ask(ids.length === 1 ? "this session" : `${ids.length} sessions`), doIt, () => start(kind, orders()));
-  const { error, sessions: listed } = await call("POST", "/api/batches/list", { kind, ids });
-  if (error) return dialog.fail(error);
-  const entries = toldApart(listed);
-  const total = element("p", {});
-  const showTotal = () => (total.textContent = goes(sizeOf(all.reduce((sum, { bytes }) => sum + bytes(), 0))));
-  const refused = entries.filter((entry) => entry.error);
-  const all = entries.filter((entry) => !entry.error).map((entry) => oneOf(entry, choice, () => showTotal()));
-  orders = () => all.map(({ order }) => order());
-  showTotal();
-  dialog.show(...(all.length ? [...intro, total, element("ul", { class: "all-of" }, ...all.map(({ node }) => node))] : []), ...refusals(not, refused));
-  if (!all.length) return;
-  const those = refused.length ? `${all.length} of ${entries.length} sessions` : many(entries);
-  dialog.offer({ doIt: exactly?.(those) ?? doIt, tone: "dangerous", title: ask(those) });
-  dialog.ready();
+// so many, `exactly` what the coloured button then says, `choice` is how each list is read, `folderTitle` heads the shared folders, `intro` what stands above them, `not` heads those that can't.
+async function confirmAll(kind, ids, { ask, doIt, exactly, choice, folderTitle, intro = [], goes, not }) {
+  let all = [];
+  const names = new Map();
+  const dialog = openDialog(ask(ids.length === 1 ? "this session" : `${ids.length} sessions`), doIt, async () => {
+    const error = await start(kind, all.map(({ order }) => order()));
+    // Something has changed since: he sees the new list, with what he has chosen, and decides again.
+    if (error) await load();
+    return error && [...names].reduce((text, [id, name]) => text.replaceAll(id, name), error);
+  });
+  async function load() {
+    const { error, sessions: listed } = await call("POST", "/api/batches/list", { kind, ids });
+    if (error) return dialog.fail(error);
+    const entries = toldApart(listed);
+    const chosen = new Map(all.map(({ id, sharedAgentFolder }) => [id, sharedAgentFolder()]));
+    const refused = entries.filter((entry) => entry.error);
+    const going = entries.filter((entry) => !entry.error);
+    const total = element("p", {});
+    const showTotal = () => (total.textContent = goes(sizeOf(all.reduce((sum, { bytes }) => sum + bytes(), 0))));
+    for (const { id, name } of entries) if (name && !names.has(id)) names.set(id, name);
+    all = going.map((entry) => oneOf(entry, { ...choice, ticked: chosen.get(entry.id) ?? choice.ticked, managerGoes: kind === "wipe" && going.some(({ id }) => id === entry.manager?.id) }, showTotal));
+    showTotal();
+    dialog.show(...(all.length ? [...intro, total, ...folders(all, folderTitle), element("ul", { class: "all-of" }, ...all.map(({ node }) => node))] : []), ...refusals(not, refused.map((entry) => ({ ...entry, name: names.get(entry.id) ?? entry.id }))));
+    const those = refused.length ? `${all.length} of ${entries.length} sessions` : many(entries);
+    dialog.offer({ doIt: exactly?.(those) ?? doIt, tone: "dangerous", title: ask(those), can: all.length > 0 });
+  }
+  await load();
 }
 
 export const wipeAll = (ids) => confirmAll("wipe", ids, {
   ask: (those) => `Delete ${those} for good?`, doIt: "Delete for good", exactly: (those) => `Delete ${those} for good`, choice: {}, not: "Not deleted",
+  folderTitle: (count) => (count === 1 ? "1 folder was also used by ended sessions you haven't selected" : `${count} folders were also used by ended sessions you haven't selected`),
   goes: (size) => `${size} in all. They go one after the other, in this order.`,
 });
 
@@ -92,6 +110,7 @@ export function copyAll(ids, sessions) {
 
 export const swapAll = (ids, sessions) => confirmAll("swap", ids, {
   ask: (those) => `Swap ${those} for new ones?`, doIt: "Swap, then delete the old ones", choice: { ticked: false, heir: true, isNeeded: true }, not: "Not swapped",
+  folderTitle: (count) => (count === 1 ? "1 folder stays for the new session unless you tick it" : `${count} folders stay for the new sessions unless you tick them`),
   goes: (size) => `${size} in all go once the new sessions are confirmed.`,
   intro: [
     ...stepsForAll(found(ids, sessions), "Each recites its instructions, and only those: nothing of its progress. Its manager holds it to that.",
