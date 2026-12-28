@@ -8,7 +8,7 @@ import { answers } from "./address.js"
 import { fingerprint } from "./code.js"
 import { SHOP_HOME } from "../server/config.js"
 import { environment } from "../server/sessions.js"
-import { forChats } from "../server/test-home.js"
+import { editorFile, forChats, testDoubt } from "../server/test-home.js"
 
 const EDITOR_SETTINGS = process.env.AGENT_SHOP_EDITOR_SETTINGS ?? join(homedir(), ".config", "VSCodium", "User", "settings.json")
 export const SOCKETS = join(SHOP_HOME, "panel", "sockets")
@@ -19,9 +19,11 @@ const PASSED_ON = ["AGENT_SHOP_HOME", "CLAUDE_CONFIG_DIR"]
 // null once it listens on the socket named key, otherwise the reason why it doesn't.
 export function startUnit(folder, key, extension) {
     const socketFile = join(SOCKETS, key)
-    const details = { folder, key, extension, home: SHOP_HOME, editorSettings: EDITOR_SETTINGS, socketFile, code: CODE }
+    const details = { folder, key, extension, home: SHOP_HOME, editorSettings: editorFile(EDITOR_SETTINGS), socketFile, code: CODE }
     const unit = `agent-shop-panel-${key}-${randomBytes(3).toString("hex")}`
     const given = { ...Object.fromEntries(PASSED_ON.map(name => [name, process.env[name]])), ...forChats(environment) }
+    const doubt = testDoubt(environment)
+    if (doubt) return Promise.resolve(`The background process of ${folder} isn't started: ${doubt}`)
     const settings = Object.entries(given).filter(([, value]) => value).map(([name, value]) => `--setenv=${name}=${value}`)
     const how = [
         "--user",
