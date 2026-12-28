@@ -103,10 +103,10 @@ const projectsOf = async (id, keep) => {
 // What lies there now: {found: [{path, kind, bytes, links}], keep: [{path, reason}], ended}. projects: folders in
 // ~/.claude/projects that had files of the session; they give the names of its temporary folders and logs. former: the ended
 // sessions of the same folder he has seen in a list; with somebody else among them now the .agent folder stays.
-// successor: {id, since, keepsAgent: the .agent folder is its own now}.
-export async function belongings({ id, folder, pid = null, projects, former = null, successor = null }) {
+// successor: {id, since, keepsAgent: the .agent folder is its own now}. among: see neighbours.js.
+export async function belongings({ id, folder, pid = null, projects, former = null, successor = null, among = {} }) {
     const keep = [], found = []
-    const { lines, shared } = await historyOf(id), pasted = await list(join(CLAUDE_HOME, "paste-cache"), keep)
+    const { lines, shared } = await historyOf(id, HISTORY, among.gone), pasted = await list(join(CLAUDE_HOME, "paste-cache"), keep)
     const own = new Set(lines.flatMap(({ pasted }) => pasted).filter(name => !shared.has(name)))
     // The transcripts go last: as long as one is there, the session is seen.
     const paths = [
@@ -117,15 +117,15 @@ export async function belongings({ id, folder, pid = null, projects, former = nu
     ]
     const agent = folder && join(folder, ".agent"), inAgent = agent && !successor?.keepsAgent && await sweep(agent, await agentRules(folder, successor))
     if (agent && successor?.keepsAgent) keep.push({ path: agent, reason: FOR_SUCCESSOR })
-    const others = inAgent ? await neighbours(id, folder, pid, successor) : { reason: null, ended: [] }, { ended } = others
+    const others = inAgent ? await neighbours(id, folder, pid, successor, among) : { reason: null, ended: [] }, { ended } = others
     const unseen = former && ended.find(({ id }) => !former.includes(id))
     const reason = others.reason ?? (unseen ? `${unseen.name} worked in this folder, too, which the list didn't say.` : null)
-    if (inAgent && reason) keep.push({ path: agent, reason })
+    if (inAgent && reason) keep.push({ path: agent, reason, ...others.isLater && { isLater: true } })
     if (inAgent && !reason) keep.push(...inAgent.kept)
-    if (inAgent?.entries && !reason) found.push({ path: agent, kind: "agent", bytes: inAgent.bytes, links: inAgent.links })
+    if (inAgent?.entries && !reason) found.push({ path: agent, kind: "agent", bytes: inAgent.bytes, links: inAgent.links, ...others.before.length && { withOthers: others.before } })
     if (lines.length) found.push({ path: HISTORY, kind: "lines", lines: lines.length, bytes: lines.reduce((sum, { length }) => sum + length, 0) })
     if (Object.hasOwn((await readJson(HIERARCHY_FILE))?.parents ?? {}, id)) found.push({ path: HIERARCHY_FILE, kind: "entry", bytes: 0 })
-    if (isNamed(id)) found.push({ path: STARTERS_FILE, kind: "entry", bytes: 0 })
+    if (isNamed(id, among.gone)) found.push({ path: STARTERS_FILE, kind: "entry", bytes: 0 })
     for (const path of [...paths, ...projects.map(project => join(PROJECTS, project, `${id}.jsonl`))]) {
         const there = await sweep(path)
         if (there?.entries) found.push({ path, kind: "own", bytes: there.bytes, links: there.links })
@@ -134,13 +134,17 @@ export async function belongings({ id, folder, pid = null, projects, former = nu
     return { found, keep, ended }
 }
 
-export async function wipeList(id, successor = null) {
+// Why nothing of a session can be listed, or null.
+export const listDoubt = async (id, folder) => (await folderDoubt(id, folder, await projectsOf(id, [])))?.reason ?? null
+
+// among: when it is one of several, see neighbours.js.
+export async function wipeList(id, successor = null, among = {}) {
     const { sessions } = everything(), session = sessions.find(session => session.id === id)
     if (!session) return null
     const holder = (await readHolders()).findLast(holder => holder.id === id) ?? null, unread = [], projects = await projectsOf(id, unread)
     const doubt = await folderDoubt(id, session.folder, projects)
     if (doubt) throw new Refusal(409, `Nothing is listed or deleted: ${doubt.reason}`)
-    const { found, keep, ended } = await belongings({ id, folder: session.folder, pid: holder?.pid, projects, successor })
+    const { found, keep, ended } = await belongings({ id, folder: session.folder, pid: holder?.pid, projects, successor, among })
     keep.push(...unread)
     for (const project of projects) if ((await list(join(PROJECTS, project), keep)).includes("memory"))
         keep.push({ path: join(PROJECTS, project, "memory"), reason: "It belongs to the folder, not to one session." })
@@ -154,7 +158,7 @@ export async function wipeList(id, successor = null) {
         delete: found, keep, projects,
     }
     // Sizes change all the time while a session runs; paths, reasons and the process are what he agrees to.
-    const agreed = [answer.process?.pid, answer.process?.start, found.map(({ path, kind }) => [path, kind]).sort(), keep.map(({ path, reason }) => [path, reason]).sort(), ended.map(({ id }) => id).sort()]
+    const agreed = [answer.process?.pid, answer.process?.start, found.map(({ path, kind }) => [path, kind]).sort(), keep.map(({ path, reason, isLater }) => [path, isLater ? "later" : reason]).sort(), ended.map(({ id }) => id).sort()]
     return { ...answer, digest: createHash("sha256").update(JSON.stringify(agreed)).digest("hex") }
 }
 

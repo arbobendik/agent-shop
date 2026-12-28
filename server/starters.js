@@ -17,8 +17,8 @@ let starters = new Map() // session: who started it, or null for one that he had
 const begun = new Map() // process and its start: what its environment says
 
 export const starterOf = id => starters.get(id) ?? null
-// Whether the file names a session, as somebody started or as a starter.
-export const isNamed = id => starters.has(id) || [...starters.values()].includes(id)
+// Whether the file names a session, as somebody started or as a starter. gone: sessions that count as deleted already.
+export const isNamed = (id, gone = []) => [...starters].some(([other, starter]) => [other, starter].includes(id) && ![other, starter].some(one => gone.includes(one)))
 
 export async function readStarters() {
     const text = await readFile(STARTERS_FILE, "utf8").then(text => text, error => error.code === "ENOENT" ? "{}" : Promise.reject(error))
