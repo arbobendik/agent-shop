@@ -19,6 +19,7 @@ import { forgetStarter, STARTERS_FILE } from "./starters.js"
 import { ADDED, sweep } from "./sweep.js"
 import { CalledOff } from "./waiting.js"
 import { agentRules, belongings, isOwnPlace, wipeList } from "./wipe-list.js"
+import { isOnlyWoken, rememberList, shownList } from "./woken.js"
 
 const ROUNDS = 3 // Jobs the session left running can still write while its folder goes.
 const PAUSE = 500
@@ -138,16 +139,16 @@ async function wipeInTurn(job, outside) {
     while (job.step === "queued") {
         const list = await wipeList(job.session, null, { later: job.later })
         if (!list) throw new Error("This session isn't there any more.")
-        if (list.digest === job.digest) {
+        if (list.digest === job.digest || isOnlyWoken(job.session, job.seenList, list)) {
             const { folder, process, manager, projects } = list, agreed = agreedPaths(list, job.sharedAgentFolder)
             mayGoOn()
             // From the next line on it can't be called off any more: nothing may come between these two.
             stopIfCalledOff(job)
             await saveJob(job, { step: "deleting", text: "Deleting", folder, process, manager, projects, agreed, ...seenIn(list) })
-        } else await saveJob(job, await outside(() => ask(job, "list", { list, text: "What would be deleted has changed" }, ({ digest, sharedAgentFolder }) => {
+        } else await saveJob(job, await outside(() => ask(job, "list", { list: rememberList(list), text: "What would be deleted has changed" }, ({ digest, sharedAgentFolder }) => {
             if (digest !== list.digest) throw new Refusal(409, "This isn't the list that was asked about.")
             agreedPaths(list, sharedAgentFolder)
-            return { digest, sharedAgentFolder, text: "Waits for its turn" }
+            return { digest, seenList: shownList(job.session, digest), sharedAgentFolder, text: "Waits for its turn" }
         })))
     }
     if (job.step === "deleting") await saveJob(job, { more: alsoStays(await wipeFor(job)), step: "telling" })

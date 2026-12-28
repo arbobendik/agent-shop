@@ -4,6 +4,7 @@ import { jobOf } from "./jobs.js"
 import { Refusal, sendJson } from "./requests.js"
 import { managerOf, sessionOfId } from "./sessions.js"
 import { listDoubt, wipeList } from "./wipe-list.js"
+import { rememberList } from "./woken.js"
 
 const MOST = 200
 const SESSION = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
@@ -38,7 +39,7 @@ export async function sendLists(request, response, match, { kind, ids }) {
     const order = inOrder(all.filter(({ error }) => !error)), lists = []
     for (const [index, { id, name }] of order.entries()) {
         const others = order.map(({ id }) => id), list = await wipeList(id, null, { gone: others.slice(0, index), later: others.slice(index + 1) }).then(list => list, ({ message }) => ({ error: message }))
-        lists.push(list?.digest ? { ...list, state: sessionOfId(id)?.state ?? "ended" } : { id, name, error: list?.error ?? "This session isn't known." })
+        lists.push(list?.digest ? { ...rememberList(list), state: sessionOfId(id)?.state ?? "ended" } : { id, name, error: list?.error ?? "This session isn't known." })
     }
     sendJson(response, 200, { sessions: [...lists, ...all.filter(({ error }) => error).map(({ id, name, error }) => ({ id, name, error }))] })
 }
