@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto"
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises"
 import { basename } from "node:path"
+import { setTimeout as wait } from "node:timers/promises"
 import { isDecision, newDecision, waitForProof } from "./approvals.js"
 import * as texts from "./copy-texts.js"
 import { firstPrompt } from "./first-prompt.js"
@@ -11,6 +12,7 @@ import { ask, goThrough, mustBeThere, send } from "./job-steps.js"
 import { mayBegin } from "./line.js"
 import { waitOrAsk } from "./missing.js"
 import { folderOf, jobKind, keepsAgent, saveJob, stopIfCalledOff } from "./jobs.js"
+import { isTaken, takerOf } from "./neighbours.js"
 import { Refusal } from "./requests.js"
 import { environment, holderOf, sessionOfId, setHierarchy, transcriptOf } from "./sessions.js"
 import { replaceStarter } from "./starters.js"
@@ -20,6 +22,7 @@ import { agreedPaths, alsoStays, notice, seenIn, wipeFor } from "./wipe.js"
 import { isOnlyWoken, rememberList, shownList } from "./woken.js"
 import { ownOf } from "../panel/own.js"
 
+const PAUSE = 500
 const FOLDER_LINE = /^folder:[ \t]*(\/[^\r\n]*?)[ \t]*(?:\r?\n|$)/i
 
 const ANY_FOLDER_LINE = /^folder:/i
@@ -87,7 +90,18 @@ async function takeText(job) {
     await saveJob(job, answer.his ?? await readText(job, answer.text))
 }
 
+// The approved text can name a folder whose .agent is just going: whatever the new session put there would go, too.
+async function waitForFolder(job) {
+    for (let taker = await takerOf(job); taker; taker = await takerOf(job)) {
+        stopIfCalledOff(job)
+        const text = `Waits until ${taker} is deleted, which takes the .agent of the new folder`
+        if (job.text !== text) await saveJob(job, { text })
+        await wait(PAUSE)
+    }
+}
+
 async function start(job) {
+    if (!sessionOfId(job.newSession)) await waitForFolder(job)
     const { model, effort, mode } = await ownOf(job.session), wrapped = await isWrapped(job.session, transcriptOf(job.session))
     if (!sessionOfId(job.newSession)) {
         await saveJob(job, { startedAt: Date.now() })
@@ -205,6 +219,9 @@ export function agreedIn(list, sharedAgentFolder) {
 // When its turn comes. For one of several the list must still be the one he saw, but for what the swaps of its people did by waking
 // it. One that he started at its box was compared at the click, and is again before the deletion.
 async function begin(job) {
+    // Looked for at the click already; but the service can have ended before it had.
+    const taker = job.taker ?? await takerOf(job)
+    if (taker) throw new Error(isTaken(job, taker))
     for (;;) {
         const source = sourceOf(job.session), list = job.kind === "swap" && job.batch ? await wipeList(job.session, null, job.among) : null
         if (!list || list.digest === job.digest || isOnlyWoken(job.session, job.seenList, list)) {
