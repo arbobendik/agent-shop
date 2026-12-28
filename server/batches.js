@@ -6,15 +6,17 @@ import { join } from "node:path"
 import { checkedIds, DONE } from "./batch-lists.js"
 import { SHOP_HOME } from "./config.js"
 import { callOffJob, jobOf, newJobs, onJobEnd } from "./jobs.js"
+import { deliver } from "./messages.js"
 import { attempt } from "./queue.js"
 import { Refusal, sendJson } from "./requests.js"
-import { onChange, sessionOfId, setBatch } from "./sessions.js"
+import { allowed, onChange, sessionOfId, setBatch } from "./sessions.js"
+import { notice } from "./wipe.js"
 
 const BATCHES = join(SHOP_HOME, "batches")
 const DIGEST = /^[0-9a-f]{64}$/
 
-const batches = new Map() // id: {id, kind, at, members: [{id, name, state: "done", "off", "failed" or null, text}], text: the outcome,
-// isClosed: he has read it}
+const batches = new Map() // id: {id, kind, at, members: [{id, name, state: "done", "off", "failed" or null, text}], owed: whose managers
+// haven't heard yet, told: sentences on who heard, text: the outcome, isClosed: he has read it, and it is only there for what is owed}
 
 const fileOf = id => join(BATCHES, `${id}.json`)
 let last = Promise.resolve()
@@ -48,7 +50,7 @@ export async function startBatch(request, response, match, { kind, sessions }) {
     const unknown = ids.find(id => !sessionOfId(id))
     if (unknown) throw new Refusal(404, `Nothing was started: the session ${unknown} isn't known any more.`)
     const id = randomUUID(), at = Date.now()
-    const members = ids.map(id => ({ id, name: sessionOfId(id).name, state: null, text: "" })), batch = { id, kind, at, members, text: null }
+    const members = ids.map(id => ({ id, name: sessionOfId(id).name, state: null, text: "" })), batch = { id, kind, at, members, owed: [], told: [], text: null }
     const jobs = sessions.map(({ id: session, digest, sharedAgentFolder }, place) => ({
         batch: id, batchAt: at, place, later: ids.slice(place + 1), session, name: members[place].name, folder: sessionOfId(session).folder, digest, sharedAgentFolder, takesAgent: sharedAgentFolder === true, step: "queued", text: "Waits for its turn",
     }))
@@ -61,8 +63,9 @@ export async function startBatch(request, response, match, { kind, sessions }) {
     sendJson(response, 200, { batch: id })
 }
 
+// Closed, it stays until nobody is owed a notice any more.
 async function forgetOrKeep(batch) {
-    if (!batch.isClosed) return keep(batch)
+    if (!batch.isClosed || batch.owed.length || telling.has(batch)) return keep(batch)
     batches.delete(batch.id)
     await last
     await rm(fileOf(batch.id), { force: true })
@@ -89,21 +92,43 @@ export async function closeBatch(request, response, [, id]) {
 }
 
 const names = members => members.map(({ name, text }) => `${name}, because: ${text}`).join(" ")
-function outcome({ kind, members }) {
+function outcome({ kind, members, told }) {
     const by = state => members.filter(member => member.state === state), failed = by("failed"), off = by("off").length
-    return `${by("done").length} ${DONE[kind]}${off ? `, ${off} called off` : ""}${failed.length ? `, ${failed.length} not: ${names(failed)}` : "."}`
+    return [`${by("done").length} ${DONE[kind]}${off ? `, ${off} called off` : ""}${failed.length ? `, ${failed.length} not: ${names(failed)}` : "."}`, ...told].join(" ")
 }
 
+// Tells each manager once of all its deleted people, when nothing goes on any more but what waits for an answer of his. One that was
+// deleted itself hears nothing, and one that still may be waits. What a restart cut off isn't sent again.
+const telling = new Map() // batch: whether something has happened meanwhile
 async function goOn(batch) {
-    if (batch.members.every(({ state }) => state)) batch.text = outcome(batch)
+    if (telling.has(batch)) return void telling.set(batch, true)
+    if (batch.members.some(member => !member.state && !jobIn(batch, member)?.needs)) return
+    telling.set(batch, false)
+    const memberOf = id => batch.members.find(member => member.id === id)
+    for (const [id, people] of Object.entries(Object.groupBy(batch.owed, ({ manager }) => manager.id))) {
+        const its = memberOf(id), { name } = people[0].manager
+        if (its && !its.state || !allowed.buttons && its?.state !== "done") continue
+        batch.owed = batch.owed.filter(({ manager }) => manager.id !== id)
+        if (its?.state === "done") continue
+        // Until it is known, this stands there.
+        const place = batch.told.push(`${name} may not have heard of it.`) - 1
+        await keep(batch)
+        batch.told[place] = await deliver(id, notice(people), { wanted: () => allowed.buttons }).then(({ delivered }) => `${name} ${delivered ? "is told" : "will read it after the running step"}.`, error => `${name} isn't told: ${error.message}`)
+    }
+    if (batch.members.every(({ state }) => state)) batch.text = outcome(batch) + batch.owed.map(({ manager }) => manager.name).filter((name, index, all) => all.indexOf(name) === index).map(name => ` ${name} is told when "buttons" is switched on again.`).join("")
     await keep(batch)
     show(batch)
+    const hasNews = telling.get(batch)
+    telling.delete(batch)
+    if (batch.isClosed) await forgetOrKeep(batch)
+    if (hasNews) goOn(batch)
 }
 
 async function settle(batch, job, { state, text }) {
     const member = batch.members.find(({ id }) => id === job.session)
     if (member.state) return
     Object.assign(member, { state, text })
+    if (state === "done" && job.kind === "wipe" && job.manager) batch.owed.push({ manager: job.manager, name: job.name, session: job.session, folder: job.folder })
     await keep(batch)
     show(batch)
 }
@@ -112,4 +137,9 @@ onJobEnd(async (job, end) => {
     if (!batch) return () => {}
     await settle(batch, job, end)
     return () => void goOn(batch)
+})
+// One that asks him doesn't keep the others' managers waiting; and what was owed while the buttons were off is told now.
+onChange(({ type, job, buttons }) => {
+    if (type === "job" && job.needs && batches.has(job.batch)) goOn(batches.get(job.batch))
+    if (type === "sessions" && buttons) for (const batch of batches.values()) if (batch.owed.length) goOn(batch)
 })
