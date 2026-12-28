@@ -107,6 +107,9 @@ export const jobOf = id => lastJobOf(id)?.step === "failed" ? null : lastJobOf(i
 // Being deleted or waiting for it, by whatever click.
 export const isGoing = id => jobOf(id)?.kind === "wipe"
 
+// The copies and swaps that wait, work or ask him. Their sessions come back to work, also while no process of theirs runs.
+export const openSwaps = () => [...open.values()].filter(({ kind, step }) => ["copy", "swap"].includes(kind) && step !== "failed")
+
 // One job per session at a time. A failed one gives way. All of them begin or none: commit is what makes them count.
 export async function newJobs(kind, all, commit = async () => {}) {
     const busy = all.map(({ session }) => jobOf(session)).find(Boolean)
