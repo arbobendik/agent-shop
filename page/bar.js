@@ -1,5 +1,6 @@
 import { ACTIONS } from "/actions.js";
 import { keepAim } from "/aim.js";
+import { batchLine, wipeAll } from "/batch.js";
 import { element, icon } from "/box.js";
 import { focusGraph, tellFrom } from "/graph.js";
 import { createLine } from "/news.js";
@@ -12,13 +13,15 @@ const OUTCOME_MS = 8000;
 // As long as leaving the page may take; if it stays after all, the rest is sent then.
 const LEAVING_MS = 5000;
 const FOR_ALL = ACTIONS.filter(({ forAll }) => forAll);
+// These ask first, in one popup for all; the others are words that go at once.
+const ASKS_FIRST = { wipe: wipeAll };
 
 const BAR = document.querySelector("#bar");
 const news = element("ul", { class: "news squircle", role: "status", hidden: "" });
 const count = element("strong", {});
 const buttons = FOR_ALL.map(({ name, symbol, label, forAll }) => {
   const button = element("button", { class: `${name} squircle`, title: `${label}: all selected` }, icon(symbol), forAll);
-  button.addEventListener("click", () => rounds.start(name, chosen));
+  button.addEventListener("click", () => (ASKS_FIRST[name] ? ASKS_FIRST[name](chosen) : rounds.start(name, chosen)));
   return button;
 });
 const none = element("button", { class: "none squircle", title: "Select none (Escape)" }, "None");
@@ -33,6 +36,8 @@ for (const type of ["pointerdown", "wheel"]) BAR.addEventListener(type, (event) 
 
 let chosen = [];
 let told = [];
+// What the service does for several, by its id; what is over, too, until he closes it.
+const batches = new Map();
 const lines = new Map();
 
 // The buttons for all keep their place whatever the news say; these stand above them, the newest on top.
@@ -52,7 +57,7 @@ const lineOf = (round) => {
 };
 
 function showNews() {
-  const all = told.map(lineOf);
+  const all = [...told.map(lineOf), ...[...batches.values()].map(batchLine)];
   for (const id of [...lines.keys()].filter((id) => !all.some((line) => line.id === id))) {
     lines.get(id).node.remove();
     lines.delete(id);
@@ -90,6 +95,16 @@ addEventListener("beforeunload", () => {
   rounds.hold(true);
   setTimeout(() => rounds.hold(false), LEAVING_MS);
 });
+export function showBatch(batch) {
+  if (batch.isGone) batches.delete(batch.id);
+  else batches.set(batch.id, batch);
+  showNews();
+}
+export function showBatches(all) {
+  batches.clear();
+  for (const batch of all) batches.set(batch.id, batch);
+  showNews();
+}
 export const settleRounds = (event) => rounds.settled(event);
 
 // What stands in the bar: these sessions, and the buttons if they are switched on.

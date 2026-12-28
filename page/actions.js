@@ -20,7 +20,7 @@ const send = (kind, key) => async (session, show) => {
 // The buttons of a box, in the order in which they stand there. run(session, show, manager) says how it went with show(text, state).
 // forAll: its word in the bar for all selected.
 export const ACTIONS = [
-  { name: "wipe", symbol: "close", label: "Delete for good", run: wipe },
+  { name: "wipe", symbol: "close", label: "Delete for good", forAll: "Delete", run: wipe },
   { name: "warning", symbol: "stopped", label: "Final warning before deletion", forAll: "Warning", run: send("warning") },
   { name: "praise", symbol: "up", label: "Good job, continue", forAll: "Good job", run: send("praise") },
   { name: "copy", symbol: "copy", label: "Copy into a new session", run: copy },
