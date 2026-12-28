@@ -125,8 +125,8 @@ export function setHierarchy(read) {
 }
 
 export function applySettings(settings) {
+    const before = JSON.stringify([allowed, environment])
     environment = settings.environment ?? {}
-    const before = JSON.stringify(allowed)
     for (const name of Object.keys(allowed)) allowed[name] = settings[name] === true
-    if (JSON.stringify(allowed) !== before) tell(everything())
+    if (JSON.stringify([allowed, environment]) !== before) tell(everything())
 }
