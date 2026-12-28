@@ -6,6 +6,7 @@ import { randomBytes } from "node:crypto"
 import { setTimeout as wait } from "node:timers/promises"
 import { claim } from "../server/gate.js"
 import { withMode } from "../server/modes.js"
+import { testDoubt } from "../server/test-home.js"
 import { ownOf, versionIn } from "./own.js"
 import { answerProbe, recall } from "./probe.js"
 import { parentOf } from "./process.js"
@@ -49,6 +50,11 @@ async function asItsOwn() {
 const started = args.includes("--resume") ? await asItsOwn() : args
 
 const { AGENT_SHOP_INNER_WRAPPER: wrapper, ...environment } = process.env
+const doubt = testDoubt(environment)
+if (doubt) {
+    console.error(`agent-shop: not started: ${doubt}`)
+    process.exit(1)
+}
 // His wrapper adds options for sessions, which "claude plugin list" and the like don't know.
 const isSession = args[0]?.startsWith("-")
 // A session gets a systemd unit of its own, still with this process number: what it leaves running there outlives the background process,
