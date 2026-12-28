@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { once } from "node:events"
 import { appendFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs"
 import { setTimeout as wait } from "node:timers/promises"
 import { after, beforeEach, test } from "node:test"
@@ -50,7 +51,7 @@ async function ask(handler, match, body) {
     await handler(null, { writeHead: status => { answer = { status } }, end: text => Object.assign(answer, JSON.parse(text)) }, [null, ...match], body)
     return answer
 }
-const lists = async ids => (await ask(sendLists, [], { kind: "wipe", ids })).sessions
+const lists = async (ids, kind = "wipe") => (await ask(sendLists, [], { kind, ids })).sessions
 const clicked = list => ({ id: list.id, digest: list.digest, ...list.formerSessions.length && { sharedAgentFolder: true } })
 const start = async all => (await ask(startBatch, [], { kind: "wipe", sessions: all.map(clicked) })).batch
 const shown = id => everything().batches.find(batch => batch.id === id)
@@ -140,6 +141,18 @@ test("one that fails is named at the end, the others go on, and calling off take
     await ask(closeBatch, [batch])
     assert.deepEqual([shown(batch), there(`home/batches/${batch}.json`)], [undefined, false])
     await assert.rejects(ask(closeBatch, [batch]), refused(404, /over/))
+})
+
+test("when the one before is called off, the .agent both use stays, and the last one asks", async () => {
+    const [one, two] = await made(["L", "L"]), all = await lists([one, two])
+    assert.deepEqual(all.map(list => Boolean(agentOf(list))), [false, true])
+    const batch = await start(all)
+    await ask(callOff, [jobOf(one).id])
+    await until(() => jobOf(two)?.needs === "list")
+    assert.deepEqual(jobOf(two).list.formerSessions.map(({ id }) => id), [one])
+    await ask(answerJob, [jobOf(two).id, "list"], { digest: jobOf(two).list.digest, sharedAgentFolder: false })
+    assert.equal(await over(batch), "1 deleted, 1 called off.")
+    assert.ok(there("L/.agent/file"))
 })
 
 test("calling all off, and buttons off, leave what hasn't begun, also when it is on again at once", async () => {
@@ -234,11 +247,42 @@ test("buttons off and on again at once stops the first one, too, while its list 
     }
 })
 
+test("the lists of a swap: a shared .agent stays for whoever comes in the place of each, and a changed list asks", async () => {
+    const [manager, one, two] = await made(["M", "M", "M2"])
+    below([[one, manager]])
+    const all = await lists([manager, one, two], "swap"), send = (sessions, kind = "swap") => ask(startBatch, [], { kind, sessions })
+    assert.deepEqual([all.map(({ id }) => id), all.map(list => Boolean(agentOf(list)))], [[one, manager, two], [false, false, true]])
+    for (const list of all.slice(0, 2)) assert.match(list.keep.find(({ path }) => path === at("M/.agent")).reason, /is selected, too, and somebody goes on working there in its place/)
+    await assert.rejects(lists([one], "copy"), refused(400, /no list/))
+    await assert.rejects(send([{ id: one }]), refused(400, /digest/))
+    put(`claude/file-history/${two}/x`)
+    let process
+    atWaking = async id => {
+        if (id !== manager || process) return
+        put(`claude/file-history/${manager}/x`)
+        process = await living(Number(id.slice(0, 8)), at("M"))
+    }
+    const { batch } = await send(all.map(({ id, digest }) => ({ id, digest })))
+    await until(() => jobOf(two)?.needs === "list")
+    // Its person's swap wakes the manager, which gives it a process and more records: that isn't asked about.
+    await until(() => jobOf(one)?.step === "writing")
+    process.kill()
+    await once(process, "exit")
+    await ask(callOff, [jobOf(one).id])
+    await until(() => jobOf(manager)?.step !== "queued" || jobOf(manager).needs)
+    assert.equal(jobOf(manager).needs ?? null, null)
+    const { takesAgent, agreed, kept } = jobOf(manager)
+    assert.deepEqual([takesAgent, agreed.includes(at("claude/file-history", manager)), kept.includes(at("M/.agent"))], [false, true, true])
+    await ask(callOffBatch, [batch])
+    assert.equal(await over(batch), "0 swapped, 3 called off.")
+    assert.ok([manager, one, two].every(id => there(`claude/projects/p/${id}.jsonl`)))
+})
+
 test("after a restart the line goes on in its order, a click that wasn't through counts for nothing, a notice isn't sent twice", async () => {
     const [manager, one, two, three] = await made(["K0", "K1", "K2", "K3"]), id = "11111111-1111-4111-8111-111111111111"
     below([[one, manager]])
     const all = await lists([one, two]), other = "22222222-2222-4222-8222-222222222222", job = (list, place, batch) => ({
-        id: `3333333${place}-1111-4111-8111-111111111111`, kind: "wipe", batch, batchAt: 1, place, later: [], session: list.id, name: list.name, folder: list.folder, digest: list.digest, step: "queued", text: "", since: 1,
+        id: `3333333${place}-1111-4111-8111-111111111111`, kind: "wipe", batch, batchAt: 1, place, among: { later: [] }, session: list.id, name: list.name, folder: list.folder, digest: list.digest, step: "queued", text: "", since: 1,
     })
     const [lost] = await lists([three])
     mkdirSync(at("home/batches"), { recursive: true })
