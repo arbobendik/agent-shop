@@ -21,6 +21,7 @@ const WORLD = randomBytes(6).toString("hex")
 export const ID = number => `${String(number).padStart(8, "0")}-0000-4000-8000-${WORLD}`
 // What everything that a test starts must get: a configuration of its own, and an address where no API is.
 export const ENVIRONMENT = { CLAUDE_CONFIG_DIR: join(root, "claude"), ANTHROPIC_BASE_URL: "http://127.0.0.1:9" }
+Object.assign(process.env, ENVIRONMENT)
 export const at = (...names) => join(root, ...names)
 export const there = (...names) => existsSync(at(...names))
 export function put(name, text = "x") {
