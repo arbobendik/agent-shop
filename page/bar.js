@@ -1,25 +1,29 @@
 import { ACTIONS } from "/actions.js";
+import { keepAim } from "/aim.js";
 import { element, icon } from "/box.js";
 import { focusGraph, tellFrom } from "/graph.js";
+import { createLine } from "/news.js";
 import { createRounds, isOver, standing } from "/rounds.js";
 import { select } from "/selection.js";
+import { call } from "/stream.js";
 
 const KEPT = "rounds";
 const OUTCOME_MS = 8000;
+// As long as leaving the page may take; if it stays after all, the rest is sent then.
+const LEAVING_MS = 5000;
 const FOR_ALL = ACTIONS.filter(({ forAll }) => forAll);
 
 const BAR = document.querySelector("#bar");
-const news = element("ul", { class: "rounds", role: "status" });
+const news = element("ul", { class: "news squircle", role: "status", hidden: "" });
 const count = element("strong", {});
 const buttons = FOR_ALL.map(({ name, symbol, label, forAll }) => {
   const button = element("button", { class: `${name} squircle`, title: `${label}: all selected` }, icon(symbol), forAll);
-  // The second click of a double click was meant for the first.
-  button.addEventListener("click", ({ detail }) => detail < 2 && rounds.start(name, chosen));
+  button.addEventListener("click", () => rounds.start(name, chosen));
   return button;
 });
 const none = element("button", { class: "none squircle", title: "Select none (Escape)" }, "None");
-const row = element("div", { class: "for-all" }, count, ...buttons, none);
-BAR.append(element("div", { class: "face squircle" }, news, row));
+const row = element("div", { class: "for-all squircle" }, count, ...buttons, none);
+BAR.append(element("div", { class: "frame squircle" }, news), element("div", { class: "frame squircle" }, row));
 none.addEventListener("click", () => {
   select([]);
   focusGraph();
@@ -29,43 +33,75 @@ for (const type of ["pointerdown", "wheel"]) BAR.addEventListener(type, (event) 
 
 let chosen = [];
 let told = [];
-const closing = new WeakSet();
+const lines = new Map();
 
-function press(text, act) {
-  const button = element("button", { class: "squircle" }, text);
-  button.addEventListener("click", act);
-  return button;
-}
+// The buttons for all keep their place whatever the news say; these stand above them, the newest on top.
+const showOrHide = () => (BAR.hidden = !chosen.length && !lines.size);
 
-function showRound(round) {
-  const { label } = FOR_ALL.find(({ name }) => name === round.kind);
+const lineOf = (round) => {
   const failed = round.rows.filter(({ state }) => state === "failed");
-  return element("li", {}, element("p", {}, `${label}: ${standing(round)}`),
-    ...(isOver(round) && failed.length ? [press(`Try again for ${failed.length}`, () => rounds.again(round)), press("Close", () => rounds.close(round))] : []),
-    ...(failed.length ? [element("ul", { class: "failures" }, ...failed.map(({ name, text }) => element("li", {}, element("b", {}, name), `: ${text}`)))] : []));
+  return {
+    id: round.id,
+    text: `${FOR_ALL.find(({ name }) => name === round.kind).label}: ${standing(round)}`,
+    failures: round.rows.filter(({ text }) => text),
+    buttons: {
+      ...(isOver(round) && failed.length && { again: { words: `Try again for ${failed.length}`, press: () => rounds.again(round.id) } }),
+      ...(isOver(round) && { close: { words: "Close", press: () => rounds.close(round.id) } }),
+    },
+  };
+};
+
+function showNews() {
+  const all = told.map(lineOf);
+  for (const id of [...lines.keys()].filter((id) => !all.some((line) => line.id === id))) {
+    lines.get(id).node.remove();
+    lines.delete(id);
+  }
+  for (const next of all) {
+    if (!lines.has(next.id)) {
+      lines.set(next.id, createLine(next.id));
+      news.prepend(lines.get(next.id).node);
+    }
+    lines.get(next.id).update(next);
+  }
+  news.hidden = !lines.size;
+  showOrHide();
 }
 
+const closing = new Set();
 function showRounds(all) {
   told = all;
   sessionStorage.setItem(KEPT, JSON.stringify(told));
-  news.replaceChildren(...told.map(showRound));
-  for (const round of told.filter((round) => isOver(round) && round.rows.every(({ state }) => state === "done") && !closing.has(round))) {
-    closing.add(round);
-    setTimeout(() => rounds.close(round), OUTCOME_MS);
+  keepAim(showNews);
+  for (const { id, rows } of told.filter(({ id }) => !closing.has(id))) {
+    if (!rows.every(({ state }) => state === "done")) continue;
+    closing.add(id);
+    setTimeout(() => rounds.close(id), OUTCOME_MS);
   }
-  BAR.hidden = !chosen.length && !told.length;
 }
 
-const rounds = createRounds(tellFrom, showRounds, JSON.parse(sessionStorage.getItem(KEPT) ?? "[]"));
-rounds.show();
+const rounds = createRounds({
+  tell: tellFrom,
+  ask: (id, kind, key, since) => call("GET", `/api/sessions/${id}/message/${key}?${new URLSearchParams({ kind, since })}`),
+  changed: showRounds,
+}, JSON.parse(sessionStorage.getItem(KEPT) ?? "[]"));
+rounds.resume();
+addEventListener("beforeunload", () => {
+  rounds.hold(true);
+  setTimeout(() => rounds.hold(false), LEAVING_MS);
+});
 export const settleRounds = (event) => rounds.settled(event);
 
 // What stands in the bar: these sessions, and the buttons if they are switched on.
 export function showBar(sessions, switchedOn) {
+  const words = `${sessions.length} selected`;
   chosen = sessions;
-  row.hidden = !chosen.length;
-  count.textContent = `${chosen.length} selected`;
   count.title = chosen.map(({ name }) => name).join("\n");
-  for (const button of buttons) button.hidden = !switchedOn;
-  BAR.hidden = !chosen.length && !told.length;
+  if (count.textContent === words && buttons.every((button) => button.hidden === !switchedOn)) return;
+  keepAim(() => {
+    count.textContent = words;
+    row.parentElement.classList.toggle("empty", !chosen.length);
+    for (const button of buttons) button.hidden = !switchedOn;
+    showOrHide();
+  });
 }

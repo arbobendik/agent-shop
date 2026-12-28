@@ -1,4 +1,5 @@
 import "/squircle.js";
+import { keepAim } from "/aim.js";
 import { showAsks } from "/asks.js";
 import { followPicture, openBoxPicture } from "/box-picture.js";
 import { settleRounds, showBar } from "/bar.js";
@@ -229,7 +230,8 @@ setInterval(() => {
 
 listen((event) => {
   noteHeard(event);
-  EVENTS[event.type]?.(event);
+  // What comes from the service may move boxes and buttons while his pointer rests on one.
+  keepAim(() => EVENTS[event.type]?.(event));
 }, (state) => {
   connection = state;
   document.body.classList.toggle("lost", state !== "open");
