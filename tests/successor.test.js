@@ -1,7 +1,7 @@
 // A swap within one folder: its .agent is the successor's own ground, so it stays unless he ticked it.
 import assert from "node:assert/strict"
 import { createHash, randomUUID } from "node:crypto"
-import { appendFileSync, readFileSync } from "node:fs"
+import { appendFileSync, chmodSync, readFileSync, rmSync } from "node:fs"
 import { after, test } from "node:test"
 import { setTimeout as wait } from "node:timers/promises"
 import { at, ID, put, session, there } from "./world.js"
@@ -11,7 +11,7 @@ after(() => void setTimeout(process.exit, 500).unref())
 put("home/hierarchy.json", "{}")
 put("home/settings.json", '{"buttons":true}')
 await import("../server/copy.js")
-const { askManagerToConfirm } = await import("../server/copy-texts.js"), { resumeJobs } = await import("../server/jobs.js"), { startSwap } = await import("../server/job-requests.js")
+const { askManagerToConfirm } = await import("../server/copy-texts.js"), { finishJob, jobKind, newJob, resumeJobs } = await import("../server/jobs.js"), { startSwap } = await import("../server/job-requests.js")
 const { applySettings, onChange, sessionOfId } = await import("../server/sessions.js"), { giveAnswer } = await import("../server/waiting.js"), { start } = await import("../server/watch.js")
 const { wipeList } = await import("../server/wipe-list.js"), { seenIn } = await import("../server/wipe.js")
 await start()
@@ -134,6 +134,26 @@ test("ticked, but another swap in the folder is under way, also after a restart:
     await giveAnswer(job.id, "list", { digest })
     await until(() => isGone(job))
     assert.ok(has(120, "HANDOVER.md"))
+})
+
+test("into a folder whose .agent is just going the new session starts only when that is over", async () => {
+    // Instead of systemd: whether something was started is written down.
+    put("bin/systemd-run", `#!/bin/sh\necho x >> ${at("started")}\nexit 1\n`)
+    chmodSync(at("bin/systemd-run"), 0o755)
+    process.env.PATH = `${at("bin")}:${process.env.PATH}`
+    applySettings({ buttons: true })
+    jobKind("test", () => new Promise(() => {}))
+    put("T142/.agent/file")
+    const taker = Object.assign(await newJob("test", { session: ID(142), name: "taker", folder: at("T142"), agreed: [at("T142/.agent")] }), { kind: "wipe", step: "deleting" })
+    // Only here in memory: read anew, it would really delete.
+    rmSync(at(`home/jobs/${taker.id}.json`))
+    const job = await onDisk(140, { step: "starting", newSession: ID(149), newFolder: at("T142"), prompt: "x" }, "T142")
+    await resumeJobs()
+    await until(() => sessionOfId(job.session)?.job?.text.startsWith("Waits until taker is deleted"))
+    await wait(700)
+    assert.equal(there("started"), false)
+    await finishJob(taker, "")
+    await until(() => there("started"))
 })
 
 test("another folder, not ticked: he is asked before the old .agent goes", async () => {
