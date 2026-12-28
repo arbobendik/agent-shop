@@ -2,7 +2,7 @@ import "/squircle.js";
 import { keepAim } from "/aim.js";
 import { showAsks } from "/asks.js";
 import { followPicture, openBoxPicture } from "/box-picture.js";
-import { settleRounds, showBar } from "/bar.js";
+import { settleRounds, showBar, showBatch, showBatches } from "/bar.js";
 import { closeAnswered } from "/dialog.js";
 import { giveUpDrawing } from "/draw.js";
 import { element, icon, look, STATES, TROUBLE } from "/box.js";
@@ -136,6 +136,7 @@ const EVENTS = {
     chat = event.chat === true;
     buttons = event.buttons === true;
     switchActions(buttons);
+    showBatches(event.batches ?? []);
     showEverything();
     reconnect(event.stream, sessions).then(() => showOpen(sessions, chat));
   },
@@ -150,11 +151,12 @@ const EVENTS = {
     showSession(session, managerName(session));
     showHeader();
   },
-  // The work on a session that is gone by now says its end on top of the page.
+  batch: ({ batch }) => showBatch(batch),
+  // The work on a session that is gone by now says its end on top of the page; that on several says it in the bar.
   job({ job }) {
     closeAnswered(job);
     const session = sessions.get(job.session);
-    if (["done", "failed"].includes(job.step)) showNews(job.error ? `${job.name}: ${job.error}` : job.text, job.newSession);
+    if (!job.batch && ["done", "failed"].includes(job.step)) showNews(job.error ? `${job.name}: ${job.error}` : job.text, job.newSession);
     if (!session) return;
     session.job = job.step === "done" ? null : job;
     if (!shown.has(session.id) && isShown(session)) return showEverything();

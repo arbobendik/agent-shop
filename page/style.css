@@ -176,6 +176,14 @@ dialog :is(code, .paths) { font: 12px/1.5 ui-monospace, monospace; overflow-wrap
 .ways .choice { background: var(--page); }
 .goal { display: grid; gap: 14px; }
 .goal[hidden] { display: none; }
+/* Several to delete: a line for each, and what goes and stays below it on a click. */
+.all-of { display: grid; gap: 8px; }
+.one-of { padding: 9px 12px; background: var(--area); }
+.one-of summary { cursor: pointer; overflow-wrap: anywhere; }
+.one-of .size { float: right; margin-left: 12px; }
+.one-of > details[open] > summary { margin-bottom: 10px; }
+.one-of details > section { margin-top: 12px; }
+.one-of .choice { margin-top: 8px; }
 dialog details button { min-height: 32px; margin-top: 8px; padding: 0 14px; border: 0; --fill: var(--area); background: var(--fill); color: inherit; font: inherit; cursor: pointer; }
 dialog blockquote { margin: 0; max-height: 22vh; overflow: auto; padding: 8px 12px; border-left: 3px solid var(--waiting); white-space: pre-wrap; overflow-wrap: anywhere; }
 .choice input { flex: none; width: 18px; height: 18px; }

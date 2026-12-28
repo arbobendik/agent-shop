@@ -1,8 +1,6 @@
 import { keepAim } from "/aim.js";
 import { element } from "/box.js";
 
-const DOUBLE_CLICK_MS = 500;
-
 export const sizeOf = (bytes) => {
   const units = ["bytes", "kB", "MB", "GB", "TB"];
   if (bytes === 1) return "1 byte";
@@ -19,21 +17,16 @@ export function openDialog(title, doIt, act, { tone = "dangerous", leave = "Canc
   const cancel = element("button", { class: "squircle", autofocus: "" }, leave);
   const go = element("button", { class: `squircle ${tone}`, disabled: "" }, doIt);
   const heading = element("h2", {}, title);
-  // The second click of a double click on the button that opened this: it presses nothing here and takes the focus from nobody.
-  const openedAt = performance.now();
-  const isTooEarly = () => performance.now() - openedAt < DOUBLE_CLICK_MS;
   const node = element("dialog", { class: "squircle", "aria-label": title, ...(job && { "data-job": job.id, "data-needs": job.needs }) }, heading, content, trouble, element("footer", {}, cancel, go));
   cancel.addEventListener("click", () => node.close());
   go.addEventListener("click", async () => {
-    if (isTooEarly()) return;
     go.disabled = true;
     trouble.textContent = "";
     const problem = await act();
-    if (!problem) return node.close();
-    trouble.textContent = problem;
+    if (!problem) return keepAim(() => node.close());
+    keepAim(() => (trouble.textContent = problem));
     go.disabled = false;
   });
-  node.addEventListener("mousedown", (event) => isTooEarly() && event.preventDefault());
   node.addEventListener("close", () => node.remove());
   document.body.append(node);
   keepAim(() => node.showModal());
@@ -44,7 +37,7 @@ export function openDialog(title, doIt, act, { tone = "dangerous", leave = "Canc
       go.disabled = false;
     },
     // The two halves of it.
-    show: (...parts) => content.replaceChildren(...parts),
+    show: (...parts) => keepAim(() => content.replaceChildren(...parts)),
     ready: () => (go.disabled = false),
     // Another choice inside: what the coloured button says and how it looks, and the title if it changes, too.
     offer({ doIt: label, tone: next, title: name = title }) {
