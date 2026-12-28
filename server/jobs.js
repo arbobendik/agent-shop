@@ -111,8 +111,10 @@ export const isGoing = id => jobOf(id)?.kind === "wipe"
 export const openSwaps = () => [...open.values()].filter(({ kind, step }) => ["copy", "swap"].includes(kind) && step !== "failed")
 
 // The deletions under way that take an .agent. A deletion says so in its record before it looks for such copies and swaps, and these are
-// open before they look for it: so at least one of the two sees the other, also after a restart.
-export const openTakers = () => [...open.values()].filter(({ kind, step, folder, agreed }) => (kind === "wipe" ? ["new", "deleting"] : ["deleting"]).includes(step) && folder && agreed?.includes(join(folder, ".agent")))
+// open before they look for it: so at least one of the two sees the other, also after a restart. A swap in its last step can still ask
+// him, for days and with its turn given up: it says so only in the moment in which nothing can stop it any more.
+const isDeleting = ({ kind, step, deleting }) => kind === "wipe" ? ["new", "deleting"].includes(step) : Boolean(deleting) && step === "deleting"
+export const openTakers = () => [...open.values()].filter(job => isDeleting(job) && job.folder && job.agreed?.includes(join(job.folder, ".agent")))
 
 // One job per session at a time. A failed one gives way. All of them begin or none: commit is what makes them count.
 export async function newJobs(kind, all, commit = async () => {}) {
