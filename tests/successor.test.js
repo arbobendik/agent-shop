@@ -8,6 +8,9 @@ import { at, ID, put, session, there } from "./world.js"
 
 // The service's own watching would keep this process alive.
 after(() => void setTimeout(process.exit, 500).unref())
+// Instead of systemd: whether something was to be started is written down.
+put("bin/systemd-run", `#!/bin/sh\necho x >> ${at("started")}\nexit 1\n`)
+chmodSync(at("bin/systemd-run"), 0o755)
 put("home/hierarchy.json", "{}")
 put("home/settings.json", '{"buttons":true}')
 await import("../server/copy.js")
@@ -137,10 +140,7 @@ test("ticked, but another swap in the folder is under way, also after a restart:
 })
 
 test("into a folder whose .agent is just going the new session starts only when that is over", async () => {
-    // Instead of systemd: whether something was started is written down.
-    put("bin/systemd-run", `#!/bin/sh\necho x >> ${at("started")}\nexit 1\n`)
-    chmodSync(at("bin/systemd-run"), 0o755)
-    process.env.PATH = `${at("bin")}:${process.env.PATH}`
+    rmSync(at("started"), { force: true })
     applySettings({ buttons: true })
     jobKind("test", () => new Promise(() => {}))
     put("T142/.agent/file")
@@ -157,6 +157,63 @@ test("into a folder whose .agent is just going the new session starts only when 
 })
 
 test("another folder, not ticked: he is asked before the old .agent goes", async () => {
+// Swaps whose .agent goes, and which ask him in their last step because another session has worked in the folder since.
+async function asking(number, more = {}) {
+    const job = await onDisk(number, { takesAgent: true, step: "deleting", ...more })
+    answers(number + 2, at(`T${number}`))
+    await until(() => sessionOfId(ID(number + 2))?.model)
+    return job
+}
+
+test("a swap that asks him in its last step keeps no other one of the same manager waiting", async context => {
+    applySettings({ buttons: true })
+    rmSync(at("started"), { force: true })
+    const manager = { id: ID(159), name: "boss" }, one = await asking(150, { manager })
+    const two = await onDisk(160, { manager, step: "starting", newSession: ID(169), newFolder: at("T150"), prompt: "x" }, "T150")
+    await resumeJobs()
+    await until(() => asked(one) === "list" && there("started"))
+    await until(() => sessionOfId(two.session).job.step === "failed")
+    // The end of the other one changes the list once more, and then he is asked once more.
+    let answers = 0
+    for (; !isGone(one) && answers < 3; answers++) {
+        const { digest } = sessionOfId(one.session).job.list
+        await giveAnswer(one.id, "list", { digest, sharedAgentFolder: true })
+        await until(() => isGone(one) || sessionOfId(one.session).job?.needs === "list" && sessionOfId(one.session).job.list.digest !== digest)
+    }
+    context.diagnostic(`answers: ${answers}`)
+    assert.ok(isGone(one))
+})
+
+test("his answer and a click on another session of the folder at the same moment: never accepted and lost", async context => {
+    applySettings({ buttons: true })
+    jobKind("copy", () => new Promise(() => {}))
+    const seen = { kept: 0, refused: 0, late: 0 }
+    const round = async (number, job) => {
+        const other = ID(number + 2), { digest } = sessionOfId(job.session).job.list
+        let isLate, status
+        await Promise.all([
+            wait(Math.random() * 30).then(() => giveAnswer(job.id, "list", { digest, sharedAgentFolder: true })),
+            wait(Math.random() * 120).then(() => {
+                isLate = !has(number, "HANDOVER.md")
+                return startCopy(null, { writeHead: code => { status = code }, end() {} }, [null, other], {}).then(() => {}, error => { status = error.status })
+            }),
+        ])
+        await until(() => isGone(job) || asked(job) || sessionOfId(job.session).job?.step === "failed")
+        const whole = has(number, "HANDOVER.md")
+        assert.ok(status !== 200 || whole || isLate, `${number}: ${status}`)
+        seen[status !== 200 ? "refused" : whole ? "kept" : "late"]++
+        for (const id of [other, job.session]) if (jobOf(id)) await finishJob(jobOf(id), "")
+    }
+    for (let first = 200; first < 500; first += 60) {
+        const numbers = Array.from({ length: 6 }, (_, index) => first + 10 * index), jobs = await Promise.all(numbers.map(number => asking(number)))
+        await resumeJobs()
+        await until(() => jobs.every(job => asked(job) === "list"))
+        for (const [index, number] of numbers.entries()) await round(number, jobs[index])
+    }
+    context.diagnostic(JSON.stringify(seen))
+    assert.ok(seen.kept + seen.refused, JSON.stringify(seen))
+})
+
     const job = await onDisk(60, { takesAgent: false, agreed: [file(60)], seen: [file(60)] }, "T61")
     await resumeJobs()
     await until(() => asked(job) === "confirm")
