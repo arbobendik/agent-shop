@@ -1,58 +1,104 @@
 const AT_ONCE = 3;
+const SLOWEST_MS = 3 * 60_000;
+const LATE_MS = 10 * 60_000;
 const UNSENT = "The page was loaded again before its turn.";
-const UNSURE = "The page was loaded again while this was on its way. Look into its chat before you send it again.";
+const AWAY = "The service doesn't answer, so this wasn't sent.";
+const UNSURE = "Nobody knows whether this arrived. Look into its chat before you send it again.";
+const NO_ANSWER = "No answer from it so far. It may still read this.";
 const LOST = "The session ended before it read this.";
 
-// The same words to several sessions, once to each, at most three on their way at a time over all rounds. A round is {kind, rows}, a
-// row {id, name, state, text}: "waits" for its turn, "goes", "later" when the session reads it after its running step, "done", or
-// "failed" with the reason in text. `tell(id, kind)` sends and answers as the service does; `changed(rounds)` hears of every step.
-export function createRounds(tell, changed, stored = []) {
-  const broken = (row) => ({ waits: { ...row, state: "failed", text: UNSENT }, goes: { ...row, state: "failed", text: UNSURE } })[row.state] ?? row;
-  let rounds = stored.map(({ kind, rows }) => ({ kind, rows: rows.map(broken) }));
+// The same words to several sessions, once to each, at most three on their way at a time over all rounds. A round is {id, kind,
+// rows}, a row {id, name, key, since, state, text}: "waits" for its turn, "goes", "later" when the session reads it after its running
+// step, "done", "failed" when it surely wasn't given, or "unsure". Only the failed ones are tried again.
+// `tell(id, kind, key)` sends; `ask(id, kind, key, since)` sends nothing and says what became of it by the service's own record;
+// `changed(rounds)` hears of every step.
+export function createRounds({ tell, ask, changed }, stored = []) {
+  let rounds = stored;
+  let isHeld = false;
   const all = () => rounds.flatMap(({ kind, rows }) => rows.map((row) => ({ kind, row })));
-  const under = (state) => all().filter(({ row }) => row.state === state);
+  const under = (...states) => all().filter(({ row }) => states.includes(row.state));
+
+  function settle(row, { at, waiting, error, never, maybe, isAway }) {
+    if (at) Object.assign(row, { state: "done", text: "" });
+    else if (waiting) wait(row, "later", LATE_MS, NO_ANSWER);
+    else if (isAway || maybe) Object.assign(row, { state: "unsure", text: isAway ? UNSURE : error });
+    else Object.assign(row, { state: "failed", text: error ?? (never ? UNSENT : UNSURE) });
+  }
+
+  // Every row comes to an end, at the latest with "no answer".
+  function wait(row, state, longest, text) {
+    Object.assign(row, { state, text: "" });
+    const end = setTimeout(() => {
+      if (row.state !== state) return;
+      Object.assign(row, { state: "unsure", text });
+      goOn();
+    }, longest);
+    end.unref?.();
+  }
 
   async function send({ kind, row }) {
-    row.state = "goes";
-    const { error, waiting } = await tell(row.id, kind);
-    Object.assign(row, error ? { state: "failed", text: error } : { state: waiting ? "later" : "done", text: "" });
+    Object.assign(row, { key: crypto.randomUUID(), since: Date.now() });
+    wait(row, "goes", SLOWEST_MS, UNSURE);
+    const answer = await tell(row.id, kind, row.key);
+    settle(row, answer);
+    if (answer.isAway) for (const { row: next } of under("waits")) Object.assign(next, { state: "failed", text: AWAY });
+    goOn();
+  }
+
+  // Only what the service surely never sent counts as failed.
+  async function find({ kind, row }) {
+    wait(row, "goes", SLOWEST_MS, UNSURE);
+    const answer = await ask(row.id, kind, row.key, row.since);
+    settle(row, answer.error && !answer.never ? { ...answer, maybe: true, isAway: true } : answer);
     goOn();
   }
 
   function goOn() {
     // Two messages to one session go one after the other.
-    for (let next; under("goes").length < AT_ONCE && (next = under("waits").find(({ row }) => !under("goes").some((other) => other.row.id === row.id)));) send(next);
+    const free = () => under("waits").find(({ row }) => !under("goes").some((other) => other.row.id === row.id));
+    for (let next; !isHeld && under("goes").length < AT_ONCE && (next = free());) send(next);
     changed(rounds);
   }
 
   return {
-    show: goOn,
+    // After a reload nothing is sent by itself, and the service is asked about what was on its way.
+    resume() {
+      for (const { row } of under("waits")) Object.assign(row, { state: "failed", text: UNSENT });
+      under("goes", "later", "unsure").forEach(find);
+      changed(rounds);
+    },
     // Whoever is still to get the same words gets them once.
     start(kind, sessions) {
-      const due = new Set(all().filter((other) => other.kind === kind && ["waits", "goes"].includes(other.row.state)).map(({ row }) => row.id));
+      const due = new Set(under("waits", "goes").filter((other) => other.kind === kind).map(({ row }) => row.id));
       const rows = sessions.filter(({ id }) => !due.has(id)).map(({ id, name }) => ({ id, name, state: "waits", text: "" }));
-      if (rows.length) rounds = [...rounds, { kind, rows }];
+      if (rows.length) rounds = [...rounds, { id: crypto.randomUUID(), kind, rows }];
       goOn();
     },
-    again(round) {
-      for (const row of round.rows) if (row.state === "failed") Object.assign(row, { state: "waits", text: "" });
+    again(id) {
+      for (const row of rounds.find((round) => round.id === id).rows) if (row.state === "failed") Object.assign(row, { state: "waits", text: "" });
       goOn();
     },
     settled({ type, id }) {
-      for (const { row } of under("later")) if (row.id === id) Object.assign(row, type === "delivered" ? { state: "done" } : { state: "failed", text: LOST });
+      for (const { row } of under("later", "unsure")) if (row.id === id && (row.state === "later" || row.text === NO_ANSWER)) Object.assign(row, type === "delivered" ? { state: "done", text: "" } : { state: "failed", text: LOST });
       changed(rounds);
     },
-    close(round) {
-      rounds = rounds.filter((other) => other !== round);
+    close(id) {
+      rounds = rounds.filter((round) => round.id !== id);
       changed(rounds);
+    },
+    // While the page is left nothing more is sent: nobody would hear what became of it.
+    hold(on) {
+      isHeld = on;
+      if (!on) goOn();
     },
   };
 }
 
-// How a round stands: "5 of 7 delivered, 1 on its way".
+const PARTS = [["still to go", "waits", "goes"], ["waiting to be read", "later"], ["not delivered", "failed"], ["uncertain", "unsure"]];
+// How a round stands: "5 of 7 delivered, 1 still to go".
 export function standing({ rows }) {
-  const count = (...states) => rows.filter(({ state }) => states.includes(state)).length;
-  const more = [[count("goes", "waits"), "still to go"], [count("later"), "waiting to be read"], [count("failed"), "not delivered"]];
-  return [`${count("done")} of ${rows.length} delivered`, ...more.filter(([number]) => number).map(([number, words]) => `${number} ${words}`)].join(", ");
+  const count = (states) => rows.filter(({ state }) => states.includes(state)).length;
+  const parts = PARTS.map(([words, ...states]) => [count(states), words]).filter(([number]) => number);
+  return [`${count(["done"])} of ${rows.length} delivered`, ...parts.map((part) => part.join(" "))].join(", ");
 }
-export const isOver = ({ rows }) => rows.every(({ state }) => state === "done" || state === "failed");
+export const isOver = ({ rows }) => !rows.some(({ state }) => state === "waits" || state === "goes");
