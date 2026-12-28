@@ -32,11 +32,14 @@ export function stopIfCalledOff(job) {
 export async function callOff(request, response, [, id]) {
     const job = [...open.values()].find(job => job.id === id && job.step !== "failed")
     if (!job) throw new Refusal(404, "This job is over already.")
-    if (job.kind === "wipe" || job.deleting) throw new Refusal(409, "The deletion has begun, so it can't be called off any more.")
-    job.calledOff = true
-    stopWaiting(id)
-    await saveJob(job, { text: "Is being called off", needs: null })
+    await callOffJob(job)
     sendJson(response, 200, {})
+}
+export async function callOffJob(job) {
+    if (job.kind === "wipe" && job.step !== "queued" || job.deleting) throw new Refusal(409, "The deletion has begun, so it can't be called off any more.")
+    job.calledOff = true
+    stopWaiting(job.id)
+    await saveJob(job, { text: "Is being called off", needs: null })
 }
 
 export const fileOf = ({ id }) => join(JOBS, `${id}.json`)
@@ -64,53 +67,72 @@ export function saveJob(job, change = {}) {
 }
 
 function publishJob(job) {
-    const { id, kind, session, name, step, text, since, needs = null, draft, list, missing, newSession, error = null, willDelete, willStay } = job
-    const shown = { id, kind, session, name, step, text, since, needs, draft, list, missing, newSession, error, willDelete, willStay, isDeletion: kind === "wipe" || job.deleting === true, takesAgent: job.takesAgent === true }
+    const { id, kind, batch = null, session, name, step, text, since, needs = null, draft, list, missing, newSession, error = null, willDelete, willStay } = job
+    const shown = { id, kind, batch, session, name, step, text, since, needs, draft, list, missing, newSession, error, willDelete, willStay, isDeletion: kind === "wipe" || job.deleting === true, takesAgent: job.takesAgent === true }
     setJob(session, step === "done" ? null : shown)
     tell({ type: "job", job: shown })
 }
 
-export async function finishJob(job, text) {
+// Called with every job that ends, {state: "done", "off" or "failed", text}, before its file goes. What it answers is called when the
+// job is gone.
+let onEnd = async () => () => {}
+export const onJobEnd = listener => onEnd = listener
+
+export async function finishJob(job, text, state = "done") {
+    const after = await onEnd(job, { state, text })
     open.delete(job.session)
     await inOrder(async () => {
         await rm(fileOf(job), { force: true })
         await rm(folderOf(job.id), { recursive: true, force: true })
     })
     publishJob({ ...job, needs: null, draft: undefined, list: undefined, missing: undefined, step: "done", text, since: Date.now() })
+    after()
 }
 
 // A successor in the same folder goes on working in its .agent, so that stays, unless he ticked it in the popup of the swap.
 export const keepsAgent = ({ kind, folder, newFolder, takesAgent }) => kind === "swap" && newFolder === folder && takesAgent !== true
 
 // A failure stops the job where it is; the page shows the sentence, also when the disk is full.
-const goOn = job => attempt(`Job ${job.kind} of ${job.name}`, () => kinds.get(job.kind)(job).catch(({ message }) =>
-    saveJob(job, { error: message, step: "failed" }).catch(error => {
-        publishJob(job)
-        throw error
-    })))
+const goOn = job => attempt(`Job ${job.kind} of ${job.name}`, () => kinds.get(job.kind)(job).catch(async ({ message }) => {
+    const unsaved = await saveJob(job, { error: message, step: "failed" }).then(() => null, error => error)
+    if (unsaved) publishJob(job)
+    await onEnd(job, { state: "failed", text: message }).then(after => after())
+    if (unsaved) throw unsaved
+}))
 
-// One job per session at a time. A failed one gives way.
-export async function newJob(kind, more) {
-    const before = open.get(more.session)
-    if (before && before.step !== "failed") throw new Refusal(409, `A ${before.kind} of this session is running already.`)
-    const job = { id: randomUUID(), kind, step: "new", text: "", ...more }
-    open.set(job.session, job)
-    await saveJob(job).catch(({ code }) => {
-        before ? open.set(job.session, before) : open.delete(job.session)
-        setJob(job.session, null)
-        throw new Refusal(507, `Nothing was done: the job can't be saved on the disk (${code}).`)
-    })
-    if (before) await Promise.all([fileOf(before), folderOf(before.id)].map(path => rm(path, { recursive: true, force: true })))
-    goOn(job)
-    return job
+// The job a session has now, or null; a failed one is only the last one.
+export const lastJobOf = id => open.get(id) ?? null
+export const jobOf = id => lastJobOf(id)?.step === "failed" ? null : lastJobOf(id)
+
+// One job per session at a time. A failed one gives way. All of them begin or none: commit is what makes them count.
+export async function newJobs(kind, all, commit = async () => {}) {
+    const busy = all.map(({ session }) => jobOf(session)).find(Boolean)
+    if (busy) throw new Refusal(409, all.length > 1 ? `Nothing was started: a ${busy.kind} of ${busy.name} is running already.` : `A ${busy.kind} of this session is running already.`)
+    const jobs = all.map(more => ({ id: randomUUID(), kind, step: "new", text: "", ...more })), before = jobs.map(({ session }) => open.get(session))
+    for (const job of jobs) open.set(job.session, job)
+    const failure = await Promise.all(jobs.map(job => saveJob(job))).then(() => commit(jobs)).then(() => null, error => error)
+    if (failure) {
+        jobs.forEach(({ session }, index) => before[index] ? open.set(session, before[index]) : open.delete(session))
+        await Promise.all(jobs.map(job => rm(fileOf(job), { force: true }).catch(() => {})))
+        for (const { session } of jobs) setJob(session, null)
+        throw new Refusal(507, `Nothing was done: the job can't be saved on the disk (${failure.code}).`)
+    }
+    await Promise.all(before.filter(Boolean).flatMap(old => [fileOf(old), folderOf(old.id)]).map(path => rm(path, { recursive: true, force: true })))
+    jobs.forEach(goOn)
+    return jobs
 }
+export const newJob = async (kind, more) => (await newJobs(kind, [more]))[0]
 
-export async function resumeJobs() {
+// wasStarted(job): whether a click that began several was through before the service ended.
+export async function resumeJobs(wasStarted = () => true) {
     await mkdir(JOBS, { recursive: true, mode: 0o700 })
+    const all = []
     for (const name of (await readdir(JOBS)).filter(name => name.endsWith(".json"))) await attempt(name, async () => {
         const job = await parse(await readFile(join(JOBS, name), "utf8"))
+        if (!wasStarted(job)) return rm(fileOf(job), { force: true })
         open.set(job.session, job)
         publishJob(job)
-        if (job.step !== "failed") goOn(job)
+        all.push(job)
     })
+    all.filter(({ step }) => step !== "failed").forEach(goOn)
 }
