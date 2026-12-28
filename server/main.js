@@ -17,10 +17,10 @@ import { sendOutcome } from "./outcomes.js"
 import { changeParent } from "./parents.js"
 import { apiRefusal, COMMON_HEADERS, failureOf, LARGEST_BODY, readBody, Refusal, rightHost, sendJson } from "./requests.js"
 import { sendSeenPicture } from "./seen.js"
-import { allowed, environment, everything } from "./sessions.js"
+import { allowed, environment, everything, onChange } from "./sessions.js"
 import { openShownFile, sendShownFile, sendShownText } from "./shown-files.js"
 import { setViews, streamEvents } from "./streams.js"
-import { testDoubt } from "./test-home.js"
+import { endIfDoubtful } from "./test-home.js"
 import { start } from "./watch.js"
 import { startWipe } from "./wipe.js"
 import { sendWipeList } from "./wipe-list.js"
@@ -105,11 +105,8 @@ function serve(port) {
 
 startPanels()
 await start()
-const doubt = testDoubt(environment)
-if (doubt) {
-    console.error(`agent-shop doesn't start: ${doubt}`)
-    process.exit(1)
-}
+endIfDoubtful(environment)
+onChange(({ type }) => type === "sessions" && endIfDoubtful(environment))
 await renewPanels()
 await readBatches()
 await resumeJobs(wasStarted)
