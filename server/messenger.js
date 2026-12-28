@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { MESSENGER_FOLDER } from "./config.js"
 import { startSession } from "./gate.js"
 import { waitForEnd } from "./processes.js"
+import { environment } from "./sessions.js"
 import { parse } from "./tail.js"
 
 const HOOK = join(import.meta.dirname, "messenger-hook.js")
@@ -19,7 +20,7 @@ export async function sendThroughMessenger(socket, message, summary) {
     const hooks = { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: `${process.execPath} ${HOOK}` }] }] }
     const { pid, log, prompt } = await startSession({
         id, folder: MESSENGER_FOLDER, model: "claude-haiku-5-5", effort: "low", mode: "bypassPermissions", prompt: PROMPT, resume: false,
-        environment: { AGENT_SHOP_MESSAGE: file }, settings: { hooks },
+        environment: { ...environment, AGENT_SHOP_MESSAGE: file }, settings: { hooks },
         more: ["--no-session-persistence", "--tools", "SendMessage", "--strict-mcp-config", "--disable-slash-commands",
             "--system-prompt", "You pass on one message.", "--output-format", "stream-json", "--verbose"],
     })
