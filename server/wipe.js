@@ -7,8 +7,8 @@ import { endSession } from "./gate.js"
 import { setParent } from "./hierarchy.js"
 import { eraseHistory, HISTORY } from "./history.js"
 import { ask } from "./job-steps.js"
-import { finishJob, jobKind, mayGoOn, newJob, saveJob, stopIfCalledOff, Stopped } from "./jobs.js"
-import { inTurn } from "./line.js"
+import { finishJob, isGoing, jobKind, mayGoOn, newJob, saveJob, stopIfCalledOff, Stopped } from "./jobs.js"
+import { inTurn, mayBegin } from "./line.js"
 import { deliver } from "./messages.js"
 import { folderDoubt } from "./own-folder.js"
 import { programsIn } from "./processes.js"
@@ -141,7 +141,7 @@ async function wipeInTurn(job, outside) {
         if (!list) throw new Error("This session isn't there any more.")
         if (list.digest === job.digest || isOnlyWoken(job.session, job.seenList, list)) {
             const { folder, process, manager, projects } = list, agreed = agreedPaths(list, job.sharedAgentFolder)
-            mayGoOn()
+            mayBegin(job)
             // From the next line on it can't be called off any more: nothing may come between these two.
             stopIfCalledOff(job)
             await saveJob(job, { step: "deleting", text: "Deleting", folder, process, manager, projects, agreed, ...seenIn(list) })
