@@ -26,7 +26,7 @@ function confirmNew(session, job) {
 }
 
 const showNewList = (session, job) => confirmWithList(session, {
-  title: `More to delete of ${session.name}`, doIt: "Delete for good", path: `/api/jobs/${job.id}/list`, job, heir: true, firstChoice: job.takesAgent,
+  title: `More to delete of ${session.name}`, doIt: "Delete for good", path: `/api/jobs/${job.id}/list`, job, heir: job.kind !== "wipe", firstChoice: job.takesAgent,
   intro: [element("p", {}, "Something has come into the list since you saw it.")],
 });
 
@@ -56,7 +56,7 @@ const cancel = (job) => call("POST", `/api/jobs/${job.id}/cancel`, {}).then(({ e
 // The words for the present step of a job and its buttons: {label, press}; press answers what went wrong, if anything.
 export function present(session, job) {
   const question = NEEDS[job.needs];
-  const firm = job.kind === "wipe" || (FIRM.includes(job.step) && !question);
+  const firm = job.step !== "queued" && (job.kind === "wipe" || (FIRM.includes(job.step) && !question));
   return {
     words: question?.words(job) ?? job.error ?? job.text,
     buttons: [
