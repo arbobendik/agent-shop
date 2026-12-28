@@ -102,6 +102,7 @@ async function waitForFolder(job) {
 
 async function start(job) {
     if (!sessionOfId(job.newSession)) await waitForFolder(job)
+    if (!await stat(job.newFolder).then(found => found.isDirectory(), () => false)) throw new Error(`The folder ${job.newFolder} isn't there any more.`)
     const { model, effort, mode } = await ownOf(job.session), wrapped = await isWrapped(job.session, transcriptOf(job.session))
     if (!sessionOfId(job.newSession)) {
         await saveJob(job, { startedAt: Date.now() })
