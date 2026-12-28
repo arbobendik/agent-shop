@@ -5,9 +5,10 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promise
 import { join } from "node:path"
 import { amongOf, checkedIds, DONE } from "./batch-lists.js"
 import { SHOP_HOME } from "./config.js"
-import { callOffJob, isGoing, jobOf, lastJobOf, newJobs, onJobEnd } from "./jobs.js"
+import { callOffJob, isGoing, jobOf, lastJobOf, newJobs, onJobEnd, saveJob } from "./jobs.js"
 import { isAtWork } from "./line.js"
 import { deliver } from "./messages.js"
+import { takerOf } from "./neighbours.js"
 import { attempt } from "./queue.js"
 import { Refusal, sendJson } from "./requests.js"
 import { allowed, known, onChange, sessionOfId, setBatch } from "./sessions.js"
@@ -59,7 +60,12 @@ export async function startBatch(request, response, match, { kind, sessions }) {
         batch: id, batchAt: at, place, among: amongOf(kind, ids, place, successors), successor: successors[place], session, name: members[place].name, folder: sessionOfId(session).folder, digest, seenList: shownList(session, digest), sharedAgentFolder, takesAgent: sharedAgentFolder === true, step: "queued", text: "Waits for its turn",
     }))
     // From the moment in which its file is there the click counts, also after a restart.
-    await newJobs(kind, jobs, async () => {
+    await newJobs(kind, jobs, async jobs => {
+        // That one stops at its box when its turn comes, also when the deletion is over by then; the others go on.
+        if (kind !== "wipe") for (const job of jobs) {
+            const taker = await takerOf(job, at)
+            if (taker) await saveJob(job, { taker })
+        }
         await save(batch)
         batches.set(id, batch)
     })
