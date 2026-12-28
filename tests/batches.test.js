@@ -167,6 +167,13 @@ test("calling all off, and buttons off, leave what hasn't begun, also when it is
     assert.ok(ids.every(id => there(`claude/projects/p/${id}.jsonl`)))
 })
 
+test("two of the same name are told apart in the outcome", async () => {
+    const ids = await made(["U", "U", "V"]), batch = await start(await lists(ids))
+    applySettings({ buttons: false })
+    const text = await over(batch)
+    assert.ok(ids.slice(0, 2).every(id => text.includes(`U (${id.slice(0, 8)}), because: `)) && text.includes(" V, because: "), text)
+})
+
 test("each manager hears once of all its people, by name, id and folder, and not while buttons is off", async () => {
     const [manager, one, two, other, three] = await made(["I0", "I1", "I2", "I3", "I4"])
     below([[one, manager], [two, manager], [three, other]])
