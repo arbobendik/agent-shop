@@ -1,8 +1,8 @@
 // Who else works in a folder, or did. Its .agent folder may go only if every other session is known not to need it.
 import { open, readdir, readlink, realpath } from "node:fs/promises"
-import { join } from "node:path"
+import { basename, dirname, join, resolve } from "node:path"
 import { CLAUDE_HOME } from "./config.js"
-import { openSwaps } from "./jobs.js"
+import { openSwaps, openTakers } from "./jobs.js"
 import { ancestorsOf, claudeProcesses } from "./processes.js"
 import { readHolders, unreadHolders } from "./registry.js"
 import { everything, unreadTeams } from "./sessions.js"
@@ -60,12 +60,20 @@ async function foldersOfAll() {
     return { folders, unread }
 }
 
-// A function that says whether one of some paths uses the folder's .agent, or null when there is none.
-async function useOf(folder, unread) {
-    const agent = await ifThere(realpath(join(folder, ".agent")), null)
+// Where a path leads, also when the last part of it isn't there any more; null when more is missing.
+async function leadsTo(path) {
+    const there = await ifThere(realpath(path), null), link = there ? null : await readlink(path).then(target => target, () => null)
+    if (there || link) return there ?? leadsTo(resolve(dirname(path), link))
+    const folder = await ifThere(realpath(dirname(path)), null)
+    return folder && join(folder, basename(path))
+}
+
+// A function that says whether one of some paths uses the folder's .agent, or null when there is none. find: how to follow a path.
+async function useOf(folder, unread, find = path => ifThere(realpath(path), null)) {
+    const agent = await find(join(folder, ".agent"))
     if (!agent) return null
-    const home = await realpath(folder), looked = new Map()
-    const real = path => looked.get(path) ?? looked.set(path, ifThere(realpath(path), null).catch(({ code }) => void unread.push(`${path} can't be looked at: ${code}.`))).get(path)
+    const home = await find(folder), looked = new Map()
+    const real = path => looked.get(path) ?? looked.set(path, find(path).catch(({ code }) => void unread.push(`${path} can't be looked at: ${code}.`))).get(path)
     const inAgent = path => path === agent || path?.startsWith(`${agent}/`)
     const uses = async path => {
         const [itself, itsAgent] = await Promise.all([real(path), real(join(path, ".agent"))])
@@ -75,9 +83,10 @@ async function useOf(folder, unread) {
 }
 
 // The open copies and swaps of others that use it: by the folder of the old session or of the new one, or by where the old one has been.
+const foldersIn = ({ session, folder, newFolder }, folders) => [folder, newFolder, ...folders.get(session) ?? []].filter(Boolean)
 async function swapsIn(id, usesOne, folders) {
     const found = []
-    for (const job of openSwaps()) if (job.session !== id && await usesOne([job.folder, job.newFolder, ...folders.get(job.session) ?? []].filter(Boolean))) found.push(job)
+    for (const job of openSwaps()) if (job.session !== id && await usesOne(foldersIn(job, folders))) found.push(job)
     return found
 }
 const reasonOf = ({ name, kind }) => `${name} is being ${kind === "copy" ? "copied" : "swapped"} and needs it.`
@@ -85,8 +94,29 @@ const reasonOf = ({ name, kind }) => `${name} is being ${kind === "copy" ? "copi
 // Asked once more directly before a folder's .agent goes: why it stays after all, or null.
 export async function swapReason(id, folder) {
     const { folders, unread } = await foldersOfAll(), usesOne = await useOf(folder, unread), [job] = usesOne ? await swapsIn(id, usesOne, folders) : []
-    return job ? reasonOf(job) : null
+    return job ? reasonOf(job) : unread.length ? `Whether another session needs it isn't certain: ${unread[0]}` : null
 }
+
+const MOST = 100
+const taken = [] // the last deletions of an .agent: {session, name, folder, until}
+export async function whileTaken({ id, name, folder }, work) {
+    const entry = { session: id, name, folder, until: Infinity }
+    taken.push(entry)
+    if (taken.length > MOST) taken.shift()
+    const outcome = await work().then(value => ({ value }), error => ({ error }))
+    entry.until = Date.now()
+    if (outcome.error) throw outcome.error
+    return outcome.value
+}
+// The name of the session with which the .agent of an open copy or swap is being deleted, or has been since a time; or null.
+export async function takerOf(job, since = Infinity) {
+    const others = [...openTakers(), ...taken.filter(({ until }) => until >= since)].filter(({ session }) => session !== job.session)
+    if (!others.length) return null
+    const { folders, unread } = await foldersOfAll()
+    for (const { name, folder } of others) if (await (await useOf(folder, unread, leadsTo))?.(foldersIn(job, folders)) || unread.length) return name
+    return null
+}
+export const isTaken = ({ name }, taker) => `The .agent of the folder of ${name} is being deleted for ${taker}.`
 
 // {reason: why the folder's .agent stays, or null; ended: the others that worked there before; isLater: it stays only for sessions that go
 // after this one; before: those of gone that used it}. pid: the session's own process. among: when several are deleted, one after the
