@@ -9,7 +9,8 @@ const names = (sessions) => sessions.map(({ name, title }) => (title ? `${name} 
 const sum = (entries) => entries.reduce((total, { bytes }) => total + bytes, 0);
 
 const extent = (entry, keep) => KINDS[entry.kind]?.(entry)
-  ?? sizeOf(entry.bytes) + (keep.some(({ path }) => path.startsWith(`${entry.path}/`)) ? ", except what stays" : "");
+  ?? sizeOf(entry.bytes) + (keep.some(({ path }) => path.startsWith(`${entry.path}/`)) ? ", except what stays" : "")
+    + (entry.withOthers?.length ? `, also used by ${names(entry.withOthers)}, deleted before` : "");
 
 const pathList = (entries, keep) => element("ul", { class: "paths squircle" }, ...entries.map((entry) =>
   element("li", {}, element("code", {}, entry.path), element("span", {}, extent(entry, keep)))));
@@ -28,9 +29,10 @@ export const whatGoes = ({ willDelete: goes, willStay: stays }) => (goes
   ? [section(`Goes once the new session is confirmed, ${sizeOf(sum(goes))} in all`, pathList(goes, stays)), ...(stays.length ? [section("Stays", ...kept(stays))] : [])]
   : [element("p", {}, "The list of what goes is being made. Open this again in a moment.")]);
 
-// The list as the service gives it: everything that goes, what stays and why, and whom it concerns. Answers the parts
-// and what he chose about an .agent folder that ended sessions used, too, or that its successor needs, or that he was asked about before.
-function describe({ process, manager, people, jobs, formerSessions, delete: all, keep }, { ticked, heir, isNeeded, isChoice }) {
+// The list as the service gives it: everything that goes, what stays and why, and whom it concerns. Answers the parts, how much
+// goes, and what he chose about an .agent folder that ended sessions used, too, or that its successor needs, or that he was asked about before.
+// `changed` hears of another choice.
+export function describe({ process, manager, people, jobs, formerSessions, delete: all, keep }, { ticked = true, heir, isNeeded, isChoice }, changed = () => {}) {
   const shared = formerSessions.length || isNeeded || isChoice ? all.find(({ kind }) => kind === "agent") : null;
   const box = element("input", { type: "checkbox", ...(ticked && { checked: "" }) });
   const going = all.filter((entry) => entry !== shared);
@@ -43,24 +45,23 @@ function describe({ process, manager, people, jobs, formerSessions, delete: all,
   const choice = shared && element("label", { class: "choice squircle" }, box, element("span", {}, `Also delete ${isNeeded ? "what the old session left in " : ""}`, element("code", {}, shared.path),
     ` (${extent(shared, keep)})`, formerSessions.length ? `, shared with ${formerSessions.length === 1 ? "this ended session" : `these ${formerSessions.length} ended sessions`}: ${names(formerSessions)}` : "",
     isNeeded ? ". Its successor loses the handover, results and waiting jobs there." : ""));
+  const bytes = () => sum(shared && box.checked ? all : going);
   const goes = section("", pathList(going, keep));
   const stays = section("Stays");
   function showChoice() {
-    goes.firstElementChild.textContent = `Deleted for good, ${sizeOf(sum(shared && box.checked ? all : going))} in all`;
+    goes.firstElementChild.textContent = `Deleted for good, ${sizeOf(bytes())} in all`;
     const whole = isNeeded && shared && !box.checked;
     const left = whole ? [{ path: shared.path, reason: "Its successor goes on working there." }, ...keep.filter(({ path }) => !path.startsWith(`${shared.path}/`))] : keep;
     stays.replaceChildren(stays.firstElementChild, ...kept(left));
     stays.hidden = left.length === 0;
   }
-  box.addEventListener("change", showChoice);
+  box.addEventListener("change", () => {
+    showChoice();
+    changed();
+  });
   showChoice();
-  const parts = [
-    element("ul", { class: "facts-list" }, ...facts.filter(Boolean).map((text) => element("li", {}, text))),
-    ...(choice ? [choice] : []),
-    goes,
-    stays,
-  ];
-  return { parts, sharedAgentFolder: () => (shared ? box.checked : undefined) };
+  const factList = element("ul", { class: "facts-list" }, ...facts.filter(Boolean).map((text) => element("li", {}, text)));
+  return { facts: factList, choice, goes, stays, bytes, sharedAgentFolder: () => (shared ? box.checked : undefined) };
 }
 
 // Asks with the full list, then starts the job. If the list has grown since he saw it, the new one is shown instead.
@@ -73,7 +74,7 @@ export async function confirmWithList(session, { title, doIt, path, heir = false
     list = next;
     // A choice he has made stays made.
     shown = describe(next, { ticked: shown?.sharedAgentFolder() ?? firstChoice ?? !isNeeded, heir, isNeeded, isChoice: firstChoice !== null });
-    dialog.fill(...intro, ...shown.parts);
+    dialog.fill(...intro, shown.facts, ...(shown.choice ? [shown.choice] : []), shown.goes, shown.stays);
   };
   const dialog = openDialog(title, doIt, async () => {
     const answer = await call("POST", path, { digest: list.digest, sharedAgentFolder: shown.sharedAgentFolder() });
