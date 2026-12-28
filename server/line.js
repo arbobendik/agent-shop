@@ -1,17 +1,37 @@
 // Several deletions, copies or swaps that he started with one click don't run all at once: each waits here for its turn, over all
-// batches. Those that were at work before a restart come first, then the older batch, then the order in which he saw them.
-import { mayGoOn, Stopped } from "./jobs.js"
-import { onChange } from "./sessions.js"
+// batches. Those that were at work before a restart come first, then the older batch, then the order in which he saw them. What he
+// started at a box alone goes at once, as ever, and counts.
+import { mayGoOn, saveJob, Stopped } from "./jobs.js"
+import { onChange, sessionOfId } from "./sessions.js"
 import { held } from "./waiting.js"
 
-const AT_ONCE = { wipe: 1 }
+const GROUP = { wipe: "wipe", copy: "new", swap: "new" }
+const AT_ONCE = { wipe: 1, new: 2 }
+const WAITS = "Waits until one of the others is through"
 
-const waiting = new Map() // job: {resolve, reject}
+const begun = new Set() // from its first turn until it is over, also while it asks him
 const running = new Set()
+const waiting = new Map() // job: {resolve, reject}
+export const isAtWork = job => running.has(job)
 const rank = ({ step, batchAt, place }) => [step === "queued" ? 1 : 0, batchAt, place]
 const isBefore = (one, other) => {
     const [a, b] = [rank(one), rank(other)], at = a.findIndex((value, index) => value !== b[index])
     return at >= 0 && a[at] < b[at]
+}
+
+// Who is above it can have been swapped while it waited.
+const managerIn = ({ step, session, manager }) => step === "queued" ? sessionOfId(session)?.manager : manager?.id
+const asked = job => [job.session, managerIn(job)].filter(Boolean)
+const isAboveOrBelow = (one, other) => managerIn(one) === other.session || managerIn(other) === one.session
+
+// before: who waits longer. Nobody is asked by two copies or swaps at the same time; and a manager and its people go one after the
+// other, so that nobody's manager is swapped while it is needed.
+function hasTurn(job, before) {
+    const isOne = other => other !== job && GROUP[other.kind] === GROUP[job.kind], others = [...running].filter(isOne)
+    if (others.length >= AT_ONCE[GROUP[job.kind]]) return false
+    if (job.kind === "wipe") return true
+    return !others.some(other => asked(other).some(id => asked(job).includes(id)))
+        && (job.step !== "queued" || ![...begun, ...before].filter(isOne).some(other => isAboveOrBelow(job, other)))
 }
 
 let isLooking = false
@@ -21,18 +41,23 @@ function look() {
     isLooking = true
     setImmediate(() => {
         isLooking = false
-        for (const job of [...waiting.keys()].sort((a, b) => isBefore(a, b) ? -1 : 1)) if ([...running].filter(({ kind }) => kind === job.kind).length < AT_ONCE[job.kind]) {
-            running.add(job)
-            waiting.get(job).resolve()
+        const line = [...waiting.keys()].sort((a, b) => isBefore(a, b) ? -1 : 1), before = []
+        for (const job of line) {
+            if (hasTurn(job, before)) {
+                running.add(job)
+                begun.add(job)
+                waiting.get(job).resolve()
+            } else if (job.step !== "queued" && job.text !== WAITS) saveJob(job, { text: WAITS }).catch(error => waiting.get(job)?.reject(error))
+            before.push(job)
         }
     })
 }
 // Nothing in the line goes on by itself after that, also when it is switched on again at once.
-const notBegun = () => new Stopped('Not begun, because "buttons" was switched off. Nothing goes on by itself.')
+const notBegun = (step = "queued") => new Stopped(`${step === "queued" ? "Not begun" : "Stopped halfway"}, because "buttons" was switched off. Nothing goes on by itself.`)
 const stopped = new WeakSet() // whose turn it was already, but whose list was still being made
 onChange(({ type, buttons }) => {
     if (type !== "sessions" || buttons) return
-    waiting.forEach(({ reject }) => reject(notBegun()))
+    waiting.forEach(({ reject }, { step }) => reject(notBegun(step)))
     for (const job of running) if (job.step === "queued") stopped.add(job)
 })
 // Asked directly before its first step that changes something.
@@ -42,32 +67,39 @@ export function mayBegin(job) {
 }
 
 async function enter(job) {
+    if (!job.batch) return running.add(job)
     // A deletion that has begun says itself how far it came.
     if (job.step === "queued") mayGoOn()
     await held(job, {}, (resolve, reject) => {
         waiting.set(job, { resolve, reject })
         look()
         return () => waiting.delete(job)
-    }).then(() => {}, error => {
-        leave(job)
-        throw error
     })
+    if (job.step !== "queued") await saveJob(job, { text: job.words ?? job.text })
 }
 function leave(job) {
     running.delete(job)
     look()
 }
 
-// Does the work when the job's turn has come. outside(ask) lets the others go on while he is asked something.
-export async function inTurn(job, work) {
-    const outside = async ask => {
-        leave(job)
-        const answer = await ask()
-        await enter(job)
-        return answer
-    }
-    await enter(job)
-    const failure = await work(outside).then(() => null, error => error)
+// Does the work when the job's turn has come. missed(error): he called it off before, or it was stopped.
+export async function inTurn(job, work, missed) {
+    // The question of before a restart isn't open any more; it is asked again if it still is one.
+    if (job.step === "queued" && job.needs) await saveJob(job, { needs: null, list: undefined, text: "Waits for its turn" })
+    if (job.step !== "queued") begun.add(job)
+    // One that was asking him goes at once, so that he can answer.
+    if (job.needs) running.add(job)
+    const failure = await (job.needs ? Promise.resolve() : enter(job)).then(() => work(), missed).then(() => null, error => error)
+    begun.delete(job)
     leave(job)
     if (failure) throw failure
+}
+
+// Lets the others go on while he is asked something.
+export async function aside(job, ask) {
+    if (!running.has(job)) return ask()
+    leave(job)
+    const answer = await ask()
+    await enter(job)
+    return answer
 }
