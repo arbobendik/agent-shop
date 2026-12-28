@@ -77,6 +77,21 @@ test("two at a time over all batches, and one that he started at its box alone g
     for (const id of [two, three, four]) await finish(id)
 })
 
+test("those started at their boxes alone go at once, but one after the other where they need the same manager", async () => {
+    const [manager, one, two, three, four, five] = await made(6), alone = session => newJob("swap", { session, name: "x", step: "queued", batchAt: ++batchAt })
+    below([[one, manager], [two, manager]])
+    const jobs = new Map()
+    for (const id of [one, two, manager, three, four, five]) jobs.set(id, await alone(id))
+    assert.deepEqual(await atWork(), [one, three, four, five].sort())
+    for (const id of [two, manager]) assert.deepEqual([jobs.get(id).step, jobs.get(id).text], ["queued", "Waits until one of the others is through"])
+    await finish(one)
+    assert.deepEqual(await atWork(), [two, three, four, five].sort())
+    await callOffJob(jobs.get(manager))
+    await until(() => over.has(manager))
+    assert.equal(over.get(manager), "Called off. Nothing is deleted.")
+    for (const id of [two, three, four, five]) await finish(id)
+})
+
 test("one that asks him makes room, and goes on after his answer when there is room again", async () => {
     const [one, two, three] = await made(3), [job] = await start([one, two, three])
     await end(one, true)

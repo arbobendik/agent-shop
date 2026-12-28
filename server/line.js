@@ -1,6 +1,6 @@
 // Several deletions, copies or swaps that he started with one click don't run all at once: each waits here for its turn, over all
 // batches. Those that were at work before a restart come first, then the older batch, then the order in which he saw them. What he
-// started at a box alone goes at once, as ever, and counts.
+// started at a box alone counts, but waits only for whoever needs the same session.
 import { mayGoOn, saveJob, Stopped } from "./jobs.js"
 import { onChange, sessionOfId } from "./sessions.js"
 import { held } from "./waiting.js"
@@ -13,7 +13,7 @@ const begun = new Set() // from its first turn until it is over, also while it a
 const running = new Set()
 const waiting = new Map() // job: {resolve, reject}
 export const isAtWork = job => running.has(job)
-const rank = ({ step, batchAt, place }) => [step === "queued" ? 1 : 0, batchAt, place]
+const rank = ({ step, batchAt = 0, place = 0 }) => [step === "queued" ? 1 : 0, batchAt, place]
 const isBefore = (one, other) => {
     const [a, b] = [rank(one), rank(other)], at = a.findIndex((value, index) => value !== b[index])
     return at >= 0 && a[at] < b[at]
@@ -27,8 +27,8 @@ const isAboveOrBelow = (one, other) => managerIn(one) === other.session || manag
 // before: who waits longer. Nobody is asked by two copies or swaps at the same time; and a manager and its people go one after the
 // other, so that nobody's manager is swapped while it is needed.
 function hasTurn(job, before) {
-    const isOne = other => other !== job && GROUP[other.kind] === GROUP[job.kind], others = [...running].filter(isOne)
-    if (others.length >= AT_ONCE[GROUP[job.kind]]) return false
+    const isOne = other => other !== job && GROUP[job.kind] && GROUP[other.kind] === GROUP[job.kind], others = [...running].filter(isOne)
+    if (job.batch && others.length >= AT_ONCE[GROUP[job.kind]]) return false
     if (job.kind === "wipe") return true
     return !others.some(other => asked(other).some(id => asked(job).includes(id)))
         && (job.step !== "queued" || ![...begun, ...before].filter(isOne).some(other => isAboveOrBelow(job, other)))
@@ -47,7 +47,7 @@ function look() {
                 running.add(job)
                 begun.add(job)
                 waiting.get(job).resolve()
-            } else if (job.step !== "queued" && job.text !== WAITS) saveJob(job, { text: WAITS }).catch(error => waiting.get(job)?.reject(error))
+            } else if ((job.step !== "queued" || !job.batch) && job.text !== WAITS) saveJob(job, { text: WAITS }).catch(error => waiting.get(job)?.reject(error))
             before.push(job)
         }
     })
@@ -67,7 +67,6 @@ export function mayBegin(job) {
 }
 
 async function enter(job) {
-    if (!job.batch) return running.add(job)
     // A deletion that has begun says itself how far it came.
     if (job.step === "queued") mayGoOn()
     await held(job, {}, (resolve, reject) => {

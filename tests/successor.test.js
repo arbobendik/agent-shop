@@ -84,7 +84,7 @@ test("'I have looked myself' after a manager that didn't confirm follows the sam
 test("after a long wait for the manager he sees what goes now, not what went when it began", async () => {
     const manager = { id: ID(49), name: "boss" }, code = { hash: createHash("sha256").update("code").digest("hex"), from: 0, since: Date.now() }
     applySettings({ buttons: true })
-    const silent = await onDisk(90, { manager, confirmed: { ...code, hash: "x" } }), unproven = await onDisk(100, { manager, confirmed: code })
+    const silent = await onDisk(90, { manager, confirmed: { ...code, hash: "x" } }), unproven = await onDisk(100, { manager: { id: ID(48), name: "other" }, confirmed: code })
     put(`home/jobs/${unproven.id}/confirmed-code.md`)
     await resumeJobs()
     const jobs = [silent, unproven], late = ({ session }) => at(`claude/session-env/${session}`)
