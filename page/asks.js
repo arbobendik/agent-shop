@@ -3,6 +3,7 @@ import { present } from "/job.js";
 
 const ASKS = document.querySelector("#asks");
 const TITLE = document.title;
+const KIND_WORDS = { wipe: "delete" };
 let told = "";
 
 // What a copy, a swap or a deletion asks him stands below the header until it is answered, wherever its box is, and its
@@ -19,7 +20,7 @@ export function showAsks(sessions, showBox) {
     const name = element("button", { class: "name", title: "Show its box" }, session.name);
     name.addEventListener("click", () => showBox(session.id));
     const problem = element("span", { class: "problem", role: "alert" });
-    const row = element("li", {}, icon("waiting"), element("p", { role: "status" }, name, ` · ${session.job.kind}: ${words}`), problem);
+    const row = element("li", {}, icon("waiting"), element("p", { role: "status" }, name, ` · ${KIND_WORDS[session.job.kind] ?? session.job.kind}: ${words}`), problem);
     row.append(...buttons.map(({ label, press }) => {
       const button = element("button", { class: "squircle" }, label);
       button.addEventListener("click", async () => (problem.textContent = (await press()) ?? ""));

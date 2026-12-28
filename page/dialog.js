@@ -18,14 +18,23 @@ export function openDialog(title, doIt, act, { tone = "dangerous", leave = "Canc
   const go = element("button", { class: `squircle ${tone}`, disabled: "" }, doIt);
   const heading = element("h2", {}, title);
   const node = element("dialog", { class: "squircle", "aria-label": title, ...(job && { "data-job": job.id, "data-needs": job.needs }) }, heading, content, trouble, element("footer", {}, cancel, go));
+  let isReady = false;
+  let isActing = false;
+  const showGo = () => (go.disabled = !isReady || isActing);
+  const setReady = (is) => {
+    isReady = is;
+    showGo();
+  };
   cancel.addEventListener("click", () => node.close());
   go.addEventListener("click", async () => {
-    go.disabled = true;
+    isActing = true;
+    showGo();
     trouble.textContent = "";
     const problem = await act();
     if (!problem) return keepAim(() => node.close());
     keepAim(() => (trouble.textContent = problem));
-    go.disabled = false;
+    isActing = false;
+    showGo();
   });
   node.addEventListener("close", () => node.remove());
   document.body.append(node);
@@ -34,17 +43,18 @@ export function openDialog(title, doIt, act, { tone = "dangerous", leave = "Canc
     // Fills the dialog; only now the coloured button can be pressed.
     fill(...parts) {
       keepAim(() => content.replaceChildren(...parts));
-      go.disabled = false;
+      setReady(true);
     },
     // The two halves of it.
     show: (...parts) => keepAim(() => content.replaceChildren(...parts)),
-    ready: () => (go.disabled = false),
-    // Another choice inside: what the coloured button says and how it looks, and the title if it changes, too.
-    offer({ doIt: label, tone: next, title: name = title }) {
+    ready: () => setReady(true),
+    // Another choice inside: what the coloured button says and how it looks, and the title and whether it can be pressed if that changes, too.
+    offer({ doIt: label, tone: next, title: name = title, can = null }) {
       heading.textContent = name;
       node.setAttribute("aria-label", name);
       go.textContent = label;
       go.className = `squircle ${next}`;
+      if (can !== null) setReady(can);
     },
     fail: (text) => keepAim(() => (trouble.textContent = text)),
     close: () => node.close(),
