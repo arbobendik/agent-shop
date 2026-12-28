@@ -92,7 +92,7 @@ function off(job) {
     tellOff(job)
     return ` ${names(job)} will hear that the ${job.kind} is off.`
 }
-const calledOff = job => finishJob(job, `Called off. Nothing is deleted.${goesOn(job)}${off(job)}`)
+const calledOff = job => finishJob(job, `Called off. Nothing is deleted.${goesOn(job)}${off(job)}`, "off")
 
 // steps: [name, what the box says, what is done, whether it belongs to jobs with a manager only (true) or without one only
 // (false), whether it only tells the news: then all is done already, and a failure is no more than a part of the outcome].
