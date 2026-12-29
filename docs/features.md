@@ -79,6 +79,7 @@ Attach file, mention file, clear, rewind, bookmarks, export, model and effort ar
 | Feature | How it is kept | Tested |
 |---|---|---|
 | List of sessions, unread marks, groups, archive | The graph shows every session of the computer instead; groups, unread marks and the archive are missing | the graph yes |
+| Several sessions at once | Drag with the right mouse button (or Shift + drag) around them, then the bar below: warning, praise, deletion, copy and swap for all. A click with the right button on a box opens its menu | with made-up sessions |
 | New conversation in a folder | From the menu of a box (right mouse button), and "New session" in a forked chat, where the extension has that button. An empty chat; the session begins with his first message. After a reload of the page the empty chat isn't shown any more and what he typed in it is gone; its folder's background process stays, and asking for a new conversation there shows the same empty chat again | yes |
 | Reopen a closed session | A click on its box | yes |
 | Open another folder | Not possible here; the chat says so | no |
