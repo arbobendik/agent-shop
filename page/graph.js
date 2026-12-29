@@ -1,6 +1,6 @@
 import { bestShape, extend, layout, linesOf } from "/layout.js";
 import { createActions } from "/actions.js";
-import { keepAim } from "/aim.js";
+import { dropPress, keepAim } from "/aim.js";
 import { createBox, updateBox } from "/box.js";
 import { drawTo, endDrawing, startDrawing } from "/draw.js";
 import { isSelected, select, selectMore, toggle } from "/selection.js";
@@ -13,6 +13,9 @@ const ZOOM_STEP = 1.25;
 const WHEEL_SPEED = 0.0015;
 const REARRANGE_GAIN = 1.25;
 const DRAG_START = 4;
+const RIGHT = 2;
+// The bit of each mouse button among those that are held.
+const HELD = { 0: 1, [RIGHT]: 2 };
 const PAGE_PART = 0.8;
 const BEYOND_PLACES = 40;
 const BEYOND_EDGE = 8;
@@ -257,15 +260,26 @@ export function markSelected() {
   }
 }
 
-// The menu of a box: the right mouse button, the menu key or Shift+F10. With the keyboard it opens at the box.
-export const onMenu = (open) => WORLD.addEventListener("contextmenu", (event) => {
-  const box = event.target.closest(".box");
-  if (!box) return;
-  event.preventDefault();
-  const { left, top, width, height } = box.getBoundingClientRect();
-  const [x, y] = event.button === 2 ? [event.clientX, event.clientY] : [left + width / 2, top + height / 2];
-  open(box.dataset.id, x, y);
-});
+// The menu of a box: the right mouse button, the menu key or Shift+F10. With the keyboard it opens at the box; with the mouse when the
+// button is released, because until then it can still become the drawing of a box.
+let openMenu = () => {};
+export function onMenu(open) {
+  openMenu = open;
+  WORLD.addEventListener("contextmenu", (event) => {
+    const box = event.target.closest(".box");
+    if (!box || event.button === RIGHT) return;
+    event.preventDefault();
+    const { left, top, width, height } = box.getBoundingClientRect();
+    open(box.dataset.id, left + width / 2, top + height / 2);
+  });
+}
+
+// The browser's own menu comes when the right button is pressed on Linux, elsewhere when it is released, wherever the pointer is then.
+// What was begun on the graph never ends with it.
+const isOnGraph = (target) => GRAPH.contains(target) && !BAR.contains(target);
+let begunHere = false;
+addEventListener("pointerdown", ({ target }) => (begunHere = isOnGraph(target)), { capture: true });
+addEventListener("contextmenu", (event) => event.button === RIGHT && (begunHere || isOnGraph(event.target)) && event.preventDefault(), { capture: true });
 
 export function markOpen(ids) {
   for (const [id, { node }] of boxes) node.classList.toggle("is-open", ids.has(id));
@@ -336,16 +350,28 @@ const FOR_DRAWING = {
 };
 
 GRAPH.addEventListener("pointerdown", (event) => {
-  if (event.button !== 0) return;
-  const draws = drawsAlways || event.shiftKey;
+  if (!(event.button in HELD)) return;
+  const isRight = event.button === RIGHT;
+  const draws = isRight || drawsAlways || event.shiftKey;
   const start = { x: event.clientX - view.left, y: event.clientY - view.top };
   const inGraph = ({ clientX, clientY }) => {
     const { left, top } = GRAPH.getBoundingClientRect();
     return { x: clientX - left, y: clientY - top };
   };
   const stop = new AbortController();
+  // From the start: also a quick drag into a chat stays the graph's.
+  if (isRight) GRAPH.setPointerCapture(event.pointerId);
   let moves = false;
-  const move = ({ clientX, clientY, pointerId }) => {
+  let isAlone = true;
+  // While one button is held, the others come and go as movements, too.
+  const move = (now) => {
+    const { clientX, clientY, pointerId, button, buttons } = now;
+    if (button !== -1) {
+      isAlone = false;
+      dropPress();
+    }
+    // Released beside another one, or where the page didn't hear of it.
+    if (!(buttons & HELD[event.button])) return end(now);
     if (!moves) {
       if (Math.hypot(clientX - event.clientX, clientY - event.clientY) < DRAG_START) return;
       moves = true;
@@ -360,12 +386,17 @@ GRAPH.addEventListener("pointerdown", (event) => {
     showView();
   };
   const end = ({ type }) => {
+    stop.abort();
     GRAPH.classList.remove("moving");
     if (moves && draws) endDrawing();
-    // A click on empty ground: none.
-    if (!moves && type === "pointerup" && !event.target.closest(".box, button")) select([]);
     placeBeyond();
-    stop.abort();
+    if (moves || !isAlone || type !== "pointerup") return;
+    const box = event.target.closest(".box");
+    // A click on empty ground: none.
+    if (!isRight && !event.target.closest(".box, button")) select([]);
+    // The menu of the box that was pressed, there, if the page hasn't put something else in its place meanwhile.
+    const { clientX: x, clientY: y } = event;
+    if (isRight && box && box === document.elementFromPoint(x, y)?.closest(".box")) openMenu(box.dataset.id, x, y);
   };
   GRAPH.addEventListener("pointermove", move, stop);
   GRAPH.addEventListener("pointerup", end, stop);

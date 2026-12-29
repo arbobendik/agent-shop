@@ -40,6 +40,9 @@ function aim() {
   return [...whose, target.matches(".box") ? "box" : target.dataset.name ?? target.className + target.textContent].join(" ");
 }
 
+// Two buttons at once: whatever is released of them is no click.
+export const dropPress = () => (swallows = true);
+
 // Does `change`, which may move or replace what can be pressed. If then something else lies under the pointer, a click there counts
 // only after the pointer has moved.
 export function keepAim(change) {
