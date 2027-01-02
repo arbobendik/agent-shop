@@ -1,7 +1,7 @@
 # agent-shop
 
-All Claude Code sessions on this machine on one page: who manages whom, what each one is doing, when it will be done, and
-five buttons to deal with it.
+All your Claude Code sessions on one page, on this machine and on others: who manages whom, what each one is doing, when it
+will be done, and five buttons to deal with it.
 
 ![The graph of all sessions, one session's chat and the newest picture it worked with](docs/screenshots/overview.jpg)
 
@@ -13,6 +13,8 @@ five buttons to deal with it.
   named, so you can bug those that are late or too conservative.
 - **Tiling** for all open chats, pictures, PDFs and files.
 - **Box select.** Draw a box around a group and use the five buttons on all of them at once.
+- **Move agents between machines.** An agent goes to a stronger machine with its folder and its conversation, works on
+  there, and comes home again. It stays in the same graph all the time.
 
 ## The five buttons
 
@@ -34,7 +36,7 @@ that the new agent works before the old one goes. Without a manager you do both.
 | To | Do |
 |---|---|
 | Select a group | Drag with the right mouse button, or Shift + drag. Ctrl + click adds one, Ctrl + A takes all, Escape none |
-| Choose a manager, start a new conversation | Right-click a box |
+| Choose a manager, start a new conversation, move an agent to another machine | Right-click a box |
 | Move and zoom | Drag, mouse wheel, arrow keys, `+` and `-` |
 
 ![Four chats and a picture side by side](docs/screenshots/tiles.jpg)
@@ -57,13 +59,36 @@ A new installation only shows. To write in chats and to use the buttons, set bot
 {"chat": true, "buttons": true}
 ```
 
+## Other machines
+
+Agents on another machine run in containers, each with an agent-shop of its own. Name the machine in `settings.json`, with two
+programs that you provide:
+
+```json
+{"machines": {"NAME": {"connect": ["/path/to/program"], "carry": ["/path/to/program"]}}}
+```
+
+| Program | What it is for |
+|---|---|
+| `connect` | Reaches the containers there. With it their agents stand in the graph, and chats and buttons work as for those here |
+| `carry` | Takes an agent's files there and back. With it "Move to NAME" and "Move home" stand in the menu of a box |
+
+- The name of the machine stands at the box and at every chat and file from there.
+- Before a move a popup shows what goes, how long it takes, which processes end and what stays.
+- An agent never runs on both machines. Until the other side has everything you can call the move off, and the agent goes on
+  where it was.
+- Git hooks and settings that come home changed wait for your yes before they count here.
+- While a machine can't be reached its agents stay in the graph as last heard, and a line above says since when.
+
+[docs/service.md](docs/service.md) says what the two programs have to do.
+
 ## Files
 
 In `~/.local/share/agent-shop`:
 
 | File | Content |
 |---|---|
-| `settings.json` | The two switches, and `environment` for the sessions the service starts |
+| `settings.json` | The two switches, the other machines, and `environment` for the sessions the service starts |
 | `hierarchy.json` | Who manages whom, where it isn't simply the session that started the other |
 | `backgrounds/SESSION-ID.json` | An agent's ETA, a line and a picture, written by the agent itself |
 | `backgrounds/SESSION-ID.html` | A background the agent draws itself, shown without scripts and network |
