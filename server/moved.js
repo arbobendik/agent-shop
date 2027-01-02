@@ -87,7 +87,17 @@ export const oldCopyOf = async id => await transcriptIn(asideOf(id), id) ?? tran
 export const leftCopyOf = id => transcriptIn(leftOf(id), id)
 
 // What still lies here of a session that is on another machine for good or for now: {path, kind, bytes}, as in the list of a deletion.
-const copiesOf = id => [asideOf(id), leftOf(id), ...["own", "owed"].map(kind => join(MOVED, `${id}.${kind}`))]
+const copiesOf = id => [leftOf(id), ...["own", "owed"].map(kind => join(MOVED, `${id}.${kind}`)), asideOf(id)]
+// The same with its lock, in the order in which it goes: with the old copy the session is seen, and the lock goes last of all.
+export const placesOf = id => [...copiesOf(id), fileOf(id)]
+export const isOldCopy = (path, id) => `${path}/`.startsWith(`${asideOf(id)}/`)
+export const lockFileOf = fileOf
+// The folders of ~/.claude/projects from which its transcript was put aside, and where it lies now.
+export async function asideFrom(id) {
+    const all = await Promise.all((await namesIn(asideOf(id))).map(async project => ({ project, file: join(asideOf(id), project, `${id}.jsonl`) })))
+    const found = await Promise.all(all.map(({ file }) => isThere(file)))
+    return all.filter((_, index) => found[index])
+}
 export async function copiesHere(id) {
     if ((await movedAs(id))?.state !== "away") return []
     const found = await Promise.all(copiesOf(id).map(async path => ({ path, kind: "own", bytes: (await sweep(path))?.bytes })))

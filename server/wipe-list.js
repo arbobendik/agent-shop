@@ -7,8 +7,10 @@ import { dirname, join, normalize } from "node:path"
 import { promisify } from "node:util"
 import { BACKGROUNDS } from "./backgrounds.js"
 import { CLAUDE_HOME, SHOP_HOME } from "./config.js"
+import { proveGone } from "./gone.js"
 import { HIERARCHY_FILE } from "./hierarchy.js"
 import { HISTORY, historyOf } from "./history.js"
+import { asideFrom, placesOf } from "./moved.js"
 import { neighbours } from "./neighbours.js"
 import { managerAs } from "./notices.js"
 import { folderDoubt } from "./own-folder.js"
@@ -99,7 +101,7 @@ export async function sendWipeList(request, response, [, id]) {
 const projectsOf = async (id, keep) => {
     const found = []
     for (const project of await list(PROJECTS, keep)) if ((await list(join(PROJECTS, project), keep)).some(name => name === id || name === `${id}.jsonl`)) found.push(project)
-    return found
+    return [...new Set([...found, ...(await asideFrom(id)).map(({ project }) => project)])]
 }
 
 // What lies there now: {found: [{path, kind, bytes, links}], keep: [{path, reason}], ended}. projects: folders in
@@ -114,7 +116,7 @@ export async function belongings({ id, folder, pid = null, projects, former = nu
     const paths = [
         join(CLAUDE_HOME, "file-history", id), join(CLAUDE_HOME, "session-env", id), ...await registryFiles(id, pid, keep),
         ...await serverLogs(id, projects, keep), ...pasted.filter(name => own.has(name.split(".")[0])).map(name => join(CLAUDE_HOME, "paste-cache", name)),
-        ...["html", "json"].map(kind => join(BACKGROUNDS, `${id}.${kind}`)), ...["log", "prompt", "wrapped"].map(kind => join(SHOP_HOME, "starts", `${id}.${kind}`)), ...["kept", "panel/chosen"].map(place => join(SHOP_HOME, place, `${id}.json`)), ...["own", "owed"].map(kind => join(SHOP_HOME, "moved", `${id}.${kind}`)),
+        ...["html", "json"].map(kind => join(BACKGROUNDS, `${id}.${kind}`)), ...["log", "prompt", "wrapped"].map(kind => join(SHOP_HOME, "starts", `${id}.${kind}`)), ...["kept", "panel/chosen"].map(place => join(SHOP_HOME, place, `${id}.json`)),
         ...projects.flatMap(project => [join(TEMPORARY, project, id), join(PROJECTS, project, id)]),
     ]
     const agent = folder && join(folder, ".agent"), inAgent = agent && !successor?.keepsAgent && await sweep(agent, await agentRules(folder, successor))
@@ -128,7 +130,7 @@ export async function belongings({ id, folder, pid = null, projects, former = nu
     if (lines.length) found.push({ path: HISTORY, kind: "lines", lines: lines.length, bytes: lines.reduce((sum, { length }) => sum + length, 0) })
     if (Object.hasOwn((await readJson(HIERARCHY_FILE))?.parents ?? {}, id)) found.push({ path: HIERARCHY_FILE, kind: "entry", bytes: 0 })
     if (isNamed(id, among.gone)) found.push({ path: STARTERS_FILE, kind: "entry", bytes: 0 })
-    for (const path of [...paths, ...projects.map(project => join(PROJECTS, project, `${id}.jsonl`))]) {
+    for (const path of [...paths, ...projects.map(project => join(PROJECTS, project, `${id}.jsonl`)), ...placesOf(id)]) {
         const there = await sweep(path)
         if (there?.entries) found.push({ path, kind: "own", bytes: there.bytes, links: there.links })
         keep.push(...there?.kept ?? [])
@@ -143,6 +145,8 @@ export const listDoubt = async (id, folder) => (await folderDoubt(id, folder, aw
 export async function wipeList(id, successor = null, among = {}) {
     const { sessions } = everything(), session = sessions.find(session => session.id === id)
     if (!session) return null
+    // Its container is gone, and this is all that is left of it.
+    if (session.lost) await proveGone(id)
     const holder = (await readHolders()).findLast(holder => holder.id === id) ?? null, unread = [], projects = await projectsOf(id, unread)
     const doubt = await folderDoubt(id, session.folder, projects)
     if (doubt) throw new Refusal(409, `Nothing is listed or deleted: ${doubt.reason}`)
@@ -169,7 +173,7 @@ const NAME = "[^/]+", quote = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"
 export function isOwnPlace(path, id) {
     const places = [
         [PROJECTS, NAME, `${id}(?:\\.jsonl)?`], [TEMPORARY, NAME, id], [CLAUDE_HOME, "(?:file-history|session-env)", id], [REGISTRY, "\\d+\\.(?:json|[0-9a-f]+\\.key)"],
-        [CLAUDE_HOME, "paste-cache", NAME], [SERVER_LOGS, NAME, NAME, `${NAME}\\.jsonl`], [BACKGROUNDS, `${id}\\.(?:html|json)`], [SHOP_HOME, "starts", `${id}\\.(?:log|prompt|wrapped)`], [SHOP_HOME, "(?:kept|panel/chosen)", `${id}\\.json`], [SHOP_HOME, "moved", `${id}\\.(?:own|owed)`],
+        [CLAUDE_HOME, "paste-cache", NAME], [SERVER_LOGS, NAME, NAME, `${NAME}\\.jsonl`], [BACKGROUNDS, `${id}\\.(?:html|json)`], [SHOP_HOME, "starts", `${id}\\.(?:log|prompt|wrapped)`], [SHOP_HOME, "(?:kept|panel/chosen)", `${id}\\.json`], [SHOP_HOME, "moved", `${id}(?:\\.(?:own|owed|left|records))?`],
     ]
     return path === normalize(path) && places.some(([root, ...names]) => new RegExp(`^${quote(root)}/${names.join("/")}$`).test(path))
 }
