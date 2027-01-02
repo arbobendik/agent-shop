@@ -2,6 +2,7 @@
 // standard input and output to a relay there; behind that, every container has an agent-shop of its own. Started once and kept.
 import { spawn } from "node:child_process"
 import { connect } from "node:http2"
+import { uptime } from "node:os"
 import { PassThrough, pipeline } from "node:stream"
 import { setTimeout as wait } from "node:timers/promises"
 import { lineTo } from "./line-to.js"
@@ -10,8 +11,13 @@ import { Refusal } from "./requests.js"
 import { parse } from "./tail.js"
 
 // How long it may take to answer a PING, when the next one follows, the first and the longest pause before it is started again, and how
-// long it may take to end. gone: a container that isn't listed for so long doesn't come any more.
-const TIMES = { answer: 30_000, between: 15_000, pause: 1000, longest: 60_000, end: 5000, gone: 60_000 }
+// long it may take to end. gone: a container that isn't listed for so long doesn't come any more. look: how often it is asked whether this
+// computer has slept; afterwards the pause stays the first one for so long as `quick`, because the network needs a moment.
+const TIMES = { answer: 30_000, between: 15_000, pause: 1000, longest: 60_000, end: 5000, gone: 60_000, look: 3000, quick: 60_000 }
+const HAS_SLEPT = "This computer has slept, so it is connected anew."
+const ASLEEP = 5000 // A shorter sleep leaves a line alone.
+// How long this computer has slept since it was started. The timers stand still meanwhile, this clock doesn't, and nobody can set it.
+const sleptFor = () => uptime() * 1000 - performance.now()
 const WINDOW = 1 << 20
 const WHOLE_WINDOW = 16 << 20
 const MEMORY = 256 // MB; with the 10 of Node a large file beside some small answers breaks the connection
@@ -45,7 +51,17 @@ class Machine {
     constructor(name, command, times) {
         Object.assign(this, { name, command, times })
         this.ended = new Promise(resolve => { this.end = resolve })
+        this.untilWoken()
         this.keep()
+    }
+    untilWoken() {
+        this.woken = new Promise(resolve => { this.goOn = resolve })
+    }
+    // This computer has slept: the old line is dead, whether it shows that yet or not.
+    wake() {
+        this.quickUntil = performance.now() + this.times.quick
+        this.goOn(HAS_SLEPT)
+        this.untilWoken()
     }
     get isKept() {
         return machines.get(this.name) === this
@@ -60,8 +76,8 @@ class Machine {
         while (!isOver) {
             await this.run().catch(({ message }) => this.leave(`${this.command[0]} can't be started: ${message}.`))
             // One that held for a while may be back at once.
-            if (this.isSteady) pause = this.times.pause
-            await Promise.race([late(pause), this.ended])
+            if (this.isSteady || performance.now() < this.quickUntil) pause = this.times.pause
+            if (await Promise.race([late(pause), this.ended, this.woken])) pause = this.times.pause
             pause = Math.min(2 * pause, this.times.longest)
         }
     }
@@ -87,12 +103,14 @@ class Machine {
             connection.on("close", () => resolve("The connection was closed."))
         })
         this.connection = connection
-        const reason = await Promise.race([this.ended, over, broken, babbles, this.ping(connection), this.list(), this.follow(connection).then(() => "Its list of containers ended.", ({ message }) => `Its list of containers can't be read: ${message}.`)])
+        const reason = await Promise.race([this.ended, this.woken, over, broken, babbles, this.ping(connection), this.list(), this.follow(connection).then(() => "Its list of containers ended.", ({ message }) => `Its list of containers can't be read: ${message}.`)])
         this.connection = null
         // That the program has ended by itself says more than what broke with it.
         const end = await Promise.race([over, late(SAID_WITHIN, null)])
         if (end && reason !== end) console.error(`${this.name}: ${reason}`)
         line.destroy()
+        // Over a dead line it would wait for an answer to its goodbye.
+        if (reason === HAS_SLEPT) child.kill()
         reason ? this.leave(end ?? reason) : this.isThere = false
         const timer = setTimeout(() => child.kill("SIGKILL"), this.times.end)
         await over
@@ -153,6 +171,19 @@ class Machine {
     }
 }
 
+let looking = null, asleep = 0
+// Only while there is a machine. slept: a clock like sleptFor.
+function lookForSleep({ look, slept = sleptFor }) {
+    // New settings in the moment of waking up don't hide the sleep.
+    if (!looking) asleep = slept()
+    clearInterval(looking)
+    looking = machines.size ? setInterval(() => {
+        const before = asleep
+        asleep = slept()
+        if (asleep - before > ASLEEP) for (const machine of machines.values()) machine.wake()
+    }, look).unref() : null
+}
+
 // By `machines` of the settings, which count at once. One whose program stays the same isn't disturbed.
 export function setMachines(wanted, times = TIMES) {
     const before = new Map(machines)
@@ -164,5 +195,6 @@ export function setMachines(wanted, times = TIMES) {
         if (isSame) before.delete(name)
     }
     for (const machine of before.values()) machine.end()
+    lookForSleep({ ...TIMES, ...times })
     for (const machine of [...before.values(), ...machines.values()]) tell(machine)
 }

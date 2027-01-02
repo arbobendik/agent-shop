@@ -6,7 +6,7 @@ import { createServer } from "node:http"
 import { join } from "node:path"
 import { after, test } from "node:test"
 import { setTimeout as wait } from "node:timers/promises"
-import { at, ID, putWhole, there } from "./world.js"
+import { at, ID, put, putWhole, there } from "./world.js"
 
 const { onMachine, setMachines, statesOfMachines } = await import("../server/machines.js")
 const CONNECT = join(import.meta.dirname, "connect.js"), TIMES = { answer: 400, between: 50, pause: 50, longest: 200, end: 300 }
@@ -90,6 +90,40 @@ test("a program that never ends a line, or never sends its list, is away with th
     await until(() => state("babble").trouble && state("mute").trouble)
     assert.match(state("babble").trouble, /a line of it is too long/)
     assert.match(state("mute").trouble, /hasn't sent its list of containers for 0\.7 s/)
+})
+
+test("after a sleep of this computer the old line ends at once, and a new one is tried quickly for a while", async () => {
+    let asleep = 0, looks = 0
+    const reasons = [], starts = () => readFileSync(at("starts"), "utf8").trim().split("\n").filter(Boolean).map(Number), slow = { ...TIMES, answer: 30_000, pause: 100, longest: 20_000, end: 4000, look: 20, quick: 1000, slept: () => ++looks && asleep }
+    put("starts", "")
+    put("fails.sh", `date +%s%3N >> ${at("starts")}; exit 1`)
+    // One that doesn't end with its line, as over a network that is gone, but at once when it is told to.
+    put("deaf.sh", `echo $$ > ${at("deaf.pid")}; exec sleep 30`)
+    onMachine(({ name, trouble }) => name === "lake" && trouble && reasons.push(trouble))
+    list("lake", { c1: { port: 1 } })
+    setMachines({ lake: { connect: program("lake") }, fails: { connect: ["sh", at("fails.sh")] }, deaf: { connect: ["sh", at("deaf.sh")] } }, slow)
+    await until(() => state("lake").isThere && starts().length === 4 && there("deaf.pid"))
+    const pid = pidOf("lake"), deaf = pidOf("deaf")
+    reasons.length = 0
+    // A nap, or a clock that goes back, is no sleep.
+    for (const time of [4000, 0]) {
+        asleep = time
+        await wait(60)
+    }
+    assert.deepEqual([pidOf("lake"), reasons, starts().length, isAlive(deaf)], [pid, [], 4, true])
+    const woken = Date.now()
+    asleep = 3_600_000
+    // Long before the time that it may take to end.
+    await until(() => pidOf("lake") !== pid && state("lake").isThere && pidOf("deaf") !== deaf && !isAlive(deaf) && !isAlive(pid), 2000)
+    assert.match(reasons[0], /^This computer has slept, so it is connected anew\./)
+    // The next pause of the other one would have been 0.8 s. Now it is the first one for as long as `quick`, and grows again then.
+    await wait(woken + 2600 - Date.now())
+    const all = starts().slice(4), gaps = all.slice(1).map((at, place) => at - all[place]), quick = gaps.filter((_, place) => all[place] < woken + 800)
+    assert.ok(all[0] - woken < 400 && quick.length >= 4 && quick.every(gap => gap < 300) && gaps.at(-1) > 350, JSON.stringify([all.map(at => at - woken), gaps]))
+    setMachines({})
+    const before = looks
+    await wait(100)
+    assert.equal(looks, before)
 })
 
 test("the program ends with the service, however that ends", async () => {
