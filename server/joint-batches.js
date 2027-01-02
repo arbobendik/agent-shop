@@ -26,10 +26,19 @@ const ask = async (container, method, path, body) => {
     return answer
 }
 
+// A container isn't trusted: one list in another form would keep the popup from showing any of them.
+const NAMED = { people: ["name"], jobs: ["command"], formerSessions: ["name"], delete: ["path", "kind"], keep: ["path", "reason"] }, LIVES = ["busy", "idle", "waiting", "stopped", "ended"]
+const areNamed = (list, words) => Array.isArray(list) && list.every(one => one && words.every(word => typeof one[word] === "string"))
+const isList = list => typeof list.digest === "string" && LIVES.includes(list.state) && Object.entries(NAMED).every(([name, words]) => areNamed(list[name], words)) && list.delete.every(({ bytes, withOthers = [] }) => Number.isFinite(bytes) && areNamed(withOthers, ["name"]))
 async function listsThere(container, kind, ids) {
-    const name = id => container.sessions.get(id)?.name ?? id.slice(0, 8), { sessions = [], error } = await ask(container, "POST", "/api/batches/list", { kind, ids }).catch(({ message }) => ({ error: message }))
-    const lists = sessions.filter(list => ids.includes(list?.id)).map(list => ({ ...list, machine: container.machine.name, ...!list.error && { manager: managerAs(managerOf(list.id)) } }))
-    return [...lists, ...ids.filter(id => !lists.some(list => list.id === id)).map(id => ({ id, name: name(id), machine: container.machine.name, error: error ?? "It gave no list." }))]
+    const machine = container.machine.name, { sessions, error } = await ask(container, "POST", "/api/batches/list", { kind, ids }).catch(({ message }) => ({ error: message }))
+    const given = new Map((Array.isArray(sessions) ? sessions : []).filter(list => ids.includes(list?.id)).map(list => [list.id, list]))
+    // In its order, the one in which they go.
+    return [...new Set([...given.keys(), ...ids])].map(id => {
+        const list = given.get(id), name = container.sessions.get(id)?.name ?? id.slice(0, 8)
+        if (list && !list.error && isList(list)) return { ...list, name, machine, manager: managerAs(managerOf(id)) }
+        return { id, name, machine, error: list?.error ? plain(list.error) : list ? "Its list can't be read." : error ?? "It gave no list." }
+    })
 }
 export async function sendLists(request, response, match, { kind, ids }) {
     const places = placesOf(checkedIds(kind, ids))
