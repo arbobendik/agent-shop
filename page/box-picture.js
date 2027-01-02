@@ -6,8 +6,8 @@ const open = new Map(); // session's id: {tile, view}
 
 // The session has a newer picture: it takes the place of the last one in the tile.
 export function followPicture(session) {
-  const { id, show: { picture } } = session;
-  if (picture) open.get(id)?.view.show({ url: pictureOf(session, picture.address), version: picture.address });
+  const { id, away, show: { picture } } = session;
+  if (picture && !away) open.get(id)?.view.show({ url: pictureOf(session, picture.address), version: picture.address });
 }
 
 // The newest picture of a session in a tile beside the chats, to be looked at closely.

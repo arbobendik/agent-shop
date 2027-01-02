@@ -7,6 +7,7 @@ import { closeAnswered } from "/dialog.js";
 import { giveUpDrawing } from "/draw.js";
 import { element, icon, look, STATES, TROUBLE } from "/box.js";
 import { fit, focusBox, markFound, markSelected, onMenu, onOpen, settleAction, showBox, showSession, showSessions, switchActions, switchDrawing, zoomStep } from "/graph.js";
+import { locate, setMachines, showMachines } from "/machines.js";
 import { chooseManager, openMenu } from "/menu.js";
 import { addEntry, compareHeard, noteHeard, openNew, openSession, PANEL_EVENTS, reconnect, settleMessage, showOpen } from "/open.js";
 import { allSelected, keepSelected, onSelected, select } from "/selection.js";
@@ -45,7 +46,7 @@ const shownSessions = () => [...sessions.values()].filter((session) => shown.has
 const managerName = (session) => sessions.get(session.manager)?.name ?? "";
 
 function matches(session) {
-  const text = [session.name, session.title, session.folder, session.id, session.machine, STATES[session.state], TROUBLE[session.trouble?.kind]].join(" ").toLowerCase();
+  const text = [session.name, session.title, session.folder, session.id, session.machine, session.away ? "Away" : STATES[session.state], TROUBLE[session.trouble?.kind]].join(" ").toLowerCase();
   return SEARCH.value.toLowerCase().split(/\s+/).every((word) => text.includes(word));
 }
 
@@ -77,6 +78,7 @@ function showHeader() {
     button.disabled = !count;
   }
   showAsks([...sessions.values()], showBox);
+  showMachines(shownSessions());
   NOTICE.textContent = NOTICE.title = CONNECTION[connection] ?? OFF[`${chat} ${buttons}`];
   const ended = [...sessions.values()].filter((session) => !belongs(session)).length;
   SHOW_ENDED.hidden = !ended;
@@ -126,12 +128,13 @@ const EVENTS = {
   delivered: settle,
   undelivered: settle,
   sessions(event) {
+    setMachines(event.machines);
     const present = new Set(event.sessions.map((session) => session.id));
     for (const id of [...sessions.keys()].filter((id) => !present.has(id))) {
       sessions.delete(id);
       shown.delete(id);
     }
-    for (const session of event.sessions.sort(byOrder)) {
+    for (const session of event.sessions.map(locate).sort(byOrder)) {
       sessions.set(session.id, session);
       followPicture(session);
     }
@@ -144,7 +147,7 @@ const EVENTS = {
   },
   session({ session }) {
     const before = sessions.get(session.id);
-    sessions.set(session.id, session);
+    sessions.set(session.id, locate(session));
     followPicture(session);
     const wasShown = shown.has(session.id);
     if (isShown(session)) shown.add(session.id);
@@ -152,6 +155,11 @@ const EVENTS = {
     if (!wasShown || before.manager !== session.manager) return showEverything();
     showSession(session, managerName(session));
     showHeader();
+  },
+  machines(event) {
+    setMachines(event.machines);
+    for (const session of [...sessions.values()].map(locate)) followPicture(session);
+    showEverything();
   },
   batch: ({ batch }) => showBatch(batch),
   // The work on a session that is gone by now says its end on top of the page; that on several says it in the bar.
@@ -201,7 +209,7 @@ onMenu((id, x, y) => {
   openMenu(session.name, {
     "Open the chat": () => openChat(id),
     ...(session.show.picture && { "Open its picture": () => openPicture(id) }),
-    ...(chat && session.folder && { [`New conversation in its folder${session.machine ? ` on ${session.machine}` : ""}`]: () => openNew(session).then((error) => error && showNews(error)) }),
+    ...(chat && session.folder && !session.away && { [`New conversation in its folder${session.machine ? ` on ${session.machine}` : ""}`]: () => openNew(session).then((error) => error && showNews(error)) }),
     ...(buttons && { "Choose its manager": () => chooseManager(session, shownSessions().filter((other) => other !== session)) }),
   }, x, y);
 });

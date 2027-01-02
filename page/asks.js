@@ -9,7 +9,7 @@ let told = "";
 // What a copy, a swap or a deletion asks him stands below the header until it is answered, wherever its box is, and its
 // number in the title of the tab. A name leads to the box: `showBox(id)`.
 export function showAsks(sessions, showBox) {
-  const asking = sessions.filter(({ job }) => job?.needs);
+  const asking = sessions.filter(({ job, away }) => job?.needs && !away);
   const news = JSON.stringify(asking.map(({ id, name, job }) => [id, name, job.id, job.step, job.needs, job.text]));
   if (news === told) return;
   told = news;
