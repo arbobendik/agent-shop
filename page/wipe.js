@@ -16,13 +16,13 @@ const pathList = (entries, keep) => element("ul", { class: "paths squircle" }, .
   element("li", {}, element("code", {}, entry.path), element("span", {}, extent(entry, keep)))));
 
 // What stays, by reason; long lists are folded.
-function kept(entries) {
+export function kept(entries) {
   const groups = Object.entries(Object.groupBy(entries, ({ reason }) => reason));
   return groups.map(([reason, same]) => element("details", same.length > FEW ? {} : { open: "" },
     element("summary", {}, `${reason} (${same.length})`), element("ul", { class: "paths squircle" }, ...same.map(({ path }) => element("li", {}, element("code", {}, path))))));
 }
 
-const section = (title, ...parts) => element("section", {}, element("h3", {}, title), ...parts);
+export const section = (title, ...parts) => element("section", {}, element("h3", {}, title), ...parts);
 
 // What a swap deletes once the new session is confirmed, as the service has it in the job's record.
 export const whatGoes = ({ willDelete: goes, willStay: stays }) => (goes

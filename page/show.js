@@ -15,7 +15,7 @@ const NEAR = 12 * HOUR;
 const clock = (time) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const dayOf = (time) => new Date(time).toDateString();
 
-function span(length) {
+export function spanOf(length) {
   if (length < IN_MINUTES) return `${Math.max(1, Math.round(length / MINUTE))} min`;
   return length < 2 * DAY ? `${Math.round(length / HOUR)} h` : `${Math.round(length / DAY)} days`;
 }
@@ -29,8 +29,8 @@ function moment(time, now) {
 export function etaWords({ state, show: { eta } }, now = Date.now()) {
   if (state === "ended") return { small: "ended" };
   if (eta === null) return { small: "no ETA" };
-  if (eta > now) return { large: moment(eta, now), small: `in ${span(eta - now)}` };
-  return { large: span(now - eta), small: "over", isLate: true };
+  if (eta > now) return { large: moment(eta, now), small: `in ${spanOf(eta - now)}` };
+  return { large: spanOf(now - eta), small: "over", isLate: true };
 }
 
 // Of an earlier time or task: it is dimmed, and the card marks its age.

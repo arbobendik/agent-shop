@@ -10,8 +10,10 @@ export function momentOf(time, { short = false } = {}) {
   return short ? day : `${day}, ${timeOfDay(time)}`;
 }
 
-// The other machines as the service has them: {name, isThere, since, trouble}, since: when it was heard last.
+// The other machines as the service has them: {name, isThere, since, trouble, canCarry}, since: when it was heard last, canCarry: whether
+// sessions can be moved there and back.
 export const setMachines = (next = []) => (machines = next);
+export const allMachines = () => machines;
 
 // Marks a session of a machine that can't be reached: all the page knows of it is from `since`.
 export function locate(session) {
