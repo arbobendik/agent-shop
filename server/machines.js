@@ -43,6 +43,9 @@ class Machine {
         this.ended = new Promise(resolve => { this.end = resolve })
         this.keep()
     }
+    get isKept() {
+        return machines.get(this.name) === this
+    }
     get trouble() {
         return this.isThere ? null : [this.reason, this.said].filter(Boolean).join(" ") || null
     }
@@ -154,8 +157,6 @@ export function setMachines(wanted, times = TIMES) {
         machines.set(name, isSame ? old : new Machine(name, its?.connect, times))
         if (isSame) before.delete(name)
     }
-    for (const machine of before.values()) {
-        machine.end()
-        tell(machine)
-    }
+    for (const machine of before.values()) machine.end()
+    for (const machine of [...before.values(), ...machines.values()]) tell(machine)
 }
