@@ -1,0 +1,31 @@
+import assert from "node:assert/strict"
+import { registerHooks } from "node:module"
+import { test } from "node:test"
+
+// The page's modules name each other from the root of its address.
+registerHooks({ resolve: (name, context, next) => next(name.startsWith("/") && name.endsWith(".js") && context.parentURL?.includes("/page/") ? new URL(`../page${name}`, import.meta.url).href : name, context) })
+globalThis.location = { port: "9000" }
+globalThis.document = { querySelector: () => ({ content: "" }), addEventListener() {} }
+globalThis.addEventListener = () => {}
+const { present } = await import("../page/job.js"), { movesOf } = await import("../page/move.js")
+
+const machine = (name, more) => ({ name, isThere: true, canCarry: true, ...more }), labels = (session, ...machines) => Object.keys(movesOf({ machine: null, job: null, ...session }, machines))
+const shown = more => {
+    const { words, buttons } = present({ name: "one" }, { kind: "move", step: "carrying", text: "Copying", to: "harbour", needs: null, error: null, ...more })
+    return [words, ...buttons.map(({ label }) => label)]
+}
+
+test("a session can be moved to each machine that is there and has a program for it, and home from its own", () => {
+    const all = [machine("harbour"), machine("quay", { canCarry: false }), machine("lake", { isThere: false }), machine("mole")]
+    assert.deepEqual(labels({}, ...all), ["Move to harbour", "Move to mole"])
+    assert.deepEqual([labels({ machine: "mole" }, ...all), labels({ machine: "quay" }, ...all)], [["Move home"], []])
+    assert.deepEqual([labels({ job: { step: "queued" } }, ...all), labels({ job: { step: "failed" } }, ...all).length, labels({ machine: "mole", away: {} }, ...all)], [[], 2, []])
+})
+
+test("a move can be called off until the other side has it, and one that broke off after that goes on", () => {
+    assert.deepEqual(shown({ bytes: 1e6, of: 2e6 }), ["Goes to harbour: 1.0 MB of 2.0 MB. Copying", "Call off"])
+    assert.deepEqual(shown({ bytes: 1e6, of: 2e6, to: null })[0], "Comes home: 1.0 MB of 2.0 MB. Copying")
+    assert.deepEqual([shown({ step: "arriving", handedOver: true }), shown({ step: "returning" })], [["Copying"], ["Copying"]])
+    assert.deepEqual(shown({ step: "confirming", handedOver: true, needs: "again" }), ["Copying", "What now?"])
+    assert.deepEqual([shown({ step: "failed", handedOver: true, error: "Broke off." }), shown({ step: "failed", error: "Broke off." })], [["Broke off.", "Go on"], ["Broke off."]])
+})
