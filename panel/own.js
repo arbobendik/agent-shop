@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { SHOP_HOME } from "../server/config.js"
 import { lastTurn } from "../server/last-turn.js"
 import { ASKS, isMode, MODES } from "../server/modes.js"
+import { notedOf } from "../server/noted.js"
 import { transcriptOf } from "./follow.js"
 import { Memory } from "./memory.js"
 
@@ -32,11 +33,18 @@ function modeOf(said, choice) {
     return said.at ? value : MODES[Math.min(MODES.indexOf(value), MODES.indexOf(choice.value))]
 }
 
+// Of one that came home from another machine what was noted when it left, unless it has had a turn here since.
+async function lastTurnHere(file, noted) {
+    if (!noted) return lastTurn(file)
+    const { mode, answer } = await lastTurn(file, noted.until), { at, model, effort } = noted
+    return { mode: mode ?? { value: noted.mode, at, before: null }, answer: answer ?? (model ? { model, effort, version: null, at } : (await lastTurn(file)).answer) }
+}
+
 // {model, effort, mode}: model and effort are null without an answer in the transcript, the mode is always one that programs
 // know. version: of the extension's program that will run it; the one the service starts itself is new.
 export async function ownOf(session, version) {
     const file = transcriptOf(session)
-    const { mode, answer } = file ? await lastTurn(file) : { mode: null, answer: null }
+    const { mode, answer } = file ? await lastTurnHere(file, await notedOf(session)) : { mode: null, answer: null }
     const chosen = choicesOf(session)
     const last = (name, value) => {
         const choice = chosen.get(name)

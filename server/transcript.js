@@ -10,7 +10,8 @@ const HEAD = 1 << 20
 const TITLE_LENGTH = 100
 const ENTRYPOINT = /^[a-z][a-z0-9-]{1,40}$/
 
-export const newTranscript = file => ({
+// noted: see noted.js, of a session that came home from another machine.
+export const newTranscript = (file, noted = null) => ({
     file, offset: 0, since: null, title: null, prompt: null, folder: null, model: null, effort: null,
     // The permission mode as far as this reading goes; how a session is woken, last-turn.js finds out.
     mode: null,
@@ -22,6 +23,8 @@ export const newTranscript = file => ({
     apiTrouble: null, testTrouble: null, turnOpen: false,
     // The newest picture it has seen, when it was given what it works on now, and the last sentence it said.
     picture: null, taskSince: null, said: null,
+    ...noted && { folder: noted.folder, mode: noted.mode, model: noted.model, effort: noted.effort, entrypoint: noted.entrypoint, fromEditor: noted.fromEditor, ownPrompt: noted.ownPrompt },
+    noted,
 })
 
 const promptText = content => {
@@ -29,9 +32,17 @@ const promptText = content => {
     return (text.match(/<command-args>([^]*?)<\/command-args>/)?.[1] ?? text).replace(/^(?:\s*\/\w+)+\s+/, "").trim()
 }
 
-function describe(transcript, entry) {
+function describe(transcript, entry, position) {
     if (entry.type === "ai-title") transcript.title = entry.aiTitle
     if (entry.type === "custom-title") transcript.title = entry.customTitle
+    if (position >= (transcript.noted?.until ?? 0)) describeRun(transcript, entry)
+    if (entry.type === "user" && !entry.isMeta && !entry.isSidechain && !transcript.prompt) {
+        const text = promptText(entry.message.content)
+        if (text && !text.startsWith("<")) transcript.prompt = Buffer.from(text.split("\n")[0].slice(0, TITLE_LENGTH)).toString()
+    }
+}
+// How and where it runs.
+function describeRun(transcript, entry) {
     if (entry.type === "permission-mode" && !entry.isSidechain) transcript.mode = entry.permissionMode
     // It also stands at each message, and in sessions without a window often nowhere else.
     if (entry.type === "user" && entry.permissionMode && !entry.isSidechain) transcript.mode = entry.permissionMode
@@ -45,10 +56,6 @@ function describe(transcript, entry) {
     if (entry.type === "assistant" && !entry.isSidechain && entry.message.model !== "<synthetic>") {
         transcript.model = entry.message.model
         transcript.effort = entry.effort ?? null
-    }
-    if (entry.type === "user" && !entry.isMeta && !entry.isSidechain && !transcript.prompt) {
-        const text = promptText(entry.message.content)
-        if (text && !text.startsWith("<")) transcript.prompt = Buffer.from(text.split("\n")[0].slice(0, TITLE_LENGTH)).toString()
     }
 }
 
@@ -76,7 +83,7 @@ function noteWork(transcript, entry, position, wasOpen, at) {
 }
 
 function add(transcript, entry, position) {
-    describe(transcript, entry)
+    describe(transcript, entry, position)
     const at = Date.parse(entry.timestamp)
     if (entry.isSidechain || !["user", "assistant", "system"].includes(entry.type) || !at) return
     transcript.since ??= at
@@ -107,7 +114,7 @@ export async function readOn(transcript, seen) {
 
 async function readNew(transcript, handle, seen) {
     const { size } = await handle.stat()
-    if (size < transcript.offset) Object.assign(transcript, newTranscript(transcript.file))
+    if (size < transcript.offset) Object.assign(transcript, newTranscript(transcript.file, transcript.noted))
     const take = use => (line, at) => parse(line).then(entry => use(transcript, entry, at)).catch(() => { transcript.unreadable++ })
     if (!transcript.offset) {
         transcript.offset = await findStart(handle, size, WINDOW)

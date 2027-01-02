@@ -8,6 +8,7 @@ import { readHierarchy } from "./hierarchy.js"
 import { setMachines } from "./machines.js"
 import { noticeMessage } from "./messages.js"
 import { MOVED, readMoved } from "./moved.js"
+import { notedOf } from "./noted.js"
 import { attempt, inTurn, soon } from "./queue.js"
 import { REGISTRY, readHolders, tellNewHolders, watchForDeath } from "./registry.js"
 import { applySettings, known, lockOf, managerOf, publish, publishAll, record, sessionIds, setHierarchy, setLocks, transcriptOf } from "./sessions.js"
@@ -26,7 +27,7 @@ const ifThere = promise => promise.then(value => value, error => ["ENOENT", "ENO
 
 async function readTranscript(id, file) {
     const entry = record(id), wasKnown = known(id)
-    if (entry.transcript?.file !== file) entry.transcript = newTranscript(file)
+    if (entry.transcript?.file !== file) entry.transcript = newTranscript(file, await notedOf(id))
     const unreadable = Math.max(0, entry.transcript.unreadable)
     if (!await readOn(entry.transcript, (read, at) => {
         noticeMessage(id, read)
@@ -37,6 +38,13 @@ async function readTranscript(id, file) {
     // Others may have this one as their manager.
     known(id) === wasKnown ? publish(id) : publishAll()
 }
+
+// From its beginning, after what is noted of it has changed.
+export const readAnew = id => inTurn(() => {
+    const { file } = transcriptOf(id)
+    record(id).transcript = null
+    return readTranscript(id, file)
+})
 
 // What stands in the transcript now, without waiting for a notification.
 // One that was deleted meanwhile has nothing more to say.
