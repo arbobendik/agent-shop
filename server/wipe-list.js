@@ -21,7 +21,7 @@ import { sweep } from "./sweep.js"
 import { parse } from "./tail.js"
 
 const PROJECTS = join(CLAUDE_HOME, "projects")
-const TEMPORARY = process.env.AGENT_SHOP_TMP ?? `/tmp/claude-${userInfo().uid}`
+export const TEMPORARY = process.env.AGENT_SHOP_TMP ?? `/tmp/claude-${userInfo().uid}`
 const SERVER_LOGS = process.env.AGENT_SHOP_CACHE ?? join(homedir(), ".cache/claude-cli-nodejs")
 const EDITOR_STATE = join(homedir(), ".config/VSCodium/User/workspaceStorage")
 const run = promisify(execFile)

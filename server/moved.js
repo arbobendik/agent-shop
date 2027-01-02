@@ -43,6 +43,12 @@ export async function setMoved(id, state, { machine = null, container = null, fo
 }
 export const clearMoved = id => rm(fileOf(id), { force: true })
 
+// Whether this folder went from here into that container with some session: only such a one may be written to from there.
+export async function knownFolder(machine, container, folder) {
+    const all = await Promise.all((await namesIn(MOVED)).filter(name => SESSION_ID.test(name)).map(movedAs))
+    return typeof folder === "string" && all.some(moved => moved?.machine === machine && moved.container === container && moved.folder === folder)
+}
+
 const namesIn = folder => readdir(folder).then(names => names, error => error.code === "ENOENT" ? [] : Promise.reject(error))
 const isThere = path => lstat(path).then(() => true, error => ["ENOENT", "ENOTDIR"].includes(error.code) ? false : Promise.reject(error))
 async function carry(from, to, names) {
