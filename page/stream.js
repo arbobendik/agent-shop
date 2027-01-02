@@ -1,6 +1,7 @@
 const FIRST_PAUSE_MS = 1000;
 const LONGEST_PAUSE_MS = 15_000;
 const REFUSED = 403;
+const LONGEST_SAID = 300;
 const SECRET = document.querySelector("meta[name=agent-shop-secret]").content;
 
 const request = (path, options) => fetch(path, { ...options, headers: { "X-Agent-Shop-Secret": SECRET, "Content-Type": "application/json" } });
@@ -42,14 +43,16 @@ export async function call(method, path, body) {
   return answer;
 }
 
-async function readLines(body, onEvent) {
+export async function readLines(body, onEvent) {
+  const hear = async (line) => onEvent(JSON.parse(line));
   const reader = body.pipeThrough(new TextDecoderStream()).getReader();
   const next = () => reader.read().then((part) => part, () => ({ done: true }));
   let rest = "";
   for (let part = await next(); !part.done; part = await next()) {
     const lines = (rest + part.value).split("\n");
     rest = lines.pop();
-    lines.filter(Boolean).forEach((line) => onEvent(JSON.parse(line)));
+    // One that can't be shown costs itself only: the page must go on hearing of everything else.
+    for (const line of lines.filter(Boolean)) await hear(line).catch((error) => console.error("An event can't be shown:", line.slice(0, LONGEST_SAID), error));
   }
 }
 
