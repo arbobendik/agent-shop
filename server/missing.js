@@ -4,8 +4,8 @@ import { askAsHim, mustBeThere, send } from "./job-steps.js"
 import { saveJob } from "./jobs.js"
 import { aside } from "./line.js"
 import { Refusal } from "./requests.js"
-import { sessionOfId } from "./sessions.js"
-import { waitForFile } from "./waiting.js"
+import { onChange, sessionOfId } from "./sessions.js"
+import { hasTaken, standing, waitForFile, waits } from "./waiting.js"
 import { lastWords } from "./was-given.js"
 
 const LONGEST_ANSWER = 4000
@@ -36,17 +36,32 @@ export async function waitOrAsk(job, asked) {
     }
 }
 
+// What the question says of whoever was asked stays true while it is open: it may have got its answer, or have ended its turn since.
+async function keptTrue(job, who, work) {
+    const late = job.text === hasTaken(who) ? job.text : undefined
+    const look = () => {
+        const text = standing(who, late)
+        if (text !== job.text) saveJob(job, { text, missing: { ...job.missing, waits: waits(who.id) } }).catch(error => console.error(`The question of ${job.name} isn't saved: ${error.message}`))
+    }
+    const stop = onChange(look), answer = work().then(value => ({ value }), error => ({ error }))
+    look()
+    const { value, error } = await answer
+    stop()
+    if (error) throw error
+    return value
+}
+
 async function askHim(job, { who, role, what, isIt, accept, draft = "", before = () => {} }, text) {
     mustBeThere(who.id, who.name)
     await before()
     const answer = (await lastWords(who.id, job.message?.at ?? 0))?.slice(0, LONGEST_ANSWER) ?? null
-    await saveJob(job, { needs: "missing", text, missing: { session: who.id, name: who.name, role, what, answer, asMe: canAskAsHim(who.id), waits: sessionOfId(who.id)?.state === "waiting", draft } })
+    await saveJob(job, { needs: "missing", text, missing: { session: who.id, name: who.name, role, what, answer, asMe: canAskAsHim(who.id), waits: waits(who.id), draft } })
     const check = async ({ choice, text }) => {
         if (choice === "as-me" && !canAskAsHim(who.id)) throw new Refusal(400, `${who.name} is held open by another program, so its process doesn't end with its turn.`)
         return { choice, value: choice === "write" ? await accept(text) : null }
     }
     return aside(job, async () => {
-        const result = await waitForFile(job, isIt, { needs: "missing", check })
+        const result = await keptTrue(job, who, () => waitForFile(job, isIt, { needs: "missing", check }))
         await saveJob(job, { needs: null, missing: undefined, text: job.words })
         return result
     })
