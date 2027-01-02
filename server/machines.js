@@ -3,8 +3,10 @@
 import { spawn } from "node:child_process"
 import { connect } from "node:http2"
 import { createInterface } from "node:readline"
+import { PassThrough, pipeline } from "node:stream"
 import { setTimeout as wait } from "node:timers/promises"
 import { lineTo } from "./line-to.js"
+import { Refusal } from "./requests.js"
 
 // How long it may take to answer a PING, when the next one follows, the first and the longest pause before it is started again, and how
 // long it may take to end.
@@ -54,6 +56,11 @@ class Machine {
         tell(this)
     }
 
+    arrive() {
+        Object.assign(this, { isThere: true, since: null, reason: null, said: null })
+        tell(this)
+    }
+
     // One life of the program. Each of these ends only with the reason why it is over.
     async run() {
         this.isSteady = false
@@ -70,7 +77,7 @@ class Machine {
             connection.on("close", () => resolve("The connection was closed."))
         })
         this.connection = connection
-        const reason = await Promise.race([this.ended, over, broken])
+        const reason = await Promise.race([this.ended, over, broken, this.ping(connection)])
         this.connection = null
         // That the program has ended by itself says more than what broke with it.
         const end = await Promise.race([over, late(SAID_WITHIN, null)])
@@ -84,6 +91,27 @@ class Machine {
         console.error(`${this.name}: ${line}`)
         this.said = line.replace(/\p{Cc}/gu, " ").trim().slice(0, LONGEST_SAID) || this.said
         if (!this.isThere) tell(this)
+    }
+    async ping(connection) {
+        while (!connection.destroyed) {
+            const answer = new Promise(resolve => connection.ping(error => resolve(error ? "The connection was closed." : null)))
+            const reason = await Promise.race([answer, late(this.times.answer, `It hasn't answered for ${this.times.answer / 1000} s.`)])
+            if (reason) return reason
+            if (connection === this.connection) this.arrive()
+            await late(this.times.between)
+            if (!connection.destroyed) this.isSteady = true
+        }
+        return "The connection was closed."
+    }
+    // A request: {stream: where its body goes, head: the headers of the answer or null, body: that of the answer}. An error ends them, and
+    // whoever reads the body sees that.
+    ask(headers) {
+        if (!this.connection || this.connection.closed || this.connection.destroyed) throw new Refusal(502, `${this.name} can't be reached now.`)
+        const stream = this.connection.request(headers)
+        stream.on("error", () => {})
+        // Read at once: Node throws an answer away that is complete before anybody has begun with it, as most small ones are.
+        const body = pipeline(stream, new PassThrough(), () => {}).on("error", () => {})
+        return { stream, body, head: new Promise(resolve => stream.once("response", resolve).once("close", () => resolve(null))) }
     }
 }
 
