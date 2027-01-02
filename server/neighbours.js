@@ -148,7 +148,8 @@ export async function neighbours(id, folder, pid, successor = null, { gone = [],
         if (at && await usesOne([at])) (isLater ? after : running).push(`process ${process.pid}`)
     }
     const { sessions } = everything()
-    for (const [other, paths] of folders) if (!own.includes(other) && !holders.some(holder => holder.id === other) && await usesOne(paths)) {
+    // In the same order each time: the reason names the first one, and he agrees to the reason, too.
+    for (const [other, paths] of [...folders].sort(([one], [other]) => one < other ? -1 : 1)) if (!own.includes(other) && !holders.some(holder => holder.id === other) && await usesOne(paths)) {
         const { name = other, title = null, team = null } = sessions.find(({ id }) => id === other) ?? ownerOf(other)?.sessions.get(other) ?? {}, lock = isGone(other) ? null : lockOf(other)
         // One whose container is gone could be brought back, too, but that is his choice, as with one that has ended.
         if (later.includes(other)) after.push(name)
