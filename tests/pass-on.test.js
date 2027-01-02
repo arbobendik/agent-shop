@@ -92,3 +92,13 @@ test("its manager is set here, several at once must be of one place, and the swi
     assert.equal(asked.slice(before).filter(({ what }) => !what.endsWith("/say")).length, 0)
     assert.equal((await ask("POST", "/api/batches/list", { kind: "wipe", ids: [ID(1)] })).from, "there")
 })
+
+test("while it is away a request is refused with a sentence, and one that was under way may have been done", async () => {
+    settings()
+    const hanging = ask("POST", `/api/sessions/${ID(1)}/message?/hang`, {})
+    await until(() => asked.at(-1).what.endsWith("/hang"))
+    process.kill(Number(readFileSync(at("net.pid"), "utf8")), "SIGKILL")
+    const { status, error, maybe } = await hanging
+    assert.deepEqual([status, error, maybe], [502, "harbour went away before it answered.", true])
+    assert.match((await ask("GET", `/api/sessions/${ID(1)}/transcript`)).error, /^(harbour can't be reached now|The agent-shop of a1 on harbour doesn't answer now)\.$/)
+})
