@@ -6,7 +6,8 @@ import { endSession } from "./gate.js"
 import { jobOf } from "./jobs.js"
 import { deliver } from "./messages.js"
 import { clearMoved, dropAside, forgetOwed, movedAs, oweWords, owedWords, putAside, setMoved } from "./moved.js"
-import { argumentsOf, childrenOf, claudeProcesses, parentsOfAll, signal, startOf } from "./processes.js"
+import { othersThan } from "./others.js"
+import { argumentsOf, childrenOf, signal, startOf } from "./processes.js"
 import { quoted } from "./quoted.js"
 import { readHolders, REGISTRY } from "./registry.js"
 import { Refusal, sendJson } from "./requests.js"
@@ -18,21 +19,6 @@ const GOES_WITHIN = 5000
 const SEEN_WITHIN = 5000
 const MOST_NAMED = 20
 const AT_WORK = ["busy", "waiting"]
-
-// Every living session but this one, {pid, id, name, folder}: also one that has just been started and isn't in the registry yet, without
-// a name. isApart(pid): whether a process belongs to one of them. That is the session, all below it, and what started it, because that
-// often passes a signal on. Nothing above `top` counts: a session can itself run below another one.
-async function othersThan(id, top = null) {
-    const holders = await readHolders(), known = new Set(holders.map(({ pid }) => pid)), starting = (await claudeProcesses()).filter(({ pid }) => !known.has(pid))
-    const others = [...holders, ...starting.map(({ pid, session }) => ({ pid, id: session, name: null, folder: null }))].filter(other => other.id !== id), parents = await parentsOfAll()
-    const lineOf = pid => {
-        const line = []
-        for (let at = pid; at > 1 && at !== top; at = parents.get(at)) line.push(at)
-        return line
-    }
-    const pids = new Set(others.map(({ pid }) => pid)), starters = new Set(others.flatMap(({ pid }) => lineOf(pid)))
-    return { others, isApart: pid => starters.has(pid) || lineOf(pid).some(at => pids.has(at)) }
-}
 
 const isWithin = (one, other) => one === other || one.startsWith(`${other}/`)
 // What runs below the process of a session: {jobs: its own, {pid, start, command}, others: the other living sessions there,
@@ -88,10 +74,7 @@ async function leave(id, { machine = null, container = null, seen = [] }) {
     }
     // Written down before the first of them is ended: afterwards nobody could say any more which ones were its own.
     const toEnd = moved?.toEnd ?? jobs.map(({ pid, start }) => ({ pid, start })), what = { machine, container, folder: found.folder, ended: jobs.map(({ command }) => command), ...moved, toEnd }
-    // Asked to end, Claude Code ends its background commands first, and another session can run in one. So it isn't asked then: its turn is
-    // over, and its conversation is written.
-    const how = async () => (await below(id, holder.pid, found.folder)).others.length ? "SIGKILL" : "SIGTERM"
-    await endSession(id, holder, { begin: () => setMoved(id, "ending", what), how, take: async () => {
+    await endSession(id, holder, { begin: () => setMoved(id, "ending", what), take: async () => {
         await endJobs(id, toEnd)
         await setMoved(id, "leaving", { ...what, toEnd: [] })
     } })
