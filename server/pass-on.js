@@ -1,5 +1,6 @@
 // Passes a request of the page on to the agent-shop of a container, after everything that this service checks itself.
 import { pipeline } from "node:stream/promises"
+import { noteClick } from "./clicks-there.js"
 import { PORT } from "./config.js"
 import { answerWithStatus } from "./outcomes.js"
 import { COMMON_HEADERS, Refusal } from "./requests.js"
@@ -14,7 +15,7 @@ const NAMED = ["job", "batch", "panel", "underway"]
 export async function passOn(request, response, container, body = request) {
     if (request.method !== "GET") {
         const isRead = body === request ? new Promise(resolve => request.once("end", resolve).once("close", resolve)) : undefined
-        return answerWithStatus(response, async () => answerFor(container, await container.askJson(request.method, request.url, body)), isRead)
+        return answerWithStatus(response, async () => answerFor(container, await askThere(container, request.method, request.url, body)), isRead)
     }
     const { stream, head, body: answer } = container.request({ ":method": "GET", ":path": request.url })
     stream.end()
@@ -22,6 +23,15 @@ export async function passOn(request, response, container, body = request) {
     // Only these of its headers: it could set others for the whole origin of this page.
     response.writeHead(status, { ...JSON_TYPE, "x-content-type-options": "nosniff", "cache-control": "no-store" })
     await pipeline(answer, response).catch(() => response.destroy())
+}
+
+// body: an object or a request. A click that deletes, copies or swaps is remembered here, see clicks-there.js.
+export async function askThere(container, method, path, body) {
+    const forget = method === "POST" ? await noteClick(container, path.split("?")[0], body) : () => {}
+    const { status, answer, error } = await container.askJson(method, path, body).then(said => said, error => ({ error }))
+    if (error ? !error.maybe : status >= 400) await forget()
+    if (error) throw error
+    return { status, answer }
 }
 
 function answerFor(container, { status, answer }) {
