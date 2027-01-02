@@ -7,7 +7,7 @@ registerHooks({ resolve: (name, context, next) => next(name.startsWith("/") && n
 globalThis.location = { port: "9000" }
 globalThis.document = { querySelector: () => ({ content: "" }), addEventListener() {} }
 globalThis.addEventListener = () => {}
-const { changedRows, present } = await import("../page/job.js"), { movesOf } = await import("../page/move.js")
+const { changedRows, present } = await import("../page/job.js"), { movesOf } = await import("../page/move.js"), { lostJob, missing } = await import("../page/lost.js")
 
 const machine = (name, more) => ({ name, isThere: true, canCarry: true, ...more }), labels = (session, ...machines) => Object.keys(movesOf({ machine: null, job: null, ...session }, machines))
 const shown = more => {
@@ -34,4 +34,14 @@ test("what came home changed is listed with where the new one lies, and what was
     const files = [{ path: "/w/.git/config", aside: "/a/config", target: null }, { path: "/w/.git", aside: "/a/git", target: "/else" }, { path: "/w/.claude/settings.json", aside: null, target: null }]
     assert.deepEqual(changedRows({ count: 4, files }), [["/w/.git/config", "changed or new", "the new one: /a/config"], ["/w/.git", "now a link", "to /else, the new one: /a/git"],
         ["/w/.claude/settings.json", "removed there", ""], ["and 1 more, which stay as they are whatever you choose", "", ""]])
+})
+
+test("one whose container is gone offers its copy, only while that machine can be asked, and no move", () => {
+    const lost = { name: "one", lastActivity: Date.UTC(2027, 0, 1), lost: { machine: "harbour", since: 1, canAsk: true }, job: null }, labels = session => lostJob(session)?.buttons.map(({ label }) => label) ?? null
+    assert.match(lostJob(lost).words, /^Its container on harbour is gone\. Here lies its conversation from .+\.$/)
+    assert.deepEqual([labels(lost), labels({ ...lost, job: { step: "failed" } }), labels({ ...lost, job: { step: "waiting" } }), labels({ ...lost, lost: null })], [["Bring this copy back"], ["Bring this copy back"], null, null])
+    const away = { ...lost, lost: { ...lost.lost, canAsk: false } }
+    assert.deepEqual([labels(away), lostJob(away).words.endsWith("harbour can't be reached now.")], [[], true])
+    assert.deepEqual(movesOf({ machine: null, ...lost }, [machine("harbour")]), {})
+    assert.deepEqual([null, "/left"].map(newer => missing({ machine: "harbour", folder: "/w", at: 1, since: 2, newer }).length), [2, 3])
 })
