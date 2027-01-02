@@ -76,7 +76,7 @@ test("a turn that is over without the file becomes a question", { concurrency: t
         t.test("a session that waits for an answer itself is named so", async () => {
             const { job } = await waiting(5, "waiting")
             await asked(job)
-            assert.equal(job.text, "agent waits for an answer itself")
+            assert.deepEqual([job.text, job.missing.waits], ["agent waits for an answer itself", true])
         }),
         t.test("no question while the manager still works, or while the turn goes on", async () => {
             const [held, busy] = [await waiting(7, "idle", [{ id: ID(8), name: "manager" }]), await waiting(9, "busy")]

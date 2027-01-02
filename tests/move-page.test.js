@@ -49,3 +49,9 @@ test("one whose container is gone offers its copy, only while that machine can b
     assert.deepEqual(movesOf({ machine: null, ...lost }, [machine("harbour")]), [])
     assert.deepEqual([null, "/left"].map(newer => missing({ machine: "harbour", folder: "/w", at: 1, since: 2, newer }).length), [2, 3])
 })
+
+test("the line of a question says whether the one who was asked waits for an answer itself", () => {
+    const words = missing => shown({ kind: "swap", step: "draft", needs: "missing", missing: { name: "m", ...missing } })[0]
+    assert.deepEqual([{ what: "text", waits: true }, { what: "confirmation", waits: true }, { what: "text", waits: false }, { what: "confirmation", waits: false }].map(words),
+        ["m waits for an answer itself", "m waits for an answer itself", "No word from m", "m didn't confirm"])
+})

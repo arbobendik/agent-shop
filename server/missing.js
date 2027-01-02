@@ -40,7 +40,7 @@ async function askHim(job, { who, role, what, isIt, accept, draft = "", before =
     mustBeThere(who.id, who.name)
     await before()
     const answer = (await lastWords(who.id, job.message?.at ?? 0))?.slice(0, LONGEST_ANSWER) ?? null
-    await saveJob(job, { needs: "missing", text, missing: { session: who.id, name: who.name, role, what, answer, asMe: canAskAsHim(who.id), draft } })
+    await saveJob(job, { needs: "missing", text, missing: { session: who.id, name: who.name, role, what, answer, asMe: canAskAsHim(who.id), waits: sessionOfId(who.id)?.state === "waiting", draft } })
     const check = async ({ choice, text }) => {
         if (choice === "as-me" && !canAskAsHim(who.id)) throw new Refusal(400, `${who.name} is held open by another program, so its process doesn't end with its turn.`)
         return { choice, value: choice === "write" ? await accept(text) : null }
