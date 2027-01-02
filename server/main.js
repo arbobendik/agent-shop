@@ -105,8 +105,7 @@ function serve(port) {
 }
 
 startPanels()
-await start()
-endIfDoubtful(environment)
+await start(() => endIfDoubtful(environment))
 onChange(({ type }) => type === "sessions" && endIfDoubtful(environment))
 await renewPanels()
 await readBatches()

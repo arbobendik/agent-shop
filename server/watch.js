@@ -120,11 +120,13 @@ async function readAll() {
     for (const name of await readdir(BACKGROUNDS)) if (BACKGROUND.test(name)) await readOwn(name)
 }
 
-export async function start() {
+// checkSettings: called before any session is read, and may end the service.
+export async function start(checkSettings = () => {}) {
     await mkdir(BACKGROUNDS, { recursive: true, mode: 0o700 })
     await attempt("starters.json", readStarters)
     await attempt("hierarchy.json", readTeams)
     await attempt("settings.json", readSettings)
+    checkSettings()
     watch(SHOP_HOME, (_, name) => {
         if (name === "hierarchy.json") soon("teams", readTeams)
         if (name === "settings.json") soon("settings", readSettings)
