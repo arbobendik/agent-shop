@@ -29,9 +29,9 @@ export async function bringBack(session, machine) {
 }
 
 // Stands above its buttons like a job, {id, step, words, buttons}; null for every other session. A move that failed because of this says
-// less than it does, one that goes on comes first.
+// less than it does, one that goes on and a deletion that failed come first.
 export function lostJob(session) {
-  if (!session.lost || (session.job && session.job.step !== "failed")) return null;
+  if (!session.lost || (session.job && (session.job.step !== "failed" || session.job.kind === "wipe"))) return null;
   const words = `${lostWords(session)}${session.lost.canAsk ? "" : ` ${session.lost.machine} can't be reached now.`}`;
   return { id: session.id, step: "lost", text: words, words, needs: session.lost.canAsk, buttons: session.lost.canAsk ? [{ label: "Bring this copy back", press: () => void bringBack(session, session.lost.machine) }] : [] };
 }
