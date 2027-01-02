@@ -71,9 +71,10 @@ export function findThere({ id, machine, container }) {
     const owner = ownerOf(id), its = owner instanceof Container ? heardNow(owner) : containerAt(machine, container)
     return its && !its.everyone.has(id) ? null : its
 }
+export const containerNamed = (machine, name) => all().find(one => one.machine.name === machine && one.name === name)
 // The container of this name, in the same way.
 export function containerAt(machine, name) {
-    const its = all().find(one => one.machine.name === machine && one.name === name)
+    const its = containerNamed(machine, name)
     if (!its) return [...containers.keys()].some(({ name, isThere }) => name === machine && isThere) ? null : undefined
     return heardNow(its)
 }
