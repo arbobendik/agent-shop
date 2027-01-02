@@ -32,7 +32,7 @@ export const whatGoes = ({ willDelete: goes, willStay: stays }) => (goes
 // The list as the service gives it: everything that goes, what stays and why, and whom it concerns. Answers the parts, how much
 // goes, and what he chose about an .agent folder that ended sessions used, too, or that its successor needs, or that he was asked about before.
 // `changed` hears of another choice.
-export function describe({ process, manager, people, jobs, formerSessions, delete: all, keep }, { ticked = true, heir, isNeeded, isChoice, managerGoes }, changed = () => {}) {
+export function describe({ process, manager, people, jobs, formerSessions, goOn = [], delete: all, keep }, { ticked = true, heir, isNeeded, isChoice, managerGoes }, changed = () => {}) {
   const shared = formerSessions.length || isNeeded || isChoice ? all.find(({ kind, here }) => kind === "agent" && !here) : null;
   const box = element("input", { type: "checkbox", ...(ticked && { checked: "" }) });
   // What lies on this computer of a session on another machine, often at the same paths. Of a new session's folder there is no question here.
@@ -45,6 +45,7 @@ export function describe({ process, manager, people, jobs, formerSessions, delet
     process ? `It is running (process ${process.pid}) and is ended first.` : "It isn't running.",
     managerGoes ? `Its manager ${manager.name} goes, too.` : manager ? `Its manager ${manager.name} is told.` : "It has no manager to tell.",
     people.length && `${heir ? "Below the new session" : "Without a manager"} afterwards: ${names(people)}.`,
+    goOn.length && `Others stay in its container: ${goOn.join(", ")}.`,
     jobs.length && `Started by it and not ended: ${jobs.map(({ pid, command }) => `${command} (${pid})`).join("; ")}.`,
   ];
   const choice = shared && element("label", { class: "choice squircle" }, box, element("span", {}, `Also delete ${isNeeded ? "what the old session left in " : ""}`, element("code", {}, shared.path),

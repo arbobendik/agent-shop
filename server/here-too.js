@@ -31,17 +31,19 @@ async function lyingHere(id, among = {}) {
 
 // What he agrees to is both sides, what goes as well as what stays: so the page gets a digest over both, and the other side its own one back.
 const digestOf = (theirs, { delete: goes, keep }) => createHash("sha256").update(JSON.stringify([theirs, goes.map(({ path, kind }) => [path, kind]).sort(), keep.map(({ path, reason }) => [path, reason]).sort()])).digest("hex")
+// The names of the other sessions in its container.
+const goOnIn = (container, ids) => [...container.sessions.values()].filter(({ id }) => !ids.includes(id) && ownerOf(id) === container).map(({ name }) => name)
 const amongOf = (ids, index) => ({ gone: ids.slice(0, index), later: ids.slice(index + 1) })
 
 // answer: the list of one session or of several, as its container has given it. Nothing in there may look as if it lay here, and who is its
-// manager is known here.
+// manager and who else is in its container is known here.
 export async function withHere(container, answer) {
     const all = Array.isArray(answer.sessions) ? answer.sessions : [answer], lists = [], isList = one => Array.isArray(one?.delete)
     const ids = all.filter(one => isList(one) && ownerOf(one.id) === container).map(({ id }) => id)
     const named = (entries, here) => entries.map(entry => ({ ...entry, here })), both = (theirs, here) => Array.isArray(theirs) ? [...named(theirs), ...named(here ?? [], true)] : theirs
     for (const one of all) {
         const isIts = isList(one) && ids.includes(one.id), here = isIts ? await lyingHere(one.id, amongOf(ids, ids.indexOf(one.id))) : null
-        const whole = isList(one) ? { ...one, delete: both(one.delete, here?.delete), keep: both(one.keep, here?.keep), ...isIts && { manager: managerAs(managerOf(one.id)) } } : one
+        const whole = isList(one) ? { ...one, delete: both(one.delete, here?.delete), keep: both(one.keep, here?.keep), ...isIts && { manager: managerAs(managerOf(one.id)), goOn: goOnIn(container, ids) } } : one
         if (here) {
             whole.digest = digestOf(one.digest, here)
             shown.set(`${one.id} ${whole.digest}`, one.digest)
