@@ -16,6 +16,7 @@ import { answerJob, startCopy, startSwap } from "./job-requests.js"
 import { callOff, hasJob, resumeJobs, sendEnded } from "./jobs.js"
 import { resumeKept, takeBack } from "./kept.js"
 import { sendHisText } from "./messages.js"
+import { sendLeaveList, takeStep } from "./move-steps.js"
 import { readNotices, sendNotice } from "./notices.js"
 import { hasOutcome, sendOutcome } from "./outcomes.js"
 import { changeParent } from "./parents.js"
@@ -66,6 +67,8 @@ const API = [
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/copy$/, startCopy, { needs: "buttons" }],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/swap$/, startSwap, { needs: "buttons" }],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/parent$/, changeParent, { needs: "buttons", isOurs: true }],
+    ["GET", /^\/api\/sessions\/([0-9a-f-]{36})\/leave$/, sendLeaveList],
+    ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/(leave|away|stay)$/, takeStep, { needs: "buttons" }],
     ["POST", /^\/api\/batches\/list$/, sendLists, { ids: ({ ids }) => [ids].flat() }],
     ["POST", /^\/api\/batches$/, startBatch, { needs: "buttons", ids: ({ sessions }) => [sessions].flat().map(session => session?.id) }],
     ["POST", /^\/api\/batches\/([0-9a-f-]{36})\/cancel$/, callOffBatch, { needs: "buttons" }],

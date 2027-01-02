@@ -1,0 +1,89 @@
+// What a move to another machine does with a session on its own side: it leaves, is away, or stays after all. Each step can be
+// asked for again after an interruption and then ends in the same state. The move itself is a job of the service that the owner uses,
+// which asks here directly or, for the other side, by a request.
+import { setTimeout as wait } from "node:timers/promises"
+import { endSession } from "./gate.js"
+import { jobOf } from "./jobs.js"
+import { clearMoved, movedAs, putAside, setMoved } from "./moved.js"
+import { argumentsOf, childrenOf, signal, startOf } from "./processes.js"
+import { quoted } from "./quoted.js"
+import { readHolders, REGISTRY } from "./registry.js"
+import { Refusal, sendJson } from "./requests.js"
+import { sessionOfId } from "./sessions.js"
+import { wipeList } from "./wipe-list.js"
+
+const GOES_WITHIN = 5000
+const AT_WORK = ["busy", "waiting"]
+
+// The processes below one: {pid, start, command, session: the name of another session that runs there, isBusy: whether that is at work}.
+async function jobsBelow(pid) {
+    const holders = new Map((await readHolders()).map(holder => [holder.pid, holder]))
+    const all = await Promise.all((await childrenOf(pid)).map(async pid => {
+        const { name = null, state } = holders.get(pid) ?? {}, command = (await argumentsOf(pid)).join(" ").trim().slice(0, 200)
+        return { pid, start: await startOf(pid), command: name ? `the session ${quoted(name)}` : command, session: name, isBusy: AT_WORK.includes(state) }
+    }))
+    // What ended while it was looked at is none any more.
+    return all.filter(({ start, command }) => start && command)
+}
+
+// {moved: its lock or null} and, if the session is here, {id, name, folder, state, lastActivity, trouble, process, jobs: what ends with it,
+// {pid, command, session}, paths: its own records, keep: what stays}. The same code lists the records for a deletion.
+async function list(id) {
+    const moved = await movedAs(id), found = await wipeList(id), session = sessionOfId(id)
+    if (!moved && !(found && session)) throw new Refusal(404, "This session isn't known.")
+    if (!found || !session) return { moved }
+    const { name, folder, process, keep } = found, { state, lastActivity, trouble } = session
+    const paths = found.delete.filter(({ path, kind }) => kind === "own" && !path.startsWith(`${REGISTRY}/`)).map(({ path, kind, bytes }) => ({ path, kind, bytes }))
+    return { moved, id, name, folder, state, lastActivity, trouble, process, jobs: process ? (await jobsBelow(process.pid)).map(({ pid, command, session }) => ({ pid, command, session })) : [], paths, keep: keep.map(({ path, reason }) => ({ path, reason })) }
+}
+
+// They would go on writing in the folder while it is copied.
+async function endJobs(jobs) {
+    const living = async () => (await Promise.all(jobs.map(async job => await startOf(job.pid) === job.start && job))).filter(Boolean)
+    for (const { pid } of await living()) await signal(pid, "SIGTERM")
+    for (const end = Date.now() + GOES_WITHIN; (await living()).length && Date.now() < end;) await wait(50)
+    for (const { pid } of await living()) await signal(pid, "SIGKILL")
+}
+
+// seen: the commands that he saw in the list. Answers the list as it is then, with moved.ended; or, and nothing has happened, {isBusy: who
+// is at work, "it" or the name of a session below it}, or {unseen} with processes that he hasn't seen.
+async function leave(id, { machine = null, container = null, seen = [] }) {
+    const { moved, ...found } = await list(id), other = jobOf(id)
+    if (moved && !["ending", "leaving"].includes(moved.state)) throw new Refusal(409, "This session has left already, or is still arriving.")
+    if (other && other.kind !== "move") throw new Refusal(409, `A ${other.kind} of this session is running.`)
+    if (moved?.state === "leaving") return { moved, ...found }
+    const holder = (await readHolders()).findLast(holder => holder.id === id) ?? null, jobs = holder ? await jobsBelow(holder.pid) : []
+    if (!moved) {
+        const busy = AT_WORK.includes(holder?.state) ? "it" : jobs.find(({ isBusy }) => isBusy)?.session, unseen = jobs.map(({ command }) => command).filter(command => !seen.includes(command))
+        if (busy) return { ...found, isBusy: busy }
+        if (unseen.length) return { ...found, unseen }
+    }
+    // Written down before the first of them is ended: afterwards nobody could say any more which ones were its own.
+    const toEnd = moved?.toEnd ?? jobs.map(({ pid, start }) => ({ pid, start })), what = { machine, container, folder: found.folder, ended: jobs.map(({ command }) => command), ...moved, toEnd }
+    await endSession(id, holder, { begin: () => setMoved(id, "ending", what), take: async () => {
+        await endJobs(toEnd)
+        await setMoved(id, "leaving", { ...what, toEnd: [] })
+    } })
+    return list(id)
+}
+
+// The other side runs it now.
+async function away(id, { container }) {
+    const moved = await movedAs(id)
+    if (!["leaving", "away"].includes(moved?.state)) throw new Refusal(409, "This session isn't leaving.")
+    if (moved.state === "leaving") await setMoved(id, "away", { ...moved, container: container ?? moved.container })
+    await putAside(id)
+    return {}
+}
+
+// Only before the other side has it: nobody else runs it then.
+async function stay(id) {
+    const moved = await movedAs(id)
+    if (moved && !["ending", "leaving"].includes(moved.state)) throw new Refusal(409, "This session has left already, or is still arriving.")
+    await clearMoved(id)
+    return {}
+}
+
+export const STEPS = { list, leave, away, stay }
+export const sendLeaveList = async (request, response, [, id]) => sendJson(response, 200, await list(id))
+export const takeStep = async (request, response, [, id, step], body) => sendJson(response, 200, await STEPS[step](id, body))
