@@ -1,0 +1,80 @@
+// What he starts at a session of another machine: the stand-in for the program that connects to it, and an agent-shop of a few lines there.
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { createServer } from "node:http"
+import { join } from "node:path"
+import { after, test } from "node:test"
+import { setTimeout as wait } from "node:timers/promises"
+import { at, ID, put, putWhole, session } from "./world.js"
+
+put("home/hierarchy.json", "{}")
+const { readHierarchy, setParent } = await import("../server/hierarchy.js")
+const { setMachines } = await import("../server/machines.js")
+const { readClicks } = await import("../server/clicks-there.js")
+const { noticeMessage, wakeInChat } = await import("../server/messages.js")
+const { ownerOf } = await import("../server/containers.js")
+const { askThere } = await import("../server/pass-on.js")
+const { applySettings, managerOf, publish, record, setHierarchy } = await import("../server/sessions.js")
+const { newTranscript, readOn } = await import("../server/transcript.js")
+const until = async (test, ms = 8000) => {
+    for (const end = Date.now() + ms; !test() && Date.now() < end;) await wait(10)
+    assert.ok(test(), String(test))
+}
+const streams = new Set(), is = (number, more) => ({ id: ID(number), name: `s${number}`, state: "idle", title: null, folder: "/w", lastActivity: 1, stateSince: 1, facts: {}, show: {}, manager: null, ...more })
+let all = [1, 2, 3, 4, 5].map(number => is(number)), refuses = false
+const tellAll = () => streams.forEach(stream => stream.write(`${JSON.stringify({ type: "sessions", sessions: all, stream: 1 })}\n`))
+const shop = createServer(async (request, response) => {
+    if (request.url === "/") return response.end(`<meta name="agent-shop-secret" content="${"c".repeat(43)}">\n`)
+    if (request.url === "/api/events") return streams.add(response) && tellAll()
+    response.writeHead(refuses ? 409 : 200).end(JSON.stringify(refuses ? { error: "The list has changed." } : {}))
+}).listen(0, "127.0.0.1")
+await new Promise(resolve => shop.once("listening", resolve))
+putWhole("net", JSON.stringify({ containers: { a1: { port: shop.address().port } } }))
+const TIMES = { answer: 30_000, between: 15_000, pause: 700, longest: 700, end: 300 }
+after(() => {
+    setMachines({})
+    shop.close()
+    shop.closeAllConnections()
+    setTimeout(process.exit, 500).unref()
+})
+await readClicks()
+applySettings({ buttons: true })
+setMachines({ harbour: { connect: [process.execPath, join(import.meta.dirname, "connect.js"), at("net")] } }, TIMES)
+await until(() => ownerOf(ID(1)))
+
+// Its manager here, who wakes "in its chat": what it was told.
+const told = [], clicks = () => JSON.parse(readFileSync(at("home/clicks.json"), "utf8")), job = (number, kind, more) => ({ job: { id: ID(100 + number), kind, step: "x", ...more } })
+wakeInChat(async ({ session, text }) => {
+    told.push([session, text])
+    setImmediate(noticeMessage, session, { type: "user", message: { content: text } })
+    return { reason: null }
+})
+session(9, at("work"))
+const line = { type: "assistant", sessionId: ID(9), cwd: at("work"), timestamp: new Date().toISOString(), effort: "low", message: { model: "m", stop_reason: "end_turn", content: [] } }
+put(`claude/projects/p/${ID(9)}.jsonl`, `${JSON.stringify({ ...line, type: "user", permissionMode: "default", message: { role: "user", content: "x" } })}\n${JSON.stringify(line)}\n`)
+await readOn(record(ID(9)).transcript = newTranscript(at(`claude/projects/p/${ID(9)}.jsonl`)), () => {})
+publish(ID(9))
+const below = async (...pairs) => {
+    for (const [number, above] of pairs) await setParent(ID(number), ID(above))
+    setHierarchy(await readHierarchy())
+}
+const show = (...sessions) => {
+    all = sessions
+    tellAll()
+}
+const click = (path, body) => askThere(ownerOf(ID(3)), "POST", path, body), parentOf = async number => (await readHierarchy()).parents.get(ID(number))
+
+test("the manager here of sessions that were deleted there by one click is told once of all, and only of those that are gone", async () => {
+    await below([1, 9], [2, 9], [3, 9])
+    await click("/api/batches", { kind: "wipe", sessions: [1, 2, 3].map(number => ({ id: ID(number) })) })
+    show(is(1, job(1, "wipe")), is(2, job(2, "wipe")), is(3, job(3, "wipe", { needs: "list" })), is(4), is(5))
+    await until(() => clicks().every(({ isSeen }) => isSeen))
+    show(is(2, job(2, "wipe")), is(3, job(3, "wipe", { needs: "list" })), is(4), is(5))
+    await until(() => clicks().some(({ isDone }) => isDone))
+    assert.equal(told.length, 0)
+    show(is(3, job(3, "wipe", { needs: "list" })), is(4), is(5))
+    await until(() => told.length === 1)
+    assert.equal(told[0][0], ID(9))
+    assert.match(told[0][1], new RegExp(`^Your sessions "s1" \\(${ID(1)}, folder "/w"\\), "s2" \\(${ID(2)}, folder "/w"\\) were permanently deleted by the owner`))
+    assert.deepEqual([clicks().map(({ session }) => session), await parentOf(1), await parentOf(3)], [[ID(3)], undefined, ID(9)])
+})
