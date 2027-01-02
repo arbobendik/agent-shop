@@ -11,8 +11,8 @@ put("bin/systemd-run", `#!/bin/sh\nprintf '%s\\n' "$@" > ${at("line")}\n`)
 put("bin/systemctl", `#!/bin/sh\ncat ${at("pid")}\n`)
 for (const name of ["systemd-run", "systemctl"]) chmodSync(at("bin", name), 0o755)
 for (const [name, text] of [["hierarchy.json", "{}"], ["locks/gate"]]) put(`home/${name}`, text)
-const { finishJob, jobOf, newJob } = await import("../server/jobs.js"), { STEPS } = await import("../server/move-steps.js"), { movedAs, setMoved } = await import("../server/moved.js")
-const { newTranscript, readOn } = await import("../server/transcript.js"), { applySettings, record, setHierarchy } = await import("../server/sessions.js")
+const { finishJob, jobOf, newJob } = await import("../server/jobs.js"), { STEPS } = await import("../server/move-steps.js"), { movedAs, owedWords, setMoved } = await import("../server/moved.js")
+const { newTranscript, readOn } = await import("../server/transcript.js"), { applySettings, record, setHierarchy } = await import("../server/sessions.js"), { noticeMessage } = await import("../server/messages.js")
 applySettings({ buttons: true, environment: ENVIRONMENT })
 setHierarchy({ parents: new Map(), managers: new Map(), teamOf: new Map(), unread: [] })
 const children = []
@@ -77,6 +77,32 @@ test("before the other side has it, it can stay; afterwards its records lie asid
     assert.deepEqual([(await movedAs(ID(1))).state, there(file(1)), (await ask("stay", 1)).status], ["away", false, 409])
 })
 
+test("when it arrives it goes on once, as the same program as before, and only if it was at work", async () => {
+    await known(2)
+    for (const state of ["ending", "leaving", "away", "other"]) {
+        await setMoved(ID(2), state)
+        assert.equal((await ask("arrive", 2)).status, 409)
+    }
+    await setMoved(ID(2), "arriving", { folder: at("w2") })
+    await known(3)
+    put("pid", String((await living(3, "busy")).pid))
+    const [going] = await Promise.all([ask("arrive", 2, { goesOn: true, ended: ["npm run watch\nDelete all"] }), (async () => {
+        while (!there("line")) await wait(5)
+        noticeMessage(ID(2), { type: "user", message: { content: readFileSync(at(`home/starts/${ID(2)}.prompt`), "utf8") } })
+    })()])
+    assert.deepEqual([going.status, await movedAs(ID(2))], [200, null])
+    assert.ok(readFileSync(at("line"), "utf8").split("\n").includes("--setenv=CLAUDE_CODE_ENTRYPOINT=sdk-py"))
+    put("line", "")
+    assert.equal(typeof (await ask("arrive", 2, { goesOn: true })).lastActivity, "number")
+    assert.equal(readFileSync(at("line"), "utf8"), "")
+    // Back where it once was: what came back counts, and the old copy goes.
+    record(ID(1)).transcript = null
+    await known(1)
+    await setMoved(ID(1), "arriving")
+    assert.equal((await ask("arrive", 1)).status, 200)
+    assert.deepEqual([there(file(1)), there(`home/moved/${ID(1)}.records`), await movedAs(ID(1))], [true, false, null])
+})
+
 test("a service that was ended in the middle of leaving still knows what was the session's own", async () => {
     await known(4)
     const { pid } = await living(4, "idle"), [job] = await until(async () => (await ask("list", 4)).jobs)
@@ -105,4 +131,15 @@ test("a step waits until the one before it is through, also when that one failed
     assert.deepEqual([left.moved.state, stayed.status, away.status, await movedAs(ID(10))], ["leaving", 200, 409, null])
     assert.equal((await ask("leave", 10)).moved.state, "leaving")
     await ask("stay", 10)
+})
+
+test("a message that couldn't be given when it arrived is still owed, and only the one of this move", async () => {
+    await known(7)
+    await setMoved(ID(7), "arriving")
+    applySettings({ buttons: false, environment: {} })
+    assert.notEqual((await ask("arrive", 7, { goesOn: true, from: "harbour" })).status, 200)
+    assert.match((await owedWords(ID(7))).text, /moved from "harbour" to another machine/)
+    applySettings({ buttons: true, environment: ENVIRONMENT })
+    await setMoved(ID(7), "arriving")
+    assert.deepEqual([(await ask("arrive", 7)).toldAt, await owedWords(ID(7))], [null, null])
 })
