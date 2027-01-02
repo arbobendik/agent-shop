@@ -165,10 +165,11 @@ const EVENTS = {
   },
   batch: ({ batch }) => showBatch(batch),
   // The work on a session that is gone by now says its end on top of the page; that on several says it in the bar.
-  job({ job }) {
+  // machine: the one that says it, if not this one.
+  job({ job, machine }) {
     closeAnswered(job);
     const session = sessions.get(job.session);
-    if (!job.batch && ["done", "failed"].includes(job.step)) showNews(job.error ? `${job.name}: ${job.error}` : job.text, job.newSession);
+    if (!job.batch && ["done", "failed"].includes(job.step)) showNews(`${machine ? `On ${machine}: ` : ""}${job.error ? `${job.name}: ${job.error}` : job.text}`, job.newSession);
     if (!session) return;
     session.job = job.step === "done" ? null : job;
     if (!shown.has(session.id) && isShown(session)) return showEverything();

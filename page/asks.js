@@ -10,7 +10,7 @@ let told = "";
 // number in the title of the tab. A name leads to the box: `showBox(id)`.
 export function showAsks(sessions, showBox) {
   const asking = sessions.filter(({ job, away }) => job?.needs && !away);
-  const news = JSON.stringify(asking.map(({ id, name, job }) => [id, name, job.id, job.step, job.needs, job.text]));
+  const news = JSON.stringify(asking.map(({ id, name, machine, job }) => [id, name, machine, job.id, job.step, job.needs, job.text]));
   if (news === told) return;
   told = news;
   document.title = asking.length ? `(${asking.length}) ${TITLE}` : TITLE;
@@ -20,7 +20,7 @@ export function showAsks(sessions, showBox) {
     const name = element("button", { class: "name", title: "Show its box" }, session.name);
     name.addEventListener("click", () => showBox(session.id));
     const problem = element("span", { class: "problem", role: "alert" });
-    const row = element("li", {}, icon("waiting"), element("p", { role: "status" }, name, ` · ${KIND_WORDS[session.job.kind] ?? session.job.kind}: ${words}`), problem);
+    const row = element("li", {}, icon("waiting"), element("p", { role: "status" }, name, `${session.machine ? ` on ${session.machine}` : ""} · ${KIND_WORDS[session.job.kind] ?? session.job.kind}: ${words}`), problem);
     row.append(...buttons.map(({ label, press }) => {
       const button = element("button", { class: "squircle" }, label);
       button.addEventListener("click", async () => (problem.textContent = (await press()) ?? ""));
