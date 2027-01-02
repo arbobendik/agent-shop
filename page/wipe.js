@@ -33,9 +33,14 @@ export const whatGoes = ({ willDelete: goes, willStay: stays }) => (goes
 // goes, and what he chose about an .agent folder that ended sessions used, too, or that its successor needs, or that he was asked about before.
 // `changed` hears of another choice.
 export function describe({ process, manager, people, jobs, formerSessions, delete: all, keep }, { ticked = true, heir, isNeeded, isChoice, managerGoes }, changed = () => {}) {
-  const shared = formerSessions.length || isNeeded || isChoice ? all.find(({ kind }) => kind === "agent") : null;
+  const shared = formerSessions.length || isNeeded || isChoice ? all.find(({ kind, here }) => kind === "agent" && !here) : null;
   const box = element("input", { type: "checkbox", ...(ticked && { checked: "" }) });
-  const going = all.filter((entry) => entry !== shared);
+  // What lies on this computer of a session on another machine, often at the same paths. Of a new session's folder there is no question here.
+  const isHere = ({ here }) => here;
+  const stayingHere = heir ? all.filter(({ here, kind }) => here && kind === "agent").map(({ path }) => ({ path, here: true, reason: "Its successor goes on working there." })) : [];
+  const going = all.filter((entry) => entry !== shared && !stayingHere.some(({ path }) => entry.here && entry.path === path));
+  const [fromThere, fromHere] = [going.filter((entry) => !isHere(entry)), going.filter(isHere)];
+  const keptHere = [...keep.filter(isHere), ...stayingHere];
   const facts = [
     process ? `It is running (process ${process.pid}) and is ended first.` : "It isn't running.",
     managerGoes ? `Its manager ${manager.name} goes, too.` : manager ? `Its manager ${manager.name} is told.` : "It has no manager to tell.",
@@ -45,15 +50,16 @@ export function describe({ process, manager, people, jobs, formerSessions, delet
   const choice = shared && element("label", { class: "choice squircle" }, box, element("span", {}, `Also delete ${isNeeded ? "what the old session left in " : ""}`, element("code", {}, shared.path),
     ` (${extent(shared, keep)})`, formerSessions.length ? `, shared with ${formerSessions.length === 1 ? "this ended session" : `these ${formerSessions.length} ended sessions`}: ${names(formerSessions)}` : "",
     isNeeded ? ". Its successor loses the handover, results and waiting jobs there." : ""));
-  const bytes = () => sum(shared && box.checked ? all : going);
-  const goes = section("", pathList(going, keep));
+  const bytes = () => sum(shared && box.checked ? [shared, ...going] : going);
+  const keptThere = keep.filter((entry) => !isHere(entry));
+  const goes = section("", pathList(fromThere, keptThere), ...(fromHere.length ? [element("p", {}, "On this computer, once it is gone there:"), pathList(fromHere, keptHere)] : []));
   const stays = section("Stays");
   function showChoice() {
     goes.firstElementChild.textContent = `Deleted for good, ${sizeOf(bytes())} in all`;
     const whole = isNeeded && shared && !box.checked;
-    const left = whole ? [{ path: shared.path, reason: "Its successor goes on working there." }, ...keep.filter(({ path }) => !path.startsWith(`${shared.path}/`))] : keep;
-    stays.replaceChildren(stays.firstElementChild, ...kept(left));
-    stays.hidden = left.length === 0;
+    const left = whole ? [{ path: shared.path, reason: "Its successor goes on working there." }, ...keptThere.filter(({ path }) => !path.startsWith(`${shared.path}/`))] : keptThere;
+    stays.replaceChildren(stays.firstElementChild, ...kept(left), ...(keptHere.length ? [element("p", {}, "On this computer:"), ...kept(keptHere)] : []));
+    stays.hidden = left.length + keptHere.length === 0;
   }
   box.addEventListener("change", () => {
     showChoice();
