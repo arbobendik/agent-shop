@@ -25,6 +25,9 @@ export function waitForEnd(pid) {
     return { over: new Promise(resolve => waiter.once("exit", () => resolve(null))), stop: () => waiter.kill() }
 }
 
+// One that ends by itself in this moment needs no signal any more.
+export const signal = async (pid, name) => Promise.resolve().then(() => process.kill(pid, name)).catch(error => error.code === "ESRCH" ? null : Promise.reject(error))
+
 export const argumentsOf = async pid => ((await readIfThere(`/proc/${pid}/cmdline`)) ?? "").split("\0")
 
 const isClaude = args => args.slice(0, 3).some(part => basename(part) === "claude")

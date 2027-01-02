@@ -8,7 +8,7 @@ import { readEditorSettings } from "./editor.js"
 import { alone, readLock, writeLock } from "./locks.js"
 import { withMode } from "./modes.js"
 import { movedDoubt } from "./moved.js"
-import { readIfThere, startedOn, startOf, waitForEnd } from "./processes.js"
+import { readIfThere, signal, startedOn, startOf, waitForEnd } from "./processes.js"
 import { readHolders, unreadHolders } from "./registry.js"
 import { Refusal } from "./requests.js"
 import { testDoubt } from "./test-home.js"
@@ -89,6 +89,9 @@ const GOES_WITHIN = 5000
 // Ends exactly this process of a session and takes the session for the service, so that nobody starts on it any more.
 // Refuses when another process, or the same number with another start time, holds it now.
 export const endSession = (id, expected) => alone(async () => {
+    // A job can have been open already when it was locked.
+    const moved = await movedDoubt(id)
+    if (moved) throw new Refusal(409, `Nothing is ended or deleted: ${moved}`)
     const holders = (await readHolders()).filter(holder => holder.id === id)
     const others = [...holders, ...await startedOn(id)].filter(({ pid }) => pid !== expected?.pid)
     if (others.length) throw new Error(`Process ${others[0].pid} holds the session now.`)
@@ -96,8 +99,8 @@ export const endSession = (id, expected) => alone(async () => {
     if (unread) throw new Error(`The registry entry of process ${unread} can't be read, so it could hold this session.`)
     if (expected && await startOf(expected.pid) === expected.start) {
         const { over } = waitForEnd(expected.pid)
-        process.kill(expected.pid, "SIGTERM")
-        const late = setTimeout(async () => await startOf(expected.pid) === expected.start && process.kill(expected.pid, "SIGKILL"), GOES_WITHIN)
+        await signal(expected.pid, "SIGTERM")
+        const late = setTimeout(async () => await startOf(expected.pid) === expected.start && signal(expected.pid, "SIGKILL"), GOES_WITHIN)
         await over
         clearTimeout(late)
     }
