@@ -32,7 +32,7 @@ export const ACTIONS = [
 // background can lie on them, and clicks on the background don't reach them.
 export function createActions() {
   let session = null;
-  let manager = "";
+  let manager = null;
   let state = "";
   let fading = 0;
   // Whether a message still waits to be read: what becomes of it is said even after a later click.
@@ -89,9 +89,9 @@ export function createActions() {
   return {
     node,
     buttons,
-    update(next, switchedOn, managerName) {
+    update(next, switchedOn, its) {
       session = next;
-      manager = managerName;
+      manager = its;
       node.hidden = !switchedOn;
       showJob(lostJob(next) ?? next.job);
       ACTIONS.forEach(({ label }, index) => buttons[index].setAttribute("aria-label", `${label}: ${next.name}`));

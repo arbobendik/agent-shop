@@ -10,13 +10,17 @@ const ASKS = "Its first turn can't ask you; what needs permission is refused the
 const starts = ({ asks }) => (asks ? `${STARTS} ${ASKS}` : STARTS);
 const woken = ({ name, state }) => (state === "ended" ? [element("p", {}, `${name} has ended. It is woken up for this.`)] : []);
 
+// Who vets the text: its manager, unless that runs in another place (`frames` is the name of it); then he does it himself, and the manager only hears of it.
+export const isNear = (session, manager) => Boolean(manager) && (manager.frames ?? null) === (session.frames ?? null);
+const hisCheck = (manager) => (manager ? `Its manager ${manager.name} runs on another machine, so you check the text here. ${manager.name} hears what became of it.` : "It has no manager, so you check the text here.");
+
 export function copy(session, show, manager) {
   const { id, name } = session;
   const dialog = openDialog(`Copy ${name}?`, "Copy", async () => (await call("POST", `/api/sessions/${id}/copy`, {})).error, { tone: "calm" });
   dialog.fill(
     stepsAhead(
       `${name} writes an updated version of its original goal prompt, with the goals that have shifted since.`,
-      manager ? `Its manager ${manager} vets the text and adjusts it where needed.` : "It has no manager, so you check the text here.",
+      isNear(session, manager) ? `Its manager ${manager.name} vets the text and adjusts it where needed.` : hisCheck(manager),
       starts(session),
     ),
     element("p", {}, `${name} itself goes on as before. You can call it off at its box until the new session starts.`),
@@ -24,19 +28,22 @@ export function copy(session, show, manager) {
   );
 }
 
-export const swap = (session, show, manager) => confirmWithList(session, {
-  title: `Swap ${session.name} for a new session?`,
-  doIt: "Swap, then delete the old one",
-  path: `/api/sessions/${session.id}/swap`,
-  heir: true,
-  isNeeded: true,
-  intro: [
-    stepsAhead(
-      `${session.name} recites its instructions, and only those: nothing of its progress. ${manager ? `Its manager ${manager} holds it to that.` : ""}`,
-      manager ? `${manager} verifies the text on its own.` : "It has no manager, so you check the text here.",
-      starts(session),
-      `Once ${manager ? `${manager} has` : "you have"} confirmed that the new session works, ${session.name} is deleted for good, as listed below. Until then you can call it off at its box, and nothing is deleted.`,
-    ),
-    ...woken(session),
-  ],
-});
+export function swap(session, show, manager) {
+  const vetter = isNear(session, manager) ? manager.name : "";
+  return confirmWithList(session, {
+    title: `Swap ${session.name} for a new session?`,
+    doIt: "Swap, then delete the old one",
+    path: `/api/sessions/${session.id}/swap`,
+    heir: true,
+    isNeeded: true,
+    intro: [
+      stepsAhead(
+        `${session.name} recites its instructions, and only those: nothing of its progress. ${vetter ? `Its manager ${vetter} holds it to that.` : ""}`,
+        vetter ? `${vetter} verifies the text on its own.` : hisCheck(manager),
+        starts(session),
+        `Once ${vetter ? `${vetter} has` : "you have"} confirmed that the new session works, ${session.name} is deleted for good, as listed below. Until then you can call it off at its box, and nothing is deleted.`,
+      ),
+      ...woken(session),
+    ],
+  });
+}

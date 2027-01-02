@@ -166,8 +166,8 @@ export function showSessions(sessions) {
     boxes.set(id, box);
     WORLD.append(box.node);
   }
-  const names = new Map(sessions.map((session) => [session.id, session.name]));
-  for (const session of sessions) showSession(session, names.get(session.manager) ?? "");
+  const all = new Map(sessions.map((session) => [session.id, session]));
+  for (const session of sessions) showSession(session, all.get(session.manager) ?? null);
   if (!WORLD.querySelector('.open[tabindex="0"]')) WORLD.querySelector(".open")?.setAttribute("tabindex", "0");
   current = sessions;
   // Who comes or goes moves nobody else, and the view stays as it is.
@@ -184,10 +184,10 @@ export const switchActions = (on) => (actionsOn = on);
 export const tellFrom = (id, kind, key) => boxes.get(id)?.actions.tell(kind, key) ?? { error: "It isn't shown any more." };
 export const settleAction = (event) => boxes.get(event.id)?.actions.settled(event);
 
-export function showSession(session, managerName) {
+export function showSession(session, manager) {
   const box = boxes.get(session.id);
-  updateBox(box, session, managerName);
-  box.actions.update(session, actionsOn, managerName);
+  updateBox(box, session, manager?.name ?? "");
+  box.actions.update(session, actionsOn, manager);
 }
 
 export function markFound(found) {

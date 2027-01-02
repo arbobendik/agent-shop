@@ -1,5 +1,5 @@
 import { element, STATES } from "/box.js";
-import { STARTS, stepsAhead } from "/copy.js";
+import { isNear, STARTS, stepsAhead } from "/copy.js";
 import { openDialog, sizeOf } from "/dialog.js";
 import { moveAll } from "/move-all.js";
 import { toldApart } from "/names.js";
@@ -9,7 +9,7 @@ import { describe } from "/wipe.js";
 
 export const many = (sessions) => (sessions.length === 1 ? sessions[0].name : `${sessions.length} sessions`);
 
-const line = ({ name, state }, manager) => [element("b", {}, name), ` ${STATES[state].toLowerCase()}, ${manager ? `manager ${manager.name}` : "no manager"}`];
+const line = ({ name, state, machine }, manager) => [element("b", {}, name), ` ${STATES[state].toLowerCase()}${machine ? ` on ${machine}` : ""}, ${manager ? `manager ${manager.name}` : "no manager"}`];
 
 // One session of several: name, state, manager and size in a line; what goes and what stays unfolds with a click. What he is to
 // choose about a shared .agent folder is `choice`, which stands above the list.
@@ -94,6 +94,11 @@ function stepsForAll(sessions, first, vets, ...last) {
     ...(ended.length ? [element("p", {}, `Ended, and woken up for this: ${names(ended)}.`)] : []),
   ];
 }
+// Without a manager he checks the text; those whose manager runs elsewhere are named.
+function hisCheck(those, sessions) {
+  const apart = those.filter((session) => session.manager && !isNear(session, sessions.get(session.manager)));
+  return `Without a manager you check the text at its box.${apart.length ? ` So you do for ${names(apart)}: the manager runs on another machine and only hears what became of it.` : ""}`;
+}
 const found = (ids, sessions) => toldApart(ids.map((id) => sessions.get(id)).filter(Boolean));
 
 export function copyAll(ids, sessions) {
@@ -102,7 +107,7 @@ export function copyAll(ids, sessions) {
   const dialog = openDialog(`Copy ${busy.length ? `${those.length} of ${all.length} sessions` : many(all)}?`, "Copy", () => start("copy", those.map(({ id }) => ({ id }))), { tone: "calm" });
   dialog.show(...(those.length ? [
     ...stepsForAll(those, "Each writes an updated version of its original goal prompt, with the goals that have shifted since.",
-      "Its manager vets the text and adjusts it where needed. Without a manager you check the text at its box."),
+      `Its manager vets the text and adjusts it where needed. ${hisCheck(those, sessions)}`),
     element("p", {}, `They themselves go on as before. ${TOGETHER} Until its new session starts, ${CALL_OFF}.`),
     element("ul", { class: "all-of" }, ...those.map((session) => element("li", { class: "one-of squircle" }, ...line(session, sessions.get(session.manager)))))] : []),
   ...refusals("Not copied", busy.map(({ name }) => ({ name, error: "A copy, swap, move or deletion of it is going on." }))));
@@ -115,7 +120,7 @@ export const swapAll = (ids, sessions) => confirmAll("swap", ids, {
   goes: (size) => `${size} in all go once the new sessions are confirmed.`,
   intro: [
     ...stepsForAll(found(ids, sessions), "Each recites its instructions, and only those: nothing of its progress. Its manager holds it to that.",
-      "Its manager verifies the text on its own. Without a manager you check the text at its box.",
+      `Its manager verifies the text on its own. ${hisCheck(found(ids, sessions), sessions)}`,
       "Once the manager has confirmed that the new session works, or without one you have, the old one is deleted for good, as listed below."),
     element("p", {}, `${TOGETHER} Until its new session is confirmed, ${CALL_OFF}; then nothing of it is deleted.`),
   ],

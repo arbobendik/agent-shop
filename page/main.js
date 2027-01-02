@@ -43,7 +43,7 @@ const leads = (id) => [...sessions.values()].some((session) => session.manager =
 const belongs = (session) => session.state !== "ended" || session.job || session.lost || session.manager !== null || leads(session.id);
 const isShown = (session) => belongs(session) || showsEnded;
 const shownSessions = () => [...sessions.values()].filter((session) => shown.has(session.id));
-const managerName = (session) => sessions.get(session.manager)?.name ?? "";
+const managerOf = (session) => sessions.get(session.manager) ?? null;
 
 function matches(session) {
   const text = [session.name, session.title, session.folder, session.id, session.machine, session.away ? "Away" : STATES[session.state], TROUBLE[session.trouble?.kind]].join(" ").toLowerCase();
@@ -155,7 +155,7 @@ const EVENTS = {
     if (isShown(session)) shown.add(session.id);
     if (!shown.has(session.id)) return showHeader();
     if (!wasShown || before.manager !== session.manager) return showEverything();
-    showSession(session, managerName(session));
+    showSession(session, managerOf(session));
     showHeader();
   },
   machines(event) {
@@ -173,7 +173,7 @@ const EVENTS = {
     if (!session) return;
     session.job = job.step === "done" ? null : job;
     if (!shown.has(session.id) && isShown(session)) return showEverything();
-    if (shown.has(session.id)) showSession(session, managerName(session));
+    if (shown.has(session.id)) showSession(session, managerOf(session));
     showHeader();
   },
   gone({ id }) {
@@ -240,7 +240,7 @@ document.addEventListener("keydown", (event) => {
 });
 document.addEventListener("open-session", ({ detail }) => openChat(detail));
 setInterval(() => {
-  shownSessions().forEach((session) => showSession(session, managerName(session)));
+  shownSessions().forEach((session) => showSession(session, managerOf(session)));
   showOpen(sessions, chat);
 }, CLOCK_MS);
 
