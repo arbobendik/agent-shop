@@ -6,7 +6,7 @@ import { wipe } from "/wipe.js";
 
 const OUTCOME_MS = 8000;
 // While one of these goes on, no further click counts.
-const OCCUPIED = { busy: "Another message to it is on its way.", job: "A copy, swap or deletion of it is going on." };
+const OCCUPIED = { busy: "Another message to it is on its way.", job: "A copy, swap, move or deletion of it is going on." };
 
 const send = (kind, key) => async (session, show) => {
   show("Sending", "busy");
@@ -58,12 +58,18 @@ export function createActions() {
   });
   // A longer work on this session: its present step with what he can do, until it is done or he has read that it failed.
   let told = "";
+  let standing = "";
   function showJob(job) {
-    const news = job ? JSON.stringify([job.id, job.step, job.text, job.needs, job.error]) : "";
+    const news = job ? JSON.stringify([job.id, job.step, job.text, job.needs, job.error, job.bytes]) : "";
     if (news === told) return;
     told = news;
     if (!job) return state === "job" && show("", "");
     const { words: text, buttons: choices } = present(session, job);
+    // While files are carried only the words change, every second: the buttons stay, so that a click on one isn't lost.
+    const kind = JSON.stringify([job.id, job.step, job.needs]);
+    const old = kind === standing && job.step === "carrying" && state === "job" && words.querySelector(".words");
+    standing = kind;
+    if (old) return (old.textContent = line.title = text);
     show(text, job.step === "failed" ? "failed" : "job");
     line.classList.toggle("asks", Boolean(job.needs));
     if (choices.length) words.replaceChildren(element("span", { class: "words" }, text), element("span", { class: "choices" }, ...choices.map(({ label, press }) => {

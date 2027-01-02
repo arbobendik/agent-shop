@@ -1,7 +1,8 @@
 import { element } from "/box.js";
-import { openDialog, waysToGoOn } from "/dialog.js";
+import { openDialog, sizeOf, waysToGoOn } from "/dialog.js";
 import { goalFields } from "/goal.js";
 import { askWhatNow } from "/missing.js";
+import { codeList } from "/move.js";
 import { newChatButton } from "/new-chat.js";
 import { call } from "/stream.js";
 import { confirmWithList, whatGoes, wipe } from "/wipe.js";
@@ -42,6 +43,23 @@ function askAfterRestart(session, job) {
 
 const askWhatIsMissing = (session, job) => askWhatNow(session, job, (body) => answer(job, "missing", body));
 
+function askAboutProcesses(session, job) {
+  const dialog = openDialog(`These would end with ${session.name}`, "End them and move it", () => answer(job, "processes", { seen: job.processes }), { leave: "Later", job });
+  dialog.fill(element("p", {}, "They have come since you saw the list. A process can't be moved."), codeList(job.processes));
+}
+
+function askToLookAgain(session, job) {
+  const dialog = openDialog(`${session.name} isn't through yet`, "Try again", () => answer(job, "again", {}), { tone: "calm", leave: "Later", job });
+  dialog.fill(element("p", {}, job.text), element("p", {}, "The other side has all of it, so it can't go back by itself. Nothing is lost, and it never runs on both."));
+}
+
+function showChanged(session, job) {
+  const { count, paths } = job.notice;
+  const dialog = openDialog("These came back changed", "I have looked", () => answer(job, "notice", {}), { tone: "calm", leave: "Later", job });
+  dialog.fill(element("p", {}, `${session.name} is back. Programs on this computer run what these files say, git its hooks for example, and they aren't the same as before it left. Look at them before you work in its folder.`),
+    codeList([...paths, ...(count > paths.length ? [`and ${count - paths.length} more`] : [])]));
+}
+
 // What a job asks him: the words in the box, and the button below them with the popup it opens.
 const NEEDS = {
   approve: { words: () => "Its text waits for you", label: "Check it", open: checkText },
@@ -49,19 +67,27 @@ const NEEDS = {
   list: { words: () => "There is more to delete than you saw", label: "Look at it", open: showNewList },
   missing: { words: ({ missing: { name, what } }) => (what === "confirmation" ? `${name} didn't confirm` : `No word from ${name}`), label: "What now?", open: askWhatIsMissing },
   resend: { words: () => "Did the last message arrive?", label: "What now?", open: askAfterRestart },
+  processes: { words: () => "Other processes would end with it", label: "Look at them", open: askAboutProcesses },
+  again: { words: ({ text }) => text, label: "What now?", open: askToLookAgain },
+  notice: { words: ({ text }) => text, label: "Look at them", open: showChanged },
 };
 
+const isMoved = ({ kind, handedOver, step }) => kind === "move" && (handedOver || step === "returning");
+const progress = ({ step, to, bytes, of }) => (step === "carrying" && of ? `${to === null ? "Comes home" : `Goes to ${to}`}: ${sizeOf(bytes)} of ${sizeOf(of)}. ` : "");
 const cancel = (job) => call("POST", `/api/jobs/${job.id}/cancel`, {}).then(({ error }) => error);
+// One that broke off when the other side had it already goes on there.
+const goOnMoving = ({ session, to }) => call("POST", `/api/sessions/${session}/move`, { to }).then(({ error }) => error);
 
 // The words for the present step of a job and its buttons: {label, press}; press answers what went wrong, if anything.
 export function present(session, job) {
   const question = Object.hasOwn(NEEDS, job.needs ?? "") ? NEEDS[job.needs] : null;
-  const firm = job.step !== "queued" && (job.kind === "wipe" || (FIRM.includes(job.step) && !question));
+  const firm = isMoved(job) || job.step !== "queued" && (job.kind === "wipe" || (FIRM.includes(job.step) && !question));
   return {
-    words: question?.words(job) ?? job.error ?? job.text,
+    words: question?.words(job) ?? job.error ?? progress(job) + job.text,
     buttons: [
       // What failed is over; a new list shows what is still there.
       ...(job.step === "failed" && job.isDeletion ? [{ label: "Try again", press: () => void wipe(session) }] : []),
+      ...(job.step === "failed" && isMoved(job) ? [{ label: "Go on", press: () => goOnMoving(job) }] : []),
       ...(question ? [{ label: question.label, press: () => question.open(session, job) }] : []),
       ...(firm ? [] : [{ label: "Call off", press: () => cancel(job) }]),
     ],

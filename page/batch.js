@@ -104,7 +104,7 @@ export function copyAll(ids, sessions) {
       "Its manager vets the text and adjusts it where needed. Without a manager you check the text at its box."),
     element("p", {}, `They themselves go on as before. ${TOGETHER} Until its new session starts, ${CALL_OFF}.`),
     element("ul", { class: "all-of" }, ...those.map((session) => element("li", { class: "one-of squircle" }, ...line(session, sessions.get(session.manager)))))] : []),
-  ...refusals("Not copied", busy.map(({ name }) => ({ name, error: "A copy, swap or deletion of it is going on." }))));
+  ...refusals("Not copied", busy.map(({ name }) => ({ name, error: "A copy, swap, move or deletion of it is going on." }))));
   if (those.length) dialog.ready();
 }
 
