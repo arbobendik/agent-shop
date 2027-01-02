@@ -63,7 +63,9 @@ async function service(where, settings) {
 }
 
 export const far = await service("far", {})
-putWhole("net", JSON.stringify({ containers: { a1: { port: far.port, paths: [`${at("far")}/`, `${at("")}/`] } } }))
+// given: what its agent-shop says otherwise, [[FROM, TO]].
+export const net = (...given) => putWhole("net", JSON.stringify({ containers: { a1: { port: far.port, given: [[`${at("far")}/`, `${at("")}/`], ...given] } } }))
+net()
 const places = where => ({ claude: at(where, "claude"), shop: at(where, "home") })
 // How the program that carries behaves: see carry.js.
 export const carrying = more => putWhole("carry", JSON.stringify({ here: places(""), there: places("far"), ...more }))

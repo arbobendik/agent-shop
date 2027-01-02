@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { after, test } from "node:test"
-import { carrying, far, fileOf, here, lock, made, move, say, session, settled, until } from "./move-world.js"
+import { carrying, far, fileOf, here, lock, made, move, net, say, session, settled, until } from "./move-world.js"
 import { at, ID, put, startLineOf } from "./world.js"
 
 const text = (number, where) => readFileSync(fileOf(number, where), "utf8")
@@ -141,4 +141,29 @@ test("however the program that carries ends, the session goes on at one side and
     await until(async () => (await session(7))?.machine === null && !(await session(7)).job)
     assert.deepEqual([lock(7), lock(7, "far")], [null, "away"])
     carrying()
+})
+
+test("between two versions of agent-shop nothing is moved, and nothing is ended for it", async () => {
+    const reason = /^agent-shop on harbour is another version than here, so no session can be moved\./, others = [[['"commit":null', '"commit":"0a1b"']], [['"commit":null,', ""]]], list = async () => (await here.ask("GET", `/api/sessions/${ID(9)}/move`)).error
+    const failed = async to => {
+        const { job } = await move(9, to)
+        await until(async () => (await session(9))?.job?.id === job && (await session(9)).job.step === "failed")
+        return [(await session(9)).job.error.match(reason) !== null, (await session(9)).machine, lock(9), lock(9, "far")]
+    }
+    await made(9)
+    net(...others[0])
+    // It is known only when its container is there.
+    assert.deepEqual(await failed("harbour"), [true, null, null, null])
+    net()
+    await move(9, "harbour")
+    await until(async () => (await session(9))?.machine === "harbour" && !(await session(9)).job)
+    for (const given of others) {
+        net(...given)
+        await until(async () => reason.test(await list()))
+        assert.deepEqual(await failed(null), [true, "harbour", "away", null])
+    }
+    net()
+    await until(async () => await list() === undefined)
+    await move(9, null)
+    await until(async () => (await session(9))?.machine === null && !(await session(9)).job)
 })
