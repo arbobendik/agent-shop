@@ -21,13 +21,13 @@ export function sourceFor(id, to) {
     return { session: id, name: session.name, machine, container: owner?.name ?? null, to }
 }
 
-// {id, name, machine, to, folder, state, jobs: the processes that end with it, keep and stays: [{path, reason}], bytes, free, seconds,
+// {id, name, machine, to, folder, state, jobs: the processes that end with it, keep and stays, outside its folder: [{path, reason}], bytes, free, seconds,
 // refusals: sentences; with one it can't be moved}.
 async function moveList(id, to) {
     const about = sourceFor(id, to)
     const list = await askSide(about, "source", "list").catch(error => Promise.reject(error instanceof Away ? new Refusal(502, error.message) : error))
     const { bytes, free, seconds, refusals = [], stays = [] } = await loadOf(about, list).then(load => carry(about.machine, "check", load)).catch(({ message }) => ({ refusals: [message] }))
-    return { id, name: about.name, machine: about.machine, to, folder: list.folder, state: list.state, jobs: list.jobs, keep: list.keep, bytes, free, seconds, refusals, stays }
+    return { id, name: about.name, machine: about.machine, to, folder: list.folder, state: list.state, jobs: list.jobs, keep: list.keep.filter(({ path }) => !path.startsWith(`${list.folder}/`)), bytes, free, seconds, refusals, stays }
 }
 const targetIn = url => new URL(url, "http://127.0.0.1").searchParams.get("to") || null
 export const sendMoveList = (request, response, [, id]) => answerInTime(response, () => moveList(id, targetIn(request.url)))
@@ -35,7 +35,7 @@ export const sendMoveList = (request, response, [, id]) => answerInTime(response
 // seen: the commands of the processes that he saw. goesOn: whether it gets a message that it goes on, see move-steps.js.
 export const moveJob = (id, to, { seen = [], goesOn = false }) => {
     if (!Array.isArray(seen) || !seen.every(command => typeof command === "string")) throw new Refusal(400, "The processes must be a list of words.")
-    // One that broke off when the other side had it already goes on there, and never begins anew.
+    // One that broke off when the other side had it already goes on there, and never begins anew. What he hasn't answered is asked again.
     const { kind, step, handedOver, error, id: _, ...before } = lastJobOf(id) ?? {}
     if (kind === "move" && handedOver) return { ...before, step: "arriving", handedOver }
     return { ...sourceFor(id, to), seen, goesOn: goesOn === true, step: "queued", batchAt: Date.now() }

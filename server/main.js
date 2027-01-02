@@ -77,7 +77,7 @@ const API = [
     ["POST", /^\/api\/batches\/([0-9a-f-]{36})\/cancel$/, callOffBatch, { needs: "buttons" }],
     ["DELETE", /^\/api\/batches\/([0-9a-f-]{36})$/, closeBatch],
     ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/cancel$/, callOff, { needs: "buttons" }],
-    ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/(approve|confirm|list|missing|resend|processes|again)$/, answerJob, { needs: "buttons" }],
+    ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/(approve|confirm|list|missing|resend|processes|again|notice)$/, answerJob, { needs: "buttons" }],
     ["GET", /^\/api\/outcomes\/([0-9a-f-]{36})$/, sendOutcome],
     ["GET", /^\/api\/files\/([0-9a-f-]{36})\/text$/, sendShownText],
     ["POST", /^\/api\/files\/([0-9a-f-]{36})\/open$/, openShownFile, { needs: "chat", isOnlyHere: true }],

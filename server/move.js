@@ -3,6 +3,7 @@
 // a failure unlocks the source, and the record says so first; after it nothing goes back by itself.
 import { setTimeout as wait } from "node:timers/promises"
 import { carry, endCarry } from "./carry.js"
+import { changedFiles, takeFiles } from "./changed-files.js"
 import { finishJob, jobKind, mayGoOn, saveJob, stopIfCalledOff, stoppers } from "./jobs.js"
 import { ask } from "./job-steps.js"
 import { aside, inTurn, mayBegin } from "./line.js"
@@ -105,8 +106,9 @@ async function handOver(job) {
     }).then(done => ({ done }), error => ({ error }))
     stoppers.delete(job.id)
     if (error) throw error
+    const notice = job.to === null ? await changedFiles(done.notice) : null
     // The point of no return. He can have called it off in this moment, and then it was too late.
-    await at(job, "arriving", `Arrives on ${place(job)}`, { handedOver: true, calledOff: false, container: done.container ?? job.container, carrier: null })
+    await at(job, "arriving", `Arrives on ${place(job)}`, { handedOver: true, calledOff: false, container: done.container ?? job.container, carrier: null, notice })
 }
 
 // Nobody has it but the source, so it goes on there.
@@ -154,7 +156,19 @@ async function confirm(job) {
     }
 }
 
+// Before it goes on here: then the first command of git would run a hook that came with it.
+async function askAboutChanged(job) {
+    if (job.notice) {
+        const { count, files } = job.notice, { take } = await ask(job, "notice", { text: `${count === 1 ? "Something that programs here run by themselves" : `${count} things that programs here run by themselves`} came back changed` })
+        await saveJob(job, { notice: null, text: job.words, taking: take ? files : [], left: take ? count - files.length : count, asides: files.slice(0, 1).map(({ aside }) => aside) })
+    }
+    if (!job.taking) return
+    const left = await surely(job, () => takeFiles(job.folder, job.taking))
+    await saveJob(job, { taking: null, left: job.left + left.length, asides: left.length ? [left[0].aside] : job.asides })
+}
+
 async function goOnThere(job) {
+    await askAboutChanged(job)
     if (job.step === "arriving") {
         const { ended, goesOn, lastActivity } = job, body = { ended, goesOn, from: job.to === null ? job.machine : null, since: lastActivity }
         const { toldAt } = await surely(job, () => reached(job, "target", "arrive", body))
@@ -172,7 +186,7 @@ async function goOnThere(job) {
     }
     const load = { session: job.session, to: "here", container: job.container, folder: job.folder, paths: [] }
     const rest = job.to === null ? await carry(job.machine, "drop", load).then(() => "", ({ message }) => ` ${job.machine} keeps its container: ${message}`) : ""
-    await finishJob(job, `${job.name} is ${job.to === null ? "back here" : `on ${job.to} now`}.${rest}`)
+    await finishJob(job, `${job.name} is ${job.to === null ? "back here" : `on ${job.to} now`}.${job.left ? ` ${job.left === 1 ? "What came back changed stays" : `${job.left} things that came back changed stay`} aside: ${job.asides[0]}${job.left > 1 ? " and others" : ""}.` : ""}${rest}`)
 }
 
 jobKind("move", async job => {

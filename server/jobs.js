@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto"
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
+import { shownFiles } from "./changed-files.js"
 import { SHOP_HOME } from "./config.js"
 import { movedDoubt } from "./moved.js"
 import { attempt } from "./queue.js"
@@ -71,8 +72,8 @@ export function saveJob(job, change = {}) {
 }
 
 function publishJob(job) {
-    const { id, kind, batch = null, session, name, step, text, since, needs = null, draft, list, missing, newSession, error = null, willDelete, willStay, machine, to, processes, bytes, of, handedOver } = job
-    const shown = { id, kind, batch, session, name, step, text, since, needs, draft, list, missing, newSession, error, willDelete, willStay, machine, to, processes, bytes, of, handedOver, isDeletion: kind === "wipe" || job.deleting === true, takesAgent: job.takesAgent === true }
+    const { id, kind, batch = null, session, name, step, text, since, needs = null, draft, list, missing, newSession, error = null, willDelete, willStay, machine, to, processes, notice, bytes, of, handedOver } = job
+    const shown = { id, kind, batch, session, name, step, text, since, needs, draft, list, missing, newSession, error, willDelete, willStay, machine, to, processes, notice: notice ? shownFiles(notice) : undefined, bytes, of, handedOver, isDeletion: kind === "wipe" || job.deleting === true, takesAgent: job.takesAgent === true }
     setJob(session, step === "done" ? null : shown)
     tell({ type: "job", job: shown })
 }
