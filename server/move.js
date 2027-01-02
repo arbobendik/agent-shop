@@ -16,6 +16,8 @@ const PAUSES = { first: 1000, longest: 30_000 }
 const SAID_EVERY = 1000
 const ASKED_AGAIN = 1000
 const LOOK_EVERY = 500
+const SPEAKS_WITHIN = 15 * 60_000
+const STOPPED_FOR = 5000
 
 const at = (job, step, text, more) => saveJob(job, { step, text, words: text, needs: null, ...more })
 const place = job => job.to ?? "this computer"
@@ -116,3 +118,50 @@ async function goBack(job) {
     if (job.isOff) return finishJob(job, `Called off. ${stays}`, "off")
     throw new Error(`${job.why} ${stays}`)
 }
+
+// Whatever goes wrong now, he decides when it is tried again; both sides stay as they are until then.
+async function surely(job, work) {
+    for (;;) {
+        const { answer, error } = await work().then(answer => ({ answer }), error => ({ error }))
+        if (!error) return answer
+        await ask(job, "again", { text: error.message })
+        await saveJob(job, { text: job.words })
+    }
+}
+
+// It is there as it left, and if it was to go on, it has answered.
+async function confirm(job) {
+    for (let end = Date.now() + SPEAKS_WITHIN, stoppedAt = null; ; await wait(LOOK_EVERY)) {
+        const { lastActivity = 0, trouble } = sessionAt(job, "target") ?? {}
+        if (lastActivity >= job.lastActivity && (!job.goesOn || lastActivity > (job.toldAt ?? job.lastActivity) && trouble?.kind !== "stopped")) return
+        // Its process and its transcript are noticed one after the other.
+        stoppedAt = trouble?.kind === "stopped" && trouble.at > job.lastActivity ? stoppedAt ?? Date.now() : null
+        if (job.goesOn && stoppedAt && Date.now() - stoppedAt > STOPPED_FOR) throw new Error(`It is on ${place(job)}, but stopped: ${String(trouble.text).slice(0, 200)}. Write to it there, then look again.`)
+        if (Date.now() > end) throw new Error(`It gives no answer on ${place(job)}.`)
+    }
+}
+
+async function goOnThere(job) {
+    if (job.step === "arriving") {
+        const { ended, goesOn, lastActivity } = job, body = { ended, goesOn, from: job.to === null ? job.machine : null, since: lastActivity }
+        const { toldAt } = await surely(job, () => reached(job, "target", "arrive", body))
+        await at(job, "confirming", `Is looked for on ${place(job)}`, { toldAt })
+    }
+    if (job.step === "confirming") {
+        await surely(job, () => confirm(job))
+        await at(job, "clearing", "Its old records are put aside")
+    }
+    await surely(job, () => reached(job, "source", "away", { container: job.container }))
+    const load = { session: job.session, to: "here", container: job.container, folder: job.folder, paths: [] }
+    const rest = job.to === null ? await carry(job.machine, "drop", load).then(() => "", ({ message }) => ` ${job.machine} keeps its container: ${message}`) : ""
+    await finishJob(job, `${job.name} is ${job.to === null ? "back here" : `on ${job.to} now`}.${rest}`)
+}
+
+jobKind("move", async job => {
+    if (!job.handedOver && job.step !== "returning") {
+        const failure = await inTurn(job, () => handOver(job), error => Promise.reject(error)).then(() => null, error => error)
+        // Without this in the record the source stays locked: after a restart nobody would know that it runs again.
+        if (failure) await saveJob(job, { step: "returning", handedOver: false, needs: null, text: "Goes back", why: failure.message, isOff: failure instanceof CalledOff || job.calledOff === true, calledOff: false })
+    }
+    await (job.step === "returning" ? goBack(job) : goOnThere(job))
+})
