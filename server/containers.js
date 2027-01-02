@@ -65,11 +65,16 @@ const lookers = new Set()
 export const onLook = looker => lookers.add(looker)
 // The container of a session that was in this one: null when it is gone, undefined while nobody can say.
 export function findThere({ id, machine, container }) {
-    const owner = ownerOf(id), its = all().find(one => one === owner || one.machine.name === machine && one.name === container)
-    if (!its) return [...containers.keys()].some(({ name, isThere }) => name === machine && isThere) ? null : undefined
-    if (!its.machine.isThere || its.number === null) return undefined
-    return its.everyone.has(id) ? its : null
+    const owner = ownerOf(id), its = owner instanceof Container ? heardNow(owner) : containerAt(machine, container)
+    return its && !its.everyone.has(id) ? null : its
 }
+// The container of this name, in the same way.
+export function containerAt(machine, name) {
+    const its = all().find(one => one.machine.name === machine && one.name === name)
+    if (!its) return [...containers.keys()].some(({ name, isThere }) => name === machine && isThere) ? null : undefined
+    return heardNow(its)
+}
+const heardNow = container => container.machine.isThere && container.number !== null ? container : undefined
 // The container whose frames have this address, or null.
 export const frameOwner = host => all().find(({ frames }) => host === `${frames}.localhost:${FRAMES_PORT}`) ?? null
 // Called with every batch of a container, as it changes, and the container.
