@@ -1,6 +1,7 @@
 import { element } from "/box.js";
 import { openDialog, sizeOf, waysToGoOn } from "/dialog.js";
 import { goalFields } from "/goal.js";
+import { bringBack } from "/lost.js";
 import { askWhatNow } from "/missing.js";
 import { codeList } from "/move.js";
 import { newChatButton } from "/new-chat.js";
@@ -102,6 +103,7 @@ export function present(session, job) {
       ...(job.step === "failed" && job.isDeletion ? [{ label: "Try again", press: () => void wipe(session) }] : []),
       ...(job.step === "failed" && isMoved(job) ? [{ label: "Go on", press: () => goOnMoving(job) }] : []),
       ...(question ? [{ label: question.label, press: () => question.open(session, job) }] : []),
+      ...(job.canGoBack ? [{ label: "Bring this copy back", press: () => void bringBack(session, job.machine) }] : []),
       ...(firm ? [] : [{ label: "Call off", press: () => cancel(job) }]),
     ],
   };
