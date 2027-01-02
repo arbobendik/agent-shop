@@ -1,7 +1,7 @@
 // What a session does on its own side when it moves to another machine, with processes that only look like Claude Code.
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
-import { chmodSync, existsSync, readdirSync, readFileSync } from "node:fs"
+import { chmodSync, existsSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { after, test } from "node:test"
 import { setTimeout as wait } from "node:timers/promises"
 import { at, ENVIRONMENT, ID, put, startLineOf, there } from "./world.js"
@@ -22,13 +22,13 @@ after(() => {
     setTimeout(process.exit, 500).unref()
 })
 
-const file = number => `claude/projects/p/${ID(number)}.jsonl`
+const file = (number, project = "p") => `claude/projects/${project}/${ID(number)}.jsonl`
 const conversation = (number, asked, answered) => [{ type: "user", permissionMode: "bypassPermissions", ...asked, message: { role: "user", content: "x" } }, { type: "assistant", effort: "low", ...answered, message: { model: "m", stop_reason: "end_turn", content: [{ type: "text", text: "y" }], ...answered.message } }]
     .map(entry => `${JSON.stringify({ sessionId: ID(number), cwd: at(`w${number}`), timestamp: new Date().toISOString(), entrypoint: "sdk-py", ...entry })}\n`).join("")
-async function known(number, text = conversation(number, {}, {})) {
+async function known(number, text = conversation(number, {}, {}), project = "p") {
     put(`w${number}/x`)
-    put(file(number), text)
-    await readOn(record(ID(number)).transcript = newTranscript(at(file(number)), await notedOf(ID(number))), () => {})
+    put(file(number, project), text)
+    await readOn(record(ID(number)).transcript = newTranscript(at(file(number, project)), await notedOf(ID(number))), () => {})
 }
 const groupOf = pid => existsSync(`/proc/${pid}/stat`) ? readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").at(-1).split(" ")[2] : null
 const startOf = pid => readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").at(-1).split(" ")[19]
@@ -171,13 +171,13 @@ test("a step waits until the one before it is through, also when that one failed
 })
 
 test("a message that couldn't be given when it arrived is still owed, and only the one of this move", async () => {
-    await known(7)
-    await setMoved(ID(7), "arriving")
+    await known(7, undefined, at("w7").replace(/[^a-zA-Z0-9]/g, "-"))
+    await setMoved(ID(7), "arriving", { folder: at("w7") })
     applySettings({ buttons: false, environment: {} })
     assert.notEqual((await ask("arrive", 7, { goesOn: true, from: "harbour" })).status, 200)
     assert.match((await owedWords(ID(7))).text, /moved from "harbour" to another machine/)
     applySettings({ buttons: true, environment: ENVIRONMENT })
-    await setMoved(ID(7), "arriving")
+    await setMoved(ID(7), "arriving", { folder: at("w7") })
     assert.deepEqual([(await ask("arrive", 7)).toldAt, await owedWords(ID(7))], [null, null])
 })
 
@@ -197,8 +197,30 @@ test("what decides how it runs here is what was noted when it left, whatever the
     await known(8, foreign + conversation(8, { permissionMode: "plan" }, { effort: "max", message: { model: "new" } }))
     assert.deepEqual(await ownOf(ID(8)), { model: "new", effort: "max", mode: "plan" })
     // One that began there was never noted: it asks for everything.
-    await known(9, conversation(9, { permissionMode: "bypassPermissions" }, {}))
+    const own = at("w9").replace(/[^a-zA-Z0-9]/g, "-")
+    await known(9, conversation(9, { permissionMode: "bypassPermissions" }, {}), own)
     await setMoved(ID(9), "arriving", { machine: "harbour", container: "a1", folder: at("w9") })
     await ask("arrive", 9, { from: "harbour" })
     assert.equal((await ownOf(ID(9))).mode, "default")
+})
+
+test("a container that brings two transcripts, or one to another place, gets nothing to run here", async () => {
+    await known(30, conversation(30, { permissionMode: "default" }, {}))
+    await ask("leave", 30, { machine: "harbour", container: "a1" })
+    await ask("away", 30)
+    await setMoved(ID(30), "arriving", { machine: "harbour", container: "a1", folder: at("w11") })
+    const foreign = conversation(30, { permissionMode: "bypassPermissions" }, {}), refused = async () => {
+        const { status, error } = await ask("arrive", 30, { from: "harbour" })
+        assert.deepEqual([status, (await movedAs(ID(30))).state], [409, "arriving"])
+        assert.match(error, /so it stays locked/)
+    }
+    await known(30, foreign, "q")
+    await refused()
+    await known(30, foreign.repeat(3), "p")
+    await refused()
+    rmSync(at(file(30, "q")))
+    assert.equal((await ask("arrive", 30, { from: "harbour" })).status, 200)
+    assert.equal((await ownOf(ID(30))).mode, "default")
+    put(file(30, "q"), foreign)
+    assert.match((await ask("leave", 30)).error, /two transcripts/)
 })
