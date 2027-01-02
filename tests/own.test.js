@@ -41,8 +41,10 @@ test("a session is run like its last turn, or as he has chosen in its chat since
     await keepChoice(ID(1), "model", "claude-haiku-5-5")
     await keepChoice(ID(1), "mode", "acceptEdits")
     assert.deepEqual(await ownOf(ID(1), OLD), { model: "claude-haiku-5-5", effort: "low", mode: "acceptEdits" })
-    second += 1e6
+    // Later than the choice that was kept just now, whatever the day.
+    second += 1e9
     ran(1, { asked: "claude-opus-5-5", effort: "high", mode: "default" })
+    second -= 1e9
     assert.deepEqual(await ownOf(ID(1), OLD), { model: "claude-opus-5-5", effort: "high", mode: "default" })
     put(`claude/projects/p/${ID(2)}.jsonl`, `${JSON.stringify({ type: "user", timestamp: new Date().toISOString(), message: { role: "user", content: "x" } })}\n`)
     for (const number of [2, 99]) assert.deepEqual(await ownOf(ID(number), OLD), { model: null, effort: null, mode: "default" })
