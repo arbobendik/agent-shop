@@ -1,12 +1,12 @@
 // Stands in for the program that carries sessions to another machine and back: node carry.js FILE check|send|fetch|drop SESSION. In FILE:
-// {"here": {"claude": FOLDER, "shop": FOLDER}, "there": {the same}, "container", "slow": ms before the end, "fail": the verbs, "late": true when everything is there already, "silent": a verb, "notice"}.
+// {"here": {"claude": FOLDER, "shop": FOLDER}, "there": {the same}, "container", "slow": ms before the end, "fail": the verbs, "late": true when everything is there already, "silent": a verb, "gone": true when its container doesn't exist any more, "notice"}.
 // The two configurations stand for the two machines. The session's own folder is on the same disk, so it stays where it is.
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { setTimeout as wait } from "node:timers/promises"
 
 const [FILE, verb, session] = process.argv.slice(2)
-const { here, there, container = "a1", slow = 0, notice = [], fail, late, silent } = JSON.parse(readFileSync(FILE, "utf8"))
+const { here, there, container = "a1", slow = 0, notice = [], fail, gone, late, silent } = JSON.parse(readFileSync(FILE, "utf8"))
 const fails = verb => Boolean(fail?.split(" ").includes(verb))
 const say = line => process.stdout.write(`${JSON.stringify(line)}\n`), isLocked = ({ shop }) => existsSync(join(shop, "moved", session))
 const end = (line, status) => {
@@ -29,6 +29,8 @@ function copy(from, to) {
         renameSync(`${target}.new`, target)
     }
 }
+if (verb === "check" && silent === verb) process.exit(1)
+if (verb === "check" && gone) end({ done: true, gone: true }, 0)
 if (verb === "check") end({ done: true, bytes: 2000, free: 10_000_000, seconds: 30, refusals: fails("check") ? ["There isn't enough free space."] : [], stays: [] }, 0)
 if (verb !== "drop" && !isLocked(here)) end({ error: "The session isn't locked here." }, 1)
 if (verb === "fetch" && !isLocked(there)) end({ error: "The session isn't locked there." }, 1)
