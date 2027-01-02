@@ -18,6 +18,7 @@ const until = async (test, ms = 8000) => {
     for (const end = Date.now() + ms; !test() && Date.now() < end;) await wait(10)
     assert.ok(test(), String(test))
 }
+let slow = 0 // how long it takes to tell somebody there
 const given = [], streams = new Set(), is = number => ({ id: ID(number), name: `s${number}`, state: "idle", title: null, folder: "/w", lastActivity: 1, stateSince: 1, facts: {}, show: {} })
 const all = [is(1), is(2)], tellAll = () => streams.forEach(stream => stream.write(`${JSON.stringify({ type: "sessions", sessions: all, stream: 1 })}\n`))
 const shop = createServer(async (request, response) => {
@@ -26,6 +27,7 @@ const shop = createServer(async (request, response) => {
     let body = ""
     for await (const chunk of request) body += chunk
     given.push([request.url, JSON.parse(body).text])
+    await wait(slow)
     const isRefused = request.url.includes(ID(2))
     response.writeHead(isRefused ? 409 : 200).end(JSON.stringify(isRefused ? { error: "It is being deleted." } : { delivered: true }))
 }).listen(0, "127.0.0.1")
@@ -74,6 +76,29 @@ test("while its machine is away or the buttons are off it is owed, and told once
     applySettings({ buttons: true })
     await until(() => given.length === 2)
     assert.deepEqual([given.map(([, text]) => text), owed()], [["later", "much later"], 0])
+})
+
+test("what is owed to several stays written down until each is told, and only the one that was on its way is in doubt after a restart", async () => {
+    given.length = 0
+    applySettings({ buttons: false })
+    for (const text of ["one", "two", "three"]) await notify(manager, text)
+    slow = 200
+    applySettings({ buttons: true })
+    await until(() => given.length === 1)
+    const then = JSON.parse(readFileSync(at("home/notices.json"), "utf8"))
+    assert.deepEqual(then.map(({ text, isSending = false }) => [text, isSending]), [["one", true], ["two", false], ["three", false]])
+    await until(() => given.length === 3 && !owed())
+    slow = 0
+})
+
+test("one of very many there is still found", async () => {
+    all.push(...Array.from({ length: 260 }, (_, index) => ({ ...is(100 + index), state: "busy", lastActivity: 9 })))
+    tellAll()
+    await until(() => managerAs(ID(100)))
+    assert.equal(await notify(manager, "x"), "is told")
+    all.splice(2)
+    tellAll()
+    await until(() => !managerAs(ID(100)))
 })
 
 test("one that is gone there isn't told, and a notice must have words", async () => {
