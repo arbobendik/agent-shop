@@ -32,6 +32,9 @@ const LONGEST_ANSWER = 300_000
 // Chats and files that it may open on the page within a minute; he opens them with clicks.
 const MOST_OPENED = 30
 const OPENS_NOTHING = ["change", "select", "close"]
+// Entries of conversations that go to the pages within this time; what is beyond it is fetched together afterwards.
+const MOST_ENTRIES = 100
+const ENTRIES_WITHIN = 10_000
 const NOTHING = JSON.stringify({ sessions: [], files: [] })
 const SECRET = /<meta name="agent-shop-secret" content="([\w-]{43})">/
 const SESSION = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
@@ -57,6 +60,9 @@ let isHere = known
 export const setHere = test => isHere = test
 // The container that an id belongs to, of a session or of whatever it has named; null for everything else.
 export const ownerOf = id => isHere(id) ? null : owners.get(id) ?? all().find(({ ids }) => ids.has(id)) ?? null
+// Called whenever something there may have changed, also when a container is heard again with nothing new.
+const lookers = new Set()
+export const onLook = looker => lookers.add(looker)
 // The container whose frames have this address, or null.
 export const frameOwner = host => all().find(({ frames }) => host === `${frames}.localhost:${FRAMES_PORT}`) ?? null
 // Called with every batch of a container, as it changes, and the container.
@@ -83,6 +89,7 @@ class Container {
     number = null // of the stream of its events, there
     views = NOTHING // what the pages show of it, and what it knows of that
     toldViews = NOTHING
+    isBehind = false // whether pages show conversations that were not followed for a while
     files = new Map() // path: what it said last of a shown file
     constructor(machine, name) {
         // A name of its own under .localhost for its frames, the same after every start.
@@ -179,6 +186,7 @@ class Container {
         if (type === "batch") this.hearBatch(batch)
         if (type === "sessions" && this.number !== event.stream) {
             Object.assign(this, { number: event.stream, toldViews: NOTHING })
+            this.isBehind = this.views !== NOTHING
             this.tellViews()
         }
         if (type === "sessions") this.hearBatches(Array.isArray(event.batches) ? event.batches : [])
@@ -204,13 +212,25 @@ class Container {
         return this.opened.length < MOST_OPENED && this.opened.push(Date.now())
     }
     hearSeen(event) {
-        if (event.type === "file" && JSON.parse(this.views).files.includes(event.path)) this.files.set(event.path, event)
+        if (event.type === "entry" && !this.mayShow()) return
+        if (event.type === "file" && (this.files.has(event.path) || JSON.parse(this.views).files.includes(event.path))) this.files.set(event.path, event)
         seenListeners.forEach(listener => listener(event, this))
+    }
+    // The pages that show its conversations fetch what they haven't heard of.
+    tellMissed() {
+        seenListeners.forEach(listener => listener({ type: "missed" }, this))
+    }
+    mayShow() {
+        if (!this.entries) setTimeout(() => {
+            if (this.entries > MOST_ENTRIES) this.tellMissed()
+            this.entries = 0
+        }, ENTRIES_WITHIN).unref()
+        this.entries = (this.entries ?? 0) + 1
+        return this.entries <= MOST_ENTRIES
     }
     // {sessions: ids, files: paths} that the pages show now.
     show(views) {
         this.views = JSON.stringify(views)
-        for (const path of this.files.keys()) if (!views.files.includes(path)) this.files.delete(path)
         this.tellViews()
     }
     // One after the other, so that the last one counts; again when it is followed anew.
@@ -218,12 +238,20 @@ class Container {
         if (this.isTelling) return
         this.isTelling = true
         while (Number.isInteger(this.number) && this.toldViews !== this.views) {
-            const { views, number } = this
+            const { views, number, stream } = this
             const isDone = await this.askJson("POST", `/api/streams/${number}/views`, JSON.parse(views)).then(({ status }) => status === 200, () => false)
-            if (isDone && number === this.number) this.toldViews = views
+            // One that starts again counts its streams from the beginning, so the number can be the same.
+            if (isDone && stream === this.stream) this.hasTold(views)
             if (!isDone) await wait(PAUSE, null, { ref: false })
         }
         this.isTelling = false
+    }
+    hasTold(views) {
+        this.toldViews = views
+        // Only now: until then it would say nothing anew of a file that is opened again.
+        for (const path of this.files.keys()) if (!JSON.parse(views).files.includes(path)) this.files.delete(path)
+        if (this.isBehind) this.tellMissed()
+        this.isBehind = false
     }
     hearBatches(batches) {
         for (const id of this.batches.keys()) if (!batches.some(batch => batch?.id === id)) this.hearBatch({ id, isGone: true })
@@ -259,6 +287,7 @@ function update() {
     // Whoever is above or below one of them here.
     if (JSON.stringify([...elsewhere]) !== before) publishAll()
     for (const id of new Set([...shown.keys(), ...owners.keys()])) show(id)
+    lookers.forEach(looker => looker())
 }
 let isDue = false, last = 0
 function updateSoon() {

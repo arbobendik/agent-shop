@@ -1,6 +1,6 @@
 // What the open pages show of other machines. Each container hears what all pages together show of it, because it knows this service as one
 // page; what it says of that goes only to the pages that show it. A file there is named SESSION-ID:/path, with any session of its container.
-import { onSeenThere, onThere, ownerOf } from "./containers.js"
+import { onLook, onSeenThere, ownerOf } from "./containers.js"
 
 const FILE = /^([0-9a-f-]{36}):((?:\/|~\/)[^\0]*)$/
 const pages = new Map() // number of the stream: {send, sessions, files: {session, path, owner: its container} by their name}
@@ -42,8 +42,8 @@ function tellContainers() {
     for (const [container, { sessions, files }] of views) container.show({ sessions: [...sessions].sort(), files: [...files].sort() })
     told = new Set(views.keys().filter(container => views.get(container).sessions.size || views.get(container).files.size))
 }
-onThere(({ type, id, session }) => ["session", "gone"].includes(type) && isShown(id ?? session.id) && tellContainers())
-const isShown = id => pages.values().some(({ sessions, files }) => sessions.has(id) || files.values().some(({ session }) => session === id))
+// Also when one came home while it is shown.
+onLook(() => pages.size && tellContainers())
 
 // Never opened in a program of this desktop.
 const asShown = (event, name) => ({ ...event, path: name, frames: ownerOf(name.match(FILE)[1])?.frames, edits: false, program: undefined })
@@ -51,6 +51,7 @@ const asShown = (event, name) => ({ ...event, path: name, frames: ownerOf(name.m
 onSeenThere((event, container) => {
     for (const { send, sessions, files } of pages.values()) {
         if (event.type === "entry" && sessions.has(event.id)) send(event)
+        if (event.type === "missed") for (const id of sessions) if (ownerOf(id) === container) send({ type: "missed", id })
         if (event.type === "file") for (const [name, { owner, path }] of files) if (owner === container && path === event.path) send(asShown(event, name))
     }
 })
