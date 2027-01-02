@@ -116,7 +116,7 @@ async function toEnded(id, text, read, { his, words }) {
 
 async function withoutChat(id, { folder, model, effort, mode, text, read, his }) {
     const wrapped = await isWrapped(id, transcriptOf(id))
-    const started = await startSession({ id, folder, model, effort, mode, wrapped, prompt: text, resume: true, environment })
+    const started = await startSession({ id, folder, model, effort, mode, wrapped, prompt: text, resume: true, entrypoint: transcriptOf(id).entrypoint, environment })
     if (!started.ok) throw new NotTaken(409, `Process ${started.held.pid} just took this session. Send the message again.`)
     if (!his) noteWaking(id, { pid: started.pid, start: await startOf(started.pid) })
     const at = await within(readOrOver(id, started.pid, read), STARTED_WITHIN)

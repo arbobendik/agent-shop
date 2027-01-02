@@ -55,8 +55,8 @@ const unitArguments = (unit, folder, environment, files) => [
 
 // Starts a headless process on a session, in a unit of its own that outlives the service: {ok, pid} or {ok: false, held}.
 // With resume it goes on with the session, otherwise the session is new. mode and wrapped must be what the session had; wrapped:
-// started by VSCodium through the wrapper program in his settings.
-export const startSession = ({ id, folder, model, effort, mode, wrapped, prompt, resume, environment = {}, settings = {}, more = [] }) => alone(async () => {
+// started by VSCodium through the wrapper program in his settings; entrypoint: what it called itself, see transcript.js.
+export const startSession = ({ id, folder, model, effort, mode, wrapped, prompt, resume, entrypoint = null, environment = {}, settings = {}, more = [] }) => alone(async () => {
     const moved = await movedDoubt(id), held = await heldBy(id, null)
     if (moved) throw new Refusal(409, moved)
     if (held) return answer(held)
@@ -68,7 +68,7 @@ export const startSession = ({ id, folder, model, effort, mode, wrapped, prompt,
     const line = JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "text", text: prompt }] }, parent_tool_use_id: null, session_id: "" })
     await writeFile(`${files}.prompt`, wrapped ? `${line}\n` : prompt, { mode: 0o600 })
     if (wrapped) await writeFile(`${files}.wrapped`, "", { mode: 0o600 })
-    const variables = { CLAUDE_CODE_AUTO_COMPACT_WINDOW: COMPACT_AT, CLAUDE_CODE_EFFORT_LEVEL: effort }, given = wrapped ? { ...variables, ...environment, ...editor.environment } : environment
+    const variables = { CLAUDE_CODE_AUTO_COMPACT_WINDOW: COMPACT_AT, CLAUDE_CODE_EFFORT_LEVEL: effort }, given = { ...wrapped ? { ...variables, ...environment, ...editor.environment } : environment, ...entrypoint && { CLAUDE_CODE_ENTRYPOINT: entrypoint } }
     const doubt = testDoubt(given)
     if (doubt) throw new Error(`Nothing is started: ${doubt}`)
     await run("systemd-run", [

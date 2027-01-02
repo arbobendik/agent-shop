@@ -8,12 +8,15 @@ import { eachLine, findStart, openFile, parse } from "./tail.js"
 const WINDOW = 2 * 3600e3
 const HEAD = 1 << 20
 const TITLE_LENGTH = 100
+const ENTRYPOINT = /^[a-z][a-z0-9-]{1,40}$/
 
 export const newTranscript = file => ({
     file, offset: 0, since: null, title: null, prompt: null, folder: null, model: null, effort: null,
     // The permission mode as far as this reading goes; how a session is woken, last-turn.js finds out.
     mode: null,
     fromEditor: false, ownPrompt: false, lastActivity: null,
+    // The name of the program that ran its last turn. It stands in the system prompt, so with another one all is read anew at full price.
+    entrypoint: null,
     errors: [], failedTests: [], calls: new Map(), unreadable: 0,
     // Trouble that lasts until the next good outcome of the same kind.
     apiTrouble: null, testTrouble: null, turnOpen: false,
@@ -36,6 +39,7 @@ function describe(transcript, entry) {
     // Sessions started by hand from inside VSCodium name it, too, but only they have a system prompt on record:
     // his wrapper program for the extension starts without one.
     if (entry.entrypoint === "claude-vscode") transcript.fromEditor = true
+    if (ENTRYPOINT.test(entry.entrypoint) && !entry.isSidechain) transcript.entrypoint = entry.entrypoint
     if (entry.type === "attachment" && entry.attachment.type === "prompt_snapshot") transcript.ownPrompt = [entry.attachment.systemPrompt].flat().some(part => part?.text ?? part)
     if (entry.cwd && !entry.isSidechain) transcript.folder ??= entry.cwd
     if (entry.type === "assistant" && !entry.isSidechain && entry.message.model !== "<synthetic>") {
