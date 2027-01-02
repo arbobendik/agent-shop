@@ -14,13 +14,18 @@ let newest = 0
 
 // How much each panel has said so far. A page whose stream broke off sees from it which of its chats missed something.
 const said = new Map()
-onChange(({ type, panel }) => {
-    if (["closed", "renewed"].includes(type)) said.delete(panel)
+const count = ({ type, panel, panels }) => {
+    // A container that is heard again says how much it was meanwhile.
+    if (type === "said") for (const [panel, times] of Object.entries(panels)) said.set(panel, times)
+    else if (["closed", "renewed"].includes(type)) said.delete(panel)
     else if (panel) said.set(panel, (said.get(panel) ?? 0) + 1)
-})
+}
+onChange(count)
+onThere(count)
 
-// Every line that lists all sessions names the stream, too, and those on other machines.
-const whole = (message, stream) => message.type === "sessions" ? { ...message, stream, machines: statesOfMachines(), sessions: [...message.sessions, ...sessionsThere()] } : message
+// Every line that lists all sessions names the stream, too, and those on other machines; one on what was said, all panels.
+const whole = (message, stream) => message.type === "sessions" ? { ...message, stream, machines: statesOfMachines(), sessions: [...message.sessions, ...sessionsThere()] }
+    : message.type === "said" ? { type: "said", panels: Object.fromEntries(said) } : message
 
 export function streamEvents(request, response) {
     response.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" })
@@ -32,7 +37,7 @@ export function streamEvents(request, response) {
     }
     streams.set(number, { send, views: new Set(), files: new Map() })
     send(everything())
-    send({ type: "said", panels: Object.fromEntries(said) })
+    send({ type: "said" })
     const stops = [onChange(send), onThere(send)]
     response.on("close", () => {
         stops.forEach(stop => stop())

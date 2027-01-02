@@ -1,11 +1,14 @@
 // The sessions on other machines. Every container there has an agent-shop of its own, whose event stream is followed here. The page gets
 // them through streams.js: what listens to sessions.js acts on this machine, and must never take one of theirs for one of its own.
+import { createHash } from "node:crypto"
 import { setTimeout as wait } from "node:timers/promises"
+import { FRAMES_PORT } from "./config.js"
 import { linesOf } from "./lines-of.js"
 import { onMachine, statesOfMachines } from "./machines.js"
 import { SECRET_HEADER } from "./requests.js"
 import { elsewhere, known, onChange, onHierarchy, placeOf, publishAll } from "./sessions.js"
 import { parse } from "./tail.js"
+import { eventFrom } from "./there-events.js"
 
 const PAUSE = 1000
 const LONGEST_PAUSE = 15_000
@@ -16,10 +19,16 @@ const MOST_TEXT = 2 << 20
 // ms; one that says much must keep neither this service nor the pages busy.
 const BUNDLED = 50
 const BETWEEN = 500
+// How much of its events is read, in bytes per second, and how long it may be ahead of that. Small ones count as much as they cost a page.
+const PACE = 2 << 20
+const LEAST_COST = 1 << 10
+const AHEAD = 4000
+const MOST_IDS = 5000
 const SECRET = /<meta name="agent-shop-secret" content="([\w-]{43})">/
 const SESSION = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 // A container isn't trusted: a session without these would stop the whole page.
-const isSession = session => typeof session?.id === "string" && SESSION.test(session.id) && ["name", "state"].every(name => typeof session[name] === "string")
+const isId = id => typeof id === "string" && SESSION.test(id)
+const isSession = session => isId(session?.id) && ["name", "state"].every(name => typeof session[name] === "string")
     && [session.title, session.folder].every(text => text === null || typeof text === "string")
     && [session.lastActivity, session.stateSince].every(Number.isFinite) && [session.facts, session.show].every(part => part && typeof part === "object")
 
@@ -32,6 +41,16 @@ const shown = new Map() // session: {session, text}, as the pages have it
 const listeners = new Set()
 const tell = message => listeners.forEach(listener => listener(message))
 let states = "[]"
+const all = () => [...containers.values()].flatMap(its => [...its.values()])
+
+// What is known here under an id: a session, and whatever main.js adds.
+let isHere = known
+export const setHere = test => isHere = test
+// The container that an id belongs to, of a session or of whatever it has named; null for everything else.
+export const ownerOf = id => isHere(id) ? null : owners.get(id) ?? all().find(({ ids }) => ids.has(id)) ?? null
+// Called with every batch of a container, as it changes, and the container.
+const batchListeners = new Set()
+export const onBatchThere = listener => batchListeners.add(listener)
 
 export const sessionsThere = () => [...shown.values()].map(({ session }) => session)
 // Called with what the pages are to hear.
@@ -43,8 +62,14 @@ export function onThere(listener) {
 class Container {
     sessions = new Map() // as last heard, also while the machine is away
     heard = 0 // how much text these are at most
+    batches = new Map()
+    ids = new Set() // of its panels, jobs, batches and answers, the latest last
+    secret = null // while its events are followed
+    paidUntil = 0
     constructor(machine, name) {
-        Object.assign(this, { machine, name })
+        // A name of its own under .localhost for its frames, the same after every start.
+        const frames = `${name}-${createHash("sha256").update(machine.name).digest("hex").slice(0, 6)}`
+        Object.assign(this, { machine, name, frames })
         this.keep()
     }
     async keep() {
@@ -53,6 +78,7 @@ class Container {
             if (this.isOver) return
             const begun = Date.now()
             const reason = await this.follow().then(() => "it ended", ({ message }) => message)
+            this.secret = null
             if (this.isOver) return
             // One that held for a while may be back at once.
             if (Date.now() - begun > LONGEST_PAUSE) [pause, said] = [PAUSE, null]
@@ -79,24 +105,54 @@ class Container {
         if (status !== 200) throw new Error(`the answer to ${path} was ${status ?? "none"}`)
         return body
     }
-    async secret() {
+    urlOf = panel => `http://${this.frames}.localhost:${FRAMES_PORT}/panel/${panel}`
+    mayName = id => isId(id) && !known(id) && (owners.get(id) ?? this) === this
+    claims = id => {
+        if (!this.mayName(id) || isHere(id) || all().some(other => other !== this && other.ids.has(id))) return false
+        this.ids.delete(id)
+        this.ids.add(id)
+        if (this.ids.size > MOST_IDS) this.ids.delete(this.ids.values().next().value)
+        return true
+    }
+    async readSecret() {
         for await (const line of linesOf(await this.ask("/"), LONGEST_LINE)) if (SECRET.test(line)) return line.match(SECRET)[1]
         throw new Error("its page has no secret")
     }
     async follow() {
-        this.stream = await this.ask("/api/events", { [SECRET_HEADER]: await this.secret() })
+        const secret = await this.readSecret()
+        this.stream = await this.ask("/api/events", { [SECRET_HEADER]: secret })
         if (this.isOver) return this.stream.destroy()
-        for await (const line of linesOf(this.stream, LONGEST_LINE)) this.hear(await parse(line) ?? {}, line.length)
+        this.secret = secret
+        for await (const line of linesOf(this.stream, LONGEST_LINE)) {
+            this.hear(await parse(line) ?? {}, line.length)
+            this.paidUntil = Math.max(this.paidUntil, Date.now()) + Math.max(line.length, LEAST_COST) * 1000 / PACE
+            if (this.paidUntil > Date.now() + AHEAD) await wait(this.paidUntil - Date.now() - AHEAD)
+        }
     }
-    hear({ type, id, session, sessions }, length) {
+    hear(event, length) {
+        const { type, id, session, sessions, batch } = event
+        if (type === "batch") this.hearBatch(batch)
+        if (type === "sessions") this.hearBatches(Array.isArray(event.batches) ? event.batches : [])
         if (type === "sessions" && Array.isArray(sessions)) this.sessions = new Map(sessions.filter(isSession).map(session => [session.id, session]))
         else if (type === "session" && isSession(session)) this.sessions.set(session.id, session)
         else if (type === "gone") this.sessions.delete(id)
-        else return
+        else {
+            const told = eventFrom(event, this)
+            return told && tell(told)
+        }
         this.heard += length
         // Not with each change: this looks through all of them.
         if (this.heard > 2 * MOST_TEXT || this.sessions.size > 2 * MOST_SESSIONS) this.trim()
         updateSoon()
+    }
+    hearBatches(batches) {
+        for (const id of this.batches.keys()) if (!batches.some(batch => batch?.id === id)) this.hearBatch({ id, isGone: true })
+        batches.forEach(batch => this.hearBatch(batch))
+    }
+    hearBatch(batch) {
+        if (!this.claims(batch?.id)) return
+        batch.isGone ? this.batches.delete(batch.id) : this.batches.set(batch.id, batch)
+        batchListeners.forEach(listener => listener(batch, this))
     }
     trim() {
         if (this.heard <= MOST_TEXT && this.sessions.size <= MOST_SESSIONS) return
@@ -113,10 +169,10 @@ class Container {
 // One that is known here is the one here, whatever a container says: in the middle of a move both sides have it. And one that the list of
 // the machine names for a container belongs to that one, whoever else claims it.
 function update() {
-    const all = [...containers.values()].flatMap(its => [...its.values()]), listed = new Map(all.flatMap(container => container.named().map(id => [id, container])))
-    for (const container of all) container.trim()
+    const listed = new Map(all().flatMap(container => container.named().map(id => [id, container])))
+    for (const container of all()) container.trim()
     for (const [id, owner] of owners) if (owner.isOver || !owner.sessions.has(id) || (listed.get(id) ?? owner) !== owner) owners.delete(id)
-    for (const container of all) for (const id of container.sessions.keys()) if (!owners.has(id) && (listed.get(id) ?? container) === container) owners.set(id, container)
+    for (const container of all()) for (const id of container.sessions.keys()) if (!owners.has(id) && (listed.get(id) ?? container) === container) owners.set(id, container)
     const before = JSON.stringify([...elsewhere])
     elsewhere.clear()
     for (const [id, owner] of owners) elsewhere.set(id, owner.listed().starters[id] ?? null)
@@ -134,7 +190,7 @@ function updateSoon() {
     isDue = true
 }
 function show(id) {
-    const owner = known(id) ? null : owners.get(id), session = owner && { ...owner.sessions.get(id), machine: owner.machine.name, ...placeOf(id) }, text = JSON.stringify(session)
+    const owner = known(id) ? null : owners.get(id), session = owner && { ...owner.sessions.get(id), machine: owner.machine.name, frames: owner.frames, ...placeOf(id) }, text = JSON.stringify(session)
     if (!owner) return shown.delete(id) && !known(id) && tell({ type: "gone", id })
     if (text === shown.get(id)?.text) return
     shown.set(id, { session, text })
