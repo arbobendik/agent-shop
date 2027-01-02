@@ -16,6 +16,7 @@ import { answerJob, startCopy, startSwap } from "./job-requests.js"
 import { callOff, hasJob, resumeJobs, sendEnded } from "./jobs.js"
 import { resumeKept, takeBack } from "./kept.js"
 import { sendHisText } from "./messages.js"
+import { sendMoveList, startMove } from "./move-requests.js"
 import { sendLeaveList, takeStep } from "./move-steps.js"
 import { readNotices, sendNotice } from "./notices.js"
 import { hasOutcome, sendOutcome } from "./outcomes.js"
@@ -67,6 +68,8 @@ const API = [
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/copy$/, startCopy, { needs: "buttons" }],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/swap$/, startSwap, { needs: "buttons" }],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/parent$/, changeParent, { needs: "buttons", isOurs: true }],
+    ["GET", /^\/api\/sessions\/([0-9a-f-]{36})\/move$/, sendMoveList, { isOurs: true }],
+    ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/move$/, startMove, { needs: "buttons", isOurs: true }],
     ["GET", /^\/api\/sessions\/([0-9a-f-]{36})\/leave$/, sendLeaveList],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/(leave|away|stay|arrive)$/, takeStep, { needs: "buttons" }],
     ["POST", /^\/api\/batches\/list$/, sendLists, { ids: ({ ids }) => [ids].flat() }],
@@ -74,7 +77,7 @@ const API = [
     ["POST", /^\/api\/batches\/([0-9a-f-]{36})\/cancel$/, callOffBatch, { needs: "buttons" }],
     ["DELETE", /^\/api\/batches\/([0-9a-f-]{36})$/, closeBatch],
     ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/cancel$/, callOff, { needs: "buttons" }],
-    ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/(approve|confirm|list|missing|resend)$/, answerJob, { needs: "buttons" }],
+    ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/(approve|confirm|list|missing|resend|processes|again)$/, answerJob, { needs: "buttons" }],
     ["GET", /^\/api\/outcomes\/([0-9a-f-]{36})$/, sendOutcome],
     ["GET", /^\/api\/files\/([0-9a-f-]{36})\/text$/, sendShownText],
     ["POST", /^\/api\/files\/([0-9a-f-]{36})\/open$/, openShownFile, { needs: "chat", isOnlyHere: true }],
