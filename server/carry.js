@@ -3,7 +3,7 @@
 import { spawn } from "node:child_process"
 import { linesOf } from "./lines-of.js"
 import { carryOf } from "./machines.js"
-import { startOf } from "./processes.js"
+import { signal, startOf } from "./processes.js"
 import { atMost } from "./queue.js"
 import { Refusal } from "./requests.js"
 import { parse } from "./tail.js"
@@ -53,7 +53,7 @@ async function run(machine, verb, what, { onLine = () => {}, onStart = () => {} 
 export async function endCarry({ pid, start } = {}) {
     const isThere = async () => Boolean(pid) && await startOf(pid) === start
     for (const end = Date.now() + ENDS_WITHIN; await isThere();) {
-        process.kill(pid, Date.now() < end ? "SIGTERM" : "SIGKILL")
+        await signal(pid, Date.now() < end ? "SIGTERM" : "SIGKILL")
         await new Promise(resolve => setTimeout(resolve, 100))
     }
 }
