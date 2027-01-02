@@ -209,6 +209,19 @@ test("its manager is set here, the lists of several come from wherever they are,
     assert.equal(asked.slice(before).filter(({ what }) => !/say$|list$/.test(what)).length, 0)
 })
 
+test("the lists of a container can't keep those from here out of the popup, whatever their form", async () => {
+    const one = { id: ID(1), name: "s1", state: "idle", digest: "d", people: [], jobs: [], formerSessions: [], delete: [{ path: "/a", kind: "own", bytes: 1 }], keep: [] }, lists = async sessions => {
+        ANSWERS["POST /api/batches/list"] = { sessions }
+        const { sessions: [there, here] } = await ask("POST", "/api/batches/list", { kind: "wipe", ids: [ID(9), ID(1)] })
+        assert.deepEqual([there.id, here.id, typeof here.digest], [ID(1), ID(9), "string"])
+        return there.error ?? there.digest
+    }
+    for (const right of [[one], [one, one], [null, one]]) assert.equal(await lists(right), "d")
+    for (const none of ["word", null, [], [{ ...one, id: ID(9) }]]) assert.equal(await lists(none), "It gave no list.")
+    for (const wrong of [{ delete: "x" }, { delete: [null] }, { delete: [{ path: "/a", kind: "own" }] }, { people: undefined }, { keep: [{ path: "/a" }] }, { state: "constructor" }, { digest: 5 }]) assert.equal(await lists([{ ...one, ...wrong }]), "Its list can't be read.")
+    delete ANSWERS["POST /api/batches/list"]
+})
+
 test("while it is away a request is refused with a sentence, and one that was under way may have been done", async () => {
     settings()
     const { underway } = await ask("POST", `/api/sessions/${ID(1)}/message?/hang`, {})
