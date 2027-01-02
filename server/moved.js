@@ -7,14 +7,14 @@ import { CLAUDE_HOME, SHOP_HOME } from "./config.js"
 import { readIfThere } from "./processes.js"
 import { parse } from "./tail.js"
 
-const MOVED = join(SHOP_HOME, "moved")
+export const MOVED = join(SHOP_HOME, "moved")
+const SESSION_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 const PROJECTS = join(CLAUDE_HOME, "projects")
 const fileOf = id => join(MOVED, id)
 const asideOf = id => join(MOVED, `${id}.records`)
 
 export async function movedAs(id) {
-    const text = await readIfThere(fileOf(id))
-    return text === null ? null : await parse(text).then(said => said ?? {}, () => ({}))
+    return readIfThere(fileOf(id)).then(text => text === null ? null : parse(text).then(said => said ?? {})).catch(() => ({}))
 }
 const WORDS = {
     leaving: ({ machine }) => `This session is being moved to ${machine ?? "another machine"}.`,
@@ -22,9 +22,15 @@ const WORDS = {
     arriving: () => "This session is being moved here and can't be used yet.",
 }
 // Why nothing may be done with it here, or null.
+const wordsOf = moved => Object.hasOwn(WORDS, moved.state ?? "") ? WORDS[moved.state](moved) : "This session is locked, because it is being moved."
 export async function movedDoubt(id) {
     const moved = await movedAs(id)
-    return moved && (Object.hasOwn(WORDS, moved.state ?? "") ? WORDS[moved.state](moved) : "This session is locked, because it is being moved.")
+    return moved && wordsOf(moved)
+}
+// All locked sessions by their ids: {state, machine, container, text: that sentence}.
+export async function readMoved() {
+    const all = await Promise.all((await readdir(MOVED)).filter(name => SESSION_ID.test(name)).map(async id => [id, await movedAs(id)]))
+    return new Map(all.filter(([, moved]) => moved).map(([id, moved]) => [id, { state: moved.state, machine: moved.machine, container: moved.container, text: wordsOf(moved) }]))
 }
 
 // Written beside and renamed: a crash leaves the old state or the new one.

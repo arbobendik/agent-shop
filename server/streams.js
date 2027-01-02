@@ -4,7 +4,7 @@ import { onThere, sessionsThere } from "./containers.js"
 import { entriesOf } from "./conversation.js"
 import { statesOfMachines } from "./machines.js"
 import { Refusal, sendJson } from "./requests.js"
-import { everything, onChange } from "./sessions.js"
+import { elsewhere, everything, onChange } from "./sessions.js"
 import { ShownFile } from "./shown-files.js"
 import { endThere, isThere, showThere } from "./views-there.js"
 
@@ -39,7 +39,8 @@ export function streamEvents(request, response) {
     streams.set(number, { send, views: new Set(), files: new Map() })
     send(everything())
     send({ type: "said" })
-    const stops = [onChange(send), onThere(send)]
+    // One that has moved isn't gone: its container's own is told at once.
+    const stops = [onChange(message => message.type === "gone" && elsewhere.has(message.id) || send(message)), onThere(send)]
     response.on("close", () => {
         stops.forEach(stop => stop())
         streams.get(number).files.forEach(file => file.close())

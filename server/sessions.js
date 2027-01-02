@@ -19,14 +19,17 @@ export const record = id => {
 
 // The sessions on other machines and who started them, as containers.js hears of them: only who stands above whom asks for these.
 export const elsewhere = new Map()
-export const known = id => Boolean(records.get(id)?.holder || records.get(id)?.transcript?.lastActivity)
+// Those that move or have moved, as moved.js reads them. The old copy of one that is away gives way as soon as its container is heard.
+let locks = new Map()
+export const lockOf = id => locks.get(id) ?? null
+export const known = id => Boolean(records.get(id)?.holder || records.get(id)?.transcript?.lastActivity) && !(lockOf(id)?.state === "away" && elsewhere.has(id))
 export const exists = id => known(id) || elsewhere.has(id)
 
 // Who stands above a session: whom he set by hand, then the manager of its team, then whoever started it. One that doesn't exist
 // any more counts for nothing.
 // undefined: neither by hand nor by a team.
 const setFor = (id, { parents, managers }) => parents.get(id) === null ? null : [parents.get(id), managers.get(id)].find(manager => manager && exists(manager))
-const startedBy = id => known(id) ? starterOf(id) : elsewhere.get(id)
+const startedBy = id => (known(id) ? null : elsewhere.get(id)) ?? starterOf(id)
 export function managerOf(id, read = hierarchy) {
     const above = other => {
         const chosen = setFor(other, read), starter = startedBy(other)
@@ -50,13 +53,13 @@ function trouble({ transcript, holder }) {
 }
 
 // What its box shows first: its own words and picture where it has a status file, otherwise what the service finds.
-function show({ transcript, holder, status, background }) {
+function show({ transcript, holder, status, background }, lock) {
     const call = holder && transcript?.turnOpen ? [...transcript.calls.values()].at(-1) : null, found = transcript?.picture
     const seen = found ? { address: `/picture/${basename(transcript.file, ".jsonl")}/${found.place}`, at: found.at } : null
     const { address, at, problem } = status?.picture ?? {}, picture = address ? { address, at } : seen
     const words = status?.text ? { text: status.text, bad: status.bad, own: "status" }
         : { text: call?.text ?? transcript?.said ?? call?.tool ?? null, bad: Boolean(transcript?.apiTrouble), own: "found" }
-    return { eta: status?.eta ?? null, ...words, picture: picture && { ...picture, before: picture.at < transcript?.taskSince }, problem: status?.problem ?? problem ?? background?.problem ?? null }
+    return { eta: status?.eta ?? null, ...words, picture: picture && { ...picture, before: picture.at < transcript?.taskSince }, problem: lock?.text ?? status?.problem ?? problem ?? background?.problem ?? null }
 }
 
 function describe(id) {
@@ -73,7 +76,7 @@ function describe(id) {
             errors: transcript?.errors.length ?? 0, lastError: transcript?.errors.at(-1) ?? null,
             failedTests: transcript?.failedTests.length ?? 0, lastFailedTest: transcript?.failedTests.at(-1) ?? null,
         },
-        trouble: trouble(records.get(id)), show: show(records.get(id)), background: background && !background.problem ? { at: background.at } : null, job,
+        trouble: trouble(records.get(id)), show: show(records.get(id), lockOf(id)), background: background && !background.problem ? { at: background.at } : null, job,
         // His message that waits for the end of the turn, and whether one can: only where the process ends with the turn.
         kept, canKeep: holder?.endsWithTurn === true,
     }
@@ -108,6 +111,15 @@ export function publish(id) {
 }
 
 export const publishAll = () => sessionIds().forEach(publish)
+
+// Called when they were read, before anybody hears of it.
+const lockReaders = new Set()
+export const onLocks = reader => lockReaders.add(reader)
+export function setLocks(read) {
+    locks = read
+    lockReaders.forEach(reader => reader())
+    publishAll()
+}
 
 export function setJob(id, job) {
     record(id).job = job

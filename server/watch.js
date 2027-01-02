@@ -7,9 +7,10 @@ import { CLAUDE_HOME, MESSENGER_FOLDER, SHOP_HOME } from "./config.js"
 import { readHierarchy } from "./hierarchy.js"
 import { setMachines } from "./machines.js"
 import { noticeMessage } from "./messages.js"
+import { MOVED, readMoved } from "./moved.js"
 import { attempt, inTurn, soon } from "./queue.js"
 import { REGISTRY, readHolders, tellNewHolders, watchForDeath } from "./registry.js"
-import { applySettings, known, managerOf, publish, publishAll, record, sessionIds, setHierarchy, transcriptOf } from "./sessions.js"
+import { applySettings, known, lockOf, managerOf, publish, publishAll, record, sessionIds, setHierarchy, setLocks, transcriptOf } from "./sessions.js"
 import { noteStarters, readStarters } from "./starters.js"
 import { statusOf } from "./status.js"
 import { tellViewers } from "./streams.js"
@@ -69,7 +70,7 @@ async function readRegistry() {
     const held = new Map(holders.map(holder => [holder.id, holder]))
     watchForDeath(holders, () => soon(REGISTRY, readRegistry))
     for (const id of new Set([...sessionIds(), ...held.keys()])) record(id).holder = held.get(id) ?? null
-    if (isAllRead) await noteStarters(holders, { exists: known, managerOf })
+    if (isAllRead) await noteStarters(holders, { exists: id => known(id) || lockOf(id) !== null, managerOf })
     publishAll()
     tellNewHolders(holders)
 }
@@ -102,6 +103,8 @@ async function readSettings() {
     setMachines(settings.machines)
 }
 
+const readLocks = async () => setLocks(await readMoved())
+
 let teamsFolder = null, teamsWatcher = null
 async function readTeams() {
     const hierarchy = await readHierarchy()
@@ -122,10 +125,11 @@ async function readAll() {
 
 // checkSettings: called before any session is read, and may end the service.
 export async function start(checkSettings = () => {}) {
-    await mkdir(BACKGROUNDS, { recursive: true, mode: 0o700 })
+    for (const folder of [BACKGROUNDS, MOVED]) await mkdir(folder, { recursive: true, mode: 0o700 })
     await attempt("starters.json", readStarters)
     await attempt("hierarchy.json", readTeams)
     await attempt("settings.json", readSettings)
+    await attempt("moved", readLocks)
     checkSettings()
     watch(SHOP_HOME, (_, name) => {
         if (name === "hierarchy.json") soon("teams", readTeams)
@@ -134,6 +138,7 @@ export async function start(checkSettings = () => {}) {
     watch(BACKGROUNDS, (_, name) => {
         if (BACKGROUND.test(name)) soon(name, () => readOwn(name))
     })
+    watch(MOVED, () => soon("moved", readLocks))
     watch(REGISTRY, () => soon(REGISTRY, readRegistry))
     watch(PROJECTS, (_, name) => name && soon(join(PROJECTS, name), () => watchFolder(name)))
     await inTurn(readAll)

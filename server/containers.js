@@ -8,7 +8,7 @@ import { FRAMES_PORT } from "./config.js"
 import { linesOf } from "./lines-of.js"
 import { onMachine, statesOfMachines } from "./machines.js"
 import { Refusal, SECRET_HEADER } from "./requests.js"
-import { elsewhere, known, onChange, onHierarchy, placeOf, publishAll } from "./sessions.js"
+import { elsewhere, known, lockOf, onChange, onHierarchy, onLocks, placeOf, publishAll } from "./sessions.js"
 import { parse } from "./tail.js"
 import { eventFrom } from "./there-events.js"
 
@@ -293,13 +293,19 @@ class Container {
     }
 }
 
+// The container that a session was moved to from here.
+function movedTo(id) {
+    const { state, machine, container } = lockOf(id) ?? {}
+    return state === "away" ? all().find(one => one.machine.name === machine && one.name === container) : undefined
+}
 // One that is known here is the one here, whatever a container says: in the middle of a move both sides have it. And one that the list of
-// the machine names for a container belongs to that one, whoever else claims it.
+// the machine names for a container, or that was moved to it from here, belongs to that one, whoever else claims it.
 function update() {
     const listed = new Map(all().flatMap(container => container.named().map(id => [id, container])))
+    const isIts = (id, container) => (listed.get(id) ?? movedTo(id) ?? container) === container
     for (const container of all()) container.trim()
-    for (const [id, owner] of owners) if (owner.isOver || !owner.sessions.has(id) || (listed.get(id) ?? owner) !== owner) owners.delete(id)
-    for (const container of all()) for (const id of container.sessions.keys()) if (!owners.has(id) && (listed.get(id) ?? container) === container) owners.set(id, container)
+    for (const [id, owner] of owners) if (owner.isOver || !owner.sessions.has(id) || !isIts(id, owner)) owners.delete(id)
+    for (const container of all()) for (const id of container.sessions.keys()) if (!owners.has(id) && isIts(id, container)) owners.set(id, container)
     const before = JSON.stringify([...elsewhere])
     elsewhere.clear()
     for (const [id, owner] of owners) elsewhere.set(id, owner.listed().starters[id] ?? null)
@@ -342,3 +348,5 @@ onMachine(machine => {
 onHierarchy(updateSoon)
 // One that went here can be there.
 onChange(({ type }) => ["session", "gone"].includes(type) && updateSoon())
+// Not soon: until then the pages would have neither this one nor the one there.
+onLocks(update)
