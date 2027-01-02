@@ -6,7 +6,6 @@ import { lstat, mkdir, readdir, rename, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { CLAUDE_HOME, SHOP_HOME } from "./config.js"
 import { readIfThere } from "./processes.js"
-import { sweep } from "./sweep.js"
 import { parse } from "./tail.js"
 
 export const MOVED = join(SHOP_HOME, "moved")
@@ -89,10 +88,9 @@ const transcriptIn = async (folder, id) => {
 export const oldCopyOf = async id => await transcriptIn(asideOf(id), id) ?? transcriptIn(PROJECTS, id)
 export const leftCopyOf = id => transcriptIn(leftOf(id), id)
 
-// What still lies here of a session that is on another machine for good or for now: {path, kind, bytes}, as in the list of a deletion.
-const copiesOf = id => [leftOf(id), ...["own", "owed"].map(kind => join(MOVED, `${id}.${kind}`)), asideOf(id)]
-// The same with its lock, in the order in which it goes: with the old copy the session is seen, and the lock goes last of all.
-export const placesOf = id => [...copiesOf(id), fileOf(id)]
+// What still lies here of a session that is on another machine for good or for now, in the order in which it goes: with the old copy the
+// session is seen, and the lock goes last of all.
+export const placesOf = id => [leftOf(id), ...["own", "owed"].map(kind => join(MOVED, `${id}.${kind}`)), asideOf(id), fileOf(id)]
 export const isOldCopy = (path, id) => `${path}/`.startsWith(`${asideOf(id)}/`)
 export const lockFileOf = fileOf
 // The folders of ~/.claude/projects from which its transcript was put aside, and where it lies now.
@@ -101,21 +99,10 @@ export async function asideFrom(id) {
     const found = await Promise.all(all.map(({ file }) => isThere(file)))
     return all.filter((_, index) => found[index])
 }
-export async function copiesHere(id) {
-    if ((await movedAs(id))?.state !== "away") return []
-    const found = await Promise.all(copiesOf(id).map(async path => ({ path, kind: "own", bytes: (await sweep(path))?.bytes })))
-    return found.filter(({ bytes }) => bytes !== undefined)
-}
 // The session that has taken its place there may come home into its folder, as it could itself.
 export async function handLockOn(id, newId) {
     const { state, machine, container, folder, sent = id } = await movedAs(id) ?? {}
     if (state === "away" && SESSION_ID.test(newId) && !await movedAs(newId)) await setMoved(newId, state, { machine, container, folder, sent })
-}
-// It was deleted there, at his word. The lock goes last, so an interruption is made good by the next try.
-export async function forgetMoved(id) {
-    if ((await movedAs(id))?.state !== "away") return
-    for (const path of copiesOf(id)) await rm(path, { recursive: true, force: true })
-    await clearMoved(id)
 }
 
 // The message that lets it go on where it arrived, {text, from, lastActivity}: owed until it stands in its conversation.

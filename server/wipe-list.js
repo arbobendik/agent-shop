@@ -98,7 +98,7 @@ export async function sendWipeList(request, response, [, id]) {
     sendJson(response, 200, answer)
 }
 
-const projectsOf = async (id, keep) => {
+export const projectsOf = async (id, keep) => {
     const found = []
     for (const project of await list(PROJECTS, keep)) if ((await list(join(PROJECTS, project), keep)).some(name => name === id || name === `${id}.jsonl`)) found.push(project)
     return [...new Set([...found, ...(await asideFrom(id)).map(({ project }) => project)])]

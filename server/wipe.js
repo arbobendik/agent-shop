@@ -57,9 +57,9 @@ async function removeOne({ path, kind }, { id, name, folder, projects, successor
 
 // what: {id, name, folder, process, projects, agreed: the paths he saw, former: the ended sessions he saw, kept: the paths of which he
 // saw that they stay, successor: {id, since, keepsAgent} after a swap, gone: how much went before a restart, counted on
-// here, save: called several times a second to keep that}.
+// here, save: called several times a second to keep that, proof: refuses unless one that was moved away is gone there}.
 // Nothing goes that isn't agreed. Answers what else stayed: [{path, reason}].
-export async function wipe({ id, name, folder, process, projects, agreed, former = [], kept = [], successor = null, gone = { entries: 0, bytes: 0 }, save = () => {} }) {
+export async function wipe({ id, name, folder, process, projects, agreed, former = [], kept = [], successor = null, gone = { entries: 0, bytes: 0 }, save = () => {}, proof = () => proveGoneAfter(id) }) {
     let savedAt = Date.now()
     let refused = new Map() // path: why it couldn't go in the last round
     const surprises = new Set() // the same of every round: no list had said it, so he sees it before the conversation goes
@@ -100,7 +100,7 @@ export async function wipe({ id, name, folder, process, projects, agreed, former
         mayGoOn()
         const isAway = (await movedAs(id))?.state === "away"
         // Its container may have come back since he saw the list.
-        if (isAway) await proveGoneAfter(id)
+        if (isAway) await proof()
         await endSession(id, process, isAway ? NO_PROCESS : null)
         for (let round = 0; round < ROUNDS; round++) {
             const before = await now()

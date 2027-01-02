@@ -6,13 +6,14 @@ import { join } from "node:path"
 import { SHOP_HOME } from "./config.js"
 import { containerAt, needed, onLook, ownerOf } from "./containers.js"
 import { replaceManager, setParent } from "./hierarchy.js"
-import { forgetMoved, handLockOn } from "./moved.js"
+import { agreedHere, deleteHere } from "./here-too.js"
+import { handLockOn } from "./moved.js"
 import { wordsOf } from "./news.js"
 import { managerAs, notify } from "./notices.js"
 import { attempt } from "./queue.js"
 import { managerOf, tell } from "./sessions.js"
 import { parse } from "./tail.js"
-import { notice } from "./wipe.js"
+import { alsoStays, notice } from "./wipe.js"
 
 const FILE = join(SHOP_HOME, "clicks.json")
 const ONE = /^\/api\/sessions\/([0-9a-f-]{36})\/(wipe|copy|swap)$/
@@ -21,7 +22,7 @@ const KINDS = ["wipe", "copy", "swap"]
 const PATIENCE = 60_000 // until a job is seen, or what it did
 const LOOK_AGAIN = 5000
 // {click, kind, session, name, folder, machine, container, manager and knownThere: who that is here, and there, job: its id, isSeen: whether the
-// container has shown that, newSession, ended: how it ended, overAt, isDone}
+// container has shown that, newSession, here: what lies here and goes with it, see here-too.js, ended: how it ended, overAt, isDone}
 let clicks = []
 
 function keep(now) {
@@ -44,6 +45,8 @@ export async function noteClick(container, path, body, at = Date.now()) {
         return name === undefined ? [] : [{ click: at, kind: kind ?? body.kind, session, name, folder, machine: container.machine.name, container: container.name }]
     })
     if (!made.length) return () => {}
+    const digestOf = session => id ? body?.digest : body.sessions.find(({ id }) => id === session).digest
+    for (const one of made) if (one.kind !== "copy") one.here = await agreedHere(one.session, digestOf(one.session), one.kind)
     keep([...clicks.filter(({ session }) => !made.some(one => one.session === session)), ...made])
     made.forEach(one => stateOf(one, at))
     await save()
@@ -80,21 +83,26 @@ async function askEnd(one) {
     Object.assign(one, { ended: String(ended.state), newSession: one.newSession ?? (typeof ended.newSession === "string" ? ended.newSession : null) })
 }
 // On the page, as the end of a job.
-function tellUnknown({ click, kind, session, name, machine }) {
-    const text = `Nobody can say what became of the ${kind} of ${name} on ${machine}: its end wasn't heard. ${kind === "wipe" ? "" : "If there is a new session, choose its manager yourself. "}Nobody was told.`
+function tellEnd({ click, kind, session, name }, text) {
     console.error(text)
     tell({ type: "job", job: { id: `${click} ${session}`, kind, batch: null, session, name, step: "done", text, since: Date.now(), needs: null, error: null } })
 }
+const tellUnknown = one => {
+    const { kind, name, machine } = one
+    tellEnd(one, `Nobody can say what became of the ${kind} of ${name} on ${machine}: its end wasn't heard. ${kind === "wipe" ? "" : "If there is a new session, choose its manager yourself. "}Nobody was told.`)
+}
 
-async function place({ kind, session, newSession, manager, machine, container }) {
+async function place(one) {
+    const { kind, session, newSession, manager, machine, container, name } = one
     if (kind !== "wipe" && manager) await setParent(newSession, manager.id)
     if (kind === "swap") await replaceManager(session, newSession)
     if (kind !== "copy") await setParent(session, undefined)
     // Only when its own agent-shop shows that it is gone. With a container that isn't there any more nobody knows whether it was deleted.
-    if (kind !== "copy" && containerAt(machine, container)) await attempt(`The old copy of ${session}`, async () => {
-        if (kind === "swap") await handLockOn(session, newSession)
-        await forgetMoved(session)
-    })
+    if (kind !== "copy" && containerAt(machine, container)) {
+        if (kind === "swap") await attempt(`The lock of ${session}`, () => handLockOn(session, newSession))
+        const trouble = await deleteHere(one).then(alsoStays, ({ message }) => ` ${message}`)
+        if (trouble) tellEnd(one, `${name} is gone on ${machine}, but not all that lay here of it.${trouble}`)
+    }
 }
 // One in the same container was told by its own agent-shop, if that knows it as the manager.
 const isToldThere = ({ manager, container, machine, knownThere }) => manager.machine === machine && manager.container === container && knownThere === manager.id
