@@ -58,7 +58,7 @@ test("the sessions of every container are on the page, with their machine, as th
     list({ a1: { port: a1.port }, a2: { port: a2.port } })
     setMachines({ harbour: { connect: PROGRAM } }, TIMES)
     await until(() => seen().length === 2)
-    assert.deepEqual([seen().sort(), now().machines, now().chat], [[["s1", "harbour"], ["s4", "harbour"]], [{ name: "harbour", isThere: true, since: null, trouble: null }], false])
+    assert.deepEqual([seen().sort(), now().machines, now().chat], [[["s1", "harbour"], ["s4", "harbour"]], [{ name: "harbour", isThere: true, since: null, trouble: null, canCarry: false }], false])
     a1.say({ type: "session", session: is(1, { name: "new", machine: "other" }) })
     a1.say({ type: "session", session: is(5) })
     await until(() => open.of(5))

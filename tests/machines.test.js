@@ -27,7 +27,7 @@ after(() => {
 test("the containers of a machine come at once and with each change, but no name or id of another form", async () => {
     putWhole("harbour", JSON.stringify({ containers: { a1: { port: 1, session: ID(2), starters: { [ID(2)]: ID(1), x: ID(1) } }, "../b": { port: 1 }, A: { port: 1 } }, wrong: [null, 5, { name: "a3", session: "x", starters: null }] }))
     use("harbour")
-    assert.deepEqual(state("harbour"), { name: "harbour", isThere: false, since: null, trouble: null })
+    assert.deepEqual(state("harbour"), { name: "harbour", isThere: false, since: null, trouble: null, canCarry: false })
     await until(() => state("harbour").isThere)
     assert.deepEqual([...heard.get("harbour").containers], [["a1", { session: ID(2), starters: { [ID(2)]: ID(1) } }], ["a3", { session: null, starters: {} }]])
     list("harbour", { a1: { port: 1 }, a2: { port: 1 } })

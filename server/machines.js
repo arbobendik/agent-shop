@@ -32,7 +32,8 @@ const tell = machine => listeners.forEach(listener => listener(machine))
 // Called with the machine whenever it comes, goes or has other containers.
 export const onMachine = listener => listeners.add(listener)
 // As the page sees them. since: when one that is away was heard last, or null. Without a trouble it is being connected for the first time.
-export const statesOfMachines = () => [...machines.values()].map(({ name, isThere, since, trouble }) => ({ name, isThere, since, trouble }))
+// canCarry: whether a program is named that carries sessions there and back.
+export const statesOfMachines = () => [...machines.values()].map(({ name, isThere, since, trouble }) => ({ name, isThere, since, trouble, canCarry: carriers.has(name) }))
 
 const late = (time, value) => wait(time, value, { ref: false })
 const isCommand = command => Array.isArray(command) && command.length > 0 && command.every(word => typeof word === "string")
