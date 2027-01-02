@@ -4,15 +4,18 @@ const REFUSED = 403;
 const LONGEST_SAID = 300;
 const SECRET = document.querySelector("meta[name=agent-shop-secret]").content;
 
+// Through the cache one tab would wait for the same request of another one, which for the stream never ends: the tab stayed empty for 20 s.
+const PAST_CACHE = { cache: "no-store" };
+
 // Whether the service gives its page with another secret than this one has. Not while it is away: a page loaded then would be the browser's
 // own, which never comes back by itself. And not with the same secret: then loading it again doesn't help.
 export async function hasNewSecret() {
-  const text = await fetch("/").then((answer) => answer.text()).then((text) => text, () => "");
+  const text = await fetch("/", PAST_CACHE).then((answer) => answer.text()).then((text) => text, () => "");
   const secret = text.match(/<meta name="agent-shop-secret" content="([^"]+)">/)?.[1];
   return secret !== undefined && secret !== SECRET;
 }
 
-const request = (path, options) => fetch(path, { ...options, headers: { "X-Agent-Shop-Secret": SECRET, "Content-Type": "application/json" } });
+const request = (path, options) => fetch(path, { ...PAST_CACHE, ...options, headers: { "X-Agent-Shop-Secret": SECRET, "Content-Type": "application/json" } });
 
 async function ask(method, path, body) {
   const response = await request(path, { method, body: JSON.stringify(body) }).then((response) => response, () => null);
