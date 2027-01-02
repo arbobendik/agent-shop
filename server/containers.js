@@ -1,0 +1,79 @@
+// The sessions on other machines. Every container there has an agent-shop of its own, whose event stream is followed here. The page gets
+// them through streams.js: what listens to sessions.js acts on this machine, and must never take one of theirs for one of its own.
+import { setTimeout as wait } from "node:timers/promises"
+import { linesOf } from "./lines-of.js"
+import { onMachine } from "./machines.js"
+import { SECRET_HEADER } from "./requests.js"
+import { parse } from "./tail.js"
+
+const PAUSE = 1000
+const LONGEST_PAUSE = 15_000
+const LONGEST_LINE = 16 << 20
+const MOST_SESSIONS = 1000
+const SECRET = /<meta name="agent-shop-secret" content="([\w-]{43})">/
+const SESSION = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+// A container isn't trusted: a session without these would stop the whole page.
+const isSession = session => typeof session?.id === "string" && SESSION.test(session.id) && ["name", "state"].every(name => typeof session[name] === "string")
+    && [session.title, session.folder].every(text => text === null || typeof text === "string")
+    && [session.lastActivity, session.stateSince].every(Number.isFinite) && [session.facts, session.show].every(part => part && typeof part === "object")
+
+const containers = new Map() // machine: its containers by name
+
+class Container {
+    sessions = new Map() // as last heard, also while the machine is away
+    constructor(machine, name) {
+        Object.assign(this, { machine, name })
+        this.keep()
+    }
+    async keep() {
+        for (let pause = PAUSE, said = null; !this.isOver; pause = Math.min(2 * pause, LONGEST_PAUSE)) {
+            if (!this.machine.isThere) await new Promise(resolve => { this.wake = resolve })
+            if (this.isOver) return
+            const begun = Date.now()
+            const reason = await this.follow().then(() => "it ended", ({ message }) => message)
+            if (this.isOver) return
+            // One that held for a while may be back at once.
+            if (Date.now() - begun > LONGEST_PAUSE) [pause, said] = [PAUSE, null]
+            if (reason !== said) console.error(`${this.machine.name}, ${this.name}: its events can't be followed: ${reason.replace(/\p{Cc}/gu, " ")}.`)
+            said = reason
+            await wait(pause, null, { ref: false })
+        }
+    }
+    end() {
+        this.isOver = true
+        this.stream?.destroy()
+        this.wake?.()
+    }
+    async ask(path, headers) {
+        const { head, body } = this.machine.ask({ ":path": path, "x-container": this.name, "x-port": "9000", ...headers }), { ":status": status } = await head ?? {}
+        if (status !== 200) throw new Error(`the answer to ${path} was ${status ?? "none"}`)
+        return body
+    }
+    async secret() {
+        for await (const line of linesOf(await this.ask("/"), LONGEST_LINE)) if (SECRET.test(line)) return line.match(SECRET)[1]
+        throw new Error("its page has no secret")
+    }
+    async follow() {
+        this.stream = await this.ask("/api/events", { [SECRET_HEADER]: await this.secret() })
+        if (this.isOver) return this.stream.destroy()
+        for await (const line of linesOf(this.stream, LONGEST_LINE)) this.hear(await parse(line) ?? {})
+    }
+    hear({ type, id, session, sessions }) {
+        if (type === "sessions" && Array.isArray(sessions)) this.sessions = new Map(sessions.filter(isSession).map(session => [session.id, session]))
+        else if (type === "session" && isSession(session)) this.sessions.set(session.id, session)
+        else if (type === "gone") this.sessions.delete(id)
+        else return
+        if (this.sessions.size > MOST_SESSIONS) throw new Error("it names too many sessions")
+    }
+}
+
+onMachine(machine => {
+    const wanted = machine.isKept ? machine.containers : new Map(), its = containers.get(machine) ?? new Map()
+    for (const [name, container] of its) if (!wanted.has(name)) {
+        container.end()
+        its.delete(name)
+    }
+    for (const name of wanted.keys()) if (!its.has(name)) its.set(name, new Container(machine, name))
+    machine.isKept ? containers.set(machine, its) : containers.delete(machine)
+    if (machine.isThere) for (const container of its.values()) container.wake?.()
+})
