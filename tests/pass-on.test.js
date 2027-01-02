@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { readFileSync } from "node:fs"
-import { createServer } from "node:http"
+import { createServer, get } from "node:http"
 import { join } from "node:path"
 import { after, test } from "node:test"
 import { setTimeout as wait } from "node:timers/promises"
@@ -22,7 +22,10 @@ const shop = createServer(async (request, response) => {
     if (url.endsWith("/slow")) await wait(400)
     response.writeHead(url.endsWith("/slow") ? 409 : 200, { "content-type": "text/html", "set-cookie": "a=b" }).end(JSON.stringify(ANSWERS[`${method} ${url}`] ?? { from: "there", body }))
 }).listen(0, "127.0.0.1")
+// Its frames, at the next port as everywhere.
+const view = createServer((request, response) => response.writeHead(200, { "content-type": "text/css", "set-cookie": "a=b", ...request.url === "/panel/x" && { "content-security-policy": "default-src 'none'; frame-ancestors *" } }).end(`${request.headers.host} ${request.url}`))
 await new Promise(resolve => shop.once("listening", resolve))
+await new Promise(resolve => view.listen(shop.address().port + 1, "127.0.0.1", resolve))
 const free = createServer().listen(0, "127.0.0.1")
 await new Promise(resolve => free.once("listening", resolve))
 const PORT = free.address().port
@@ -38,6 +41,8 @@ after(() => {
     service.kill("SIGKILL")
     shop.close()
     shop.closeAllConnections()
+    view.close()
+    view.closeAllConnections()
 })
 const until = async (test, ms = 8000) => {
     for (const end = Date.now() + ms; !await test() && Date.now() < end;) await wait(20)
@@ -100,6 +105,19 @@ test("a container opens only so many chats and files on the page", async () => {
     streams.forEach(stream => stream.write(`${JSON.stringify({ type: "opened", panel: PANEL, title: "x" })}\n`.repeat(200) + `${JSON.stringify({ type: "title", panel: PANEL, title: "after" })}\n`))
     await until(() => told.at(-1).title === "after")
     assert.equal(told.filter(({ type }) => type === "opened").length, 30)
+})
+
+test("the frames of a container have a name of their own, and no other name is served", async () => {
+    const frame = (host, path, headers) => new Promise(resolve => get({ host: "127.0.0.1", port: PORT + 1, path, headers: { host, ...headers } }, async answer => {
+        let text = ""
+        for await (const chunk of answer) text += chunk
+        resolve({ status: answer.statusCode, rules: answer.headers["content-security-policy"], cookie: answer.headers["set-cookie"], type: answer.headers["content-type"], text })
+    }))
+    const { frames } = told.flatMap(event => event.sessions ?? [event.session]).find(session => session?.id === ID(1)), name = `${frames}.localhost:${PORT + 1}`, only = `frame-ancestors http://127.0.0.1:${PORT}`
+    assert.deepEqual(await frame(name, "/panel/x"), { status: 200, rules: `default-src 'none';${only}`, cookie: undefined, type: "text/css", text: `127.0.0.1:${view.address().port} /panel/x` })
+    assert.equal((await frame(name, "/extension/a.css")).rules, only)
+    assert.equal((await frame(name, "/sw.js", { "service-worker": "script" })).status, 403)
+    for (const host of [`a2-000000.localhost:${PORT + 1}`, `localhost:${PORT + 1}`, `x.${name}`, `${frames}.localhost:${PORT}`]) assert.equal((await frame(host, "/panel/x")).status, 403)
 })
 
 test("its manager is set here, several at once must be of one place, and the switches of this service count", async () => {
