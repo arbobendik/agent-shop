@@ -93,6 +93,11 @@ export async function copiesHere(id) {
     const found = await Promise.all(copiesOf(id).map(async path => ({ path, kind: "own", bytes: (await sweep(path))?.bytes })))
     return found.filter(({ bytes }) => bytes !== undefined)
 }
+// The session that has taken its place there may come home into its folder, as it could itself.
+export async function handLockOn(id, newId) {
+    const { state, machine, container, folder } = await movedAs(id) ?? {}
+    if (state === "away" && SESSION_ID.test(newId) && !await movedAs(newId)) await setMoved(newId, state, { machine, container, folder })
+}
 // It was deleted there, at his word. The lock goes last, so an interruption is made good by the next try.
 export async function forgetMoved(id) {
     if ((await movedAs(id))?.state !== "away") return

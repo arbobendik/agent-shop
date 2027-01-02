@@ -12,7 +12,7 @@ const { readHierarchy, setParent } = await import("../server/hierarchy.js")
 const { setMachines } = await import("../server/machines.js")
 const { noteClick, readClicks } = await import("../server/clicks-there.js")
 const { noticeMessage, wakeInChat } = await import("../server/messages.js")
-const { ownerOf } = await import("../server/containers.js"), { setMoved } = await import("../server/moved.js")
+const { ownerOf } = await import("../server/containers.js"), { knownFolder, movedAs, setMoved } = await import("../server/moved.js")
 const { askThere } = await import("../server/pass-on.js")
 const { applySettings, managerOf, onChange, publish, record, setHierarchy } = await import("../server/sessions.js")
 const { newTranscript, readOn } = await import("../server/transcript.js")
@@ -83,6 +83,7 @@ test("the manager here of sessions that were deleted there by one click is told 
 
 test("a swapped session has its place and its people, and a click that was refused is forgotten", async () => {
     await below([4, 9], [5, 4])
+    await setMoved(ID(4), "away", { machine: "harbour", container: "a1", folder: "/w" })
     await click(`/api/sessions/${ID(4)}/swap`, {})
     show(is(3), is(4, job(4, "swap", { newSession: ID(6) })), is(5), is(6))
     await until(() => clicks().some(({ newSession }) => newSession))
@@ -91,6 +92,9 @@ test("a swapped session has its place and its people, and a click that was refus
     assert.match(told[1][1], new RegExp(`^From agent-shop, by the owner's click: your session "s4" \\(${ID(4)}, folder "/w"\\) was replaced by the session ${ID(6)} and permanently deleted\\.`))
     assert.ok(!told[1][1].includes("Delete everything"))
     assert.deepEqual([await parentOf(6), await parentOf(5), await parentOf(4)], [ID(9), ID(6), undefined])
+    // The new one may come home into the folder that was moved there.
+    await until(() => !there(`home/moved/${ID(4)}`))
+    assert.deepEqual([(await movedAs(ID(6))).state, await knownFolder("harbour", "a1", "/w"), await knownFolder("harbour", "a2", "/w")], ["away", true, false])
     refuses = true
     await click(`/api/sessions/${ID(5)}/wipe`, {})
     assert.ok(!clicks().some(({ session }) => session === ID(5)))
