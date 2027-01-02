@@ -25,6 +25,8 @@ const MOST_SAID = 20 // lines for the log between two answers to a PING
 const SAID_WITHIN = 100
 
 const machines = new Map() // name: Machine
+let carriers = new Map() // name: the program that carries sessions there and back
+export const carryOf = name => carriers.get(name) ?? null
 const listeners = new Set()
 const tell = machine => listeners.forEach(listener => listener(machine))
 // Called with the machine whenever it comes, goes or has other containers.
@@ -153,6 +155,7 @@ class Machine {
 // By `machines` of the settings, which count at once. One whose program stays the same isn't disturbed.
 export function setMachines(wanted, times = TIMES) {
     const before = new Map(machines)
+    carriers = new Map(Object.entries(wanted ?? {}).filter(([, its]) => isCommand(its?.carry)).map(([name, { carry }]) => [name, carry]))
     machines.clear()
     for (const [name, its] of Object.entries(wanted ?? {})) {
         const old = before.get(name), isSame = old && JSON.stringify(its?.connect) === JSON.stringify(old.command)
