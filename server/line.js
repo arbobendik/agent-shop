@@ -5,8 +5,8 @@ import { mayGoOn, saveJob, Stopped } from "./jobs.js"
 import { onChange, sessionOfId } from "./sessions.js"
 import { held } from "./waiting.js"
 
-const GROUP = { wipe: "wipe", copy: "new", swap: "new" }
-const AT_ONCE = { wipe: 1, new: 2 }
+const GROUP = { wipe: "wipe", copy: "new", swap: "new", move: "move" }
+const AT_ONCE = { wipe: 1, new: 2, move: 1 }
 const WAITS = "Waits until one of the others is through"
 
 const begun = new Set() // from its first turn until it is over, also while it asks him
@@ -24,11 +24,16 @@ const managerIn = ({ step, session, manager }) => step === "queued" ? sessionOfI
 const asked = job => [job.session, managerIn(job)].filter(Boolean)
 const isAboveOrBelow = (one, other) => managerIn(one) === other.session || managerIn(other) === one.session
 
+// Nobody is moved while a copy or swap needs it.
+const crosses = (one, other) => [one, other].every(({ kind }) => kind !== "wipe") && (one.kind === "move") !== (other.kind === "move") && asked(one).some(id => asked(other).includes(id))
+
 // before: who waits longer. Nobody is asked by two copies or swaps at the same time; and a manager and its people go one after the
 // other, so that nobody's manager is swapped while it is needed.
 function hasTurn(job, before) {
     const isOne = other => other !== job && GROUP[job.kind] && GROUP[other.kind] === GROUP[job.kind], others = [...running].filter(isOne)
-    if (job.batch && others.length >= AT_ONCE[GROUP[job.kind]]) return false
+    if ([...running].some(other => crosses(job, other))) return false
+    // Of two moves the second one would stand still, ended and locked, until the files of the first one are carried.
+    if ((job.batch || job.kind === "move") && others.length >= AT_ONCE[GROUP[job.kind]]) return false
     if (job.kind === "wipe") return true
     return !others.some(other => asked(other).some(id => asked(job).includes(id)))
         && (job.step !== "queued" || ![...begun, ...before].filter(isOne).some(other => isAboveOrBelow(job, other)))

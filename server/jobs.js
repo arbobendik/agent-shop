@@ -36,10 +36,13 @@ export async function callOff(request, response, [, id]) {
     await callOffJob(job)
     sendJson(response, 200, {})
 }
+export const stoppers = new Map() // job: what ends its work at once when he calls it off
 export async function callOffJob(job) {
+    if (job.handedOver || job.step === "returning") throw new Refusal(409, job.handedOver ? "The other side has it already, so the move can't be called off any more." : "It is on its way back already.")
     if (job.kind === "wipe" && job.step !== "queued" || job.deleting) throw new Refusal(409, "The deletion has begun, so it can't be called off any more.")
     job.calledOff = true
     stopWaiting(job.id)
+    stoppers.get(job.id)?.()
     await saveJob(job, { text: "Is being called off", needs: null })
 }
 
@@ -68,8 +71,8 @@ export function saveJob(job, change = {}) {
 }
 
 function publishJob(job) {
-    const { id, kind, batch = null, session, name, step, text, since, needs = null, draft, list, missing, newSession, error = null, willDelete, willStay } = job
-    const shown = { id, kind, batch, session, name, step, text, since, needs, draft, list, missing, newSession, error, willDelete, willStay, isDeletion: kind === "wipe" || job.deleting === true, takesAgent: job.takesAgent === true }
+    const { id, kind, batch = null, session, name, step, text, since, needs = null, draft, list, missing, newSession, error = null, willDelete, willStay, machine, to, processes, bytes, of, handedOver } = job
+    const shown = { id, kind, batch, session, name, step, text, since, needs, draft, list, missing, newSession, error, willDelete, willStay, machine, to, processes, bytes, of, handedOver, isDeletion: kind === "wipe" || job.deleting === true, takesAgent: job.takesAgent === true }
     setJob(session, step === "done" ? null : shown)
     tell({ type: "job", job: shown })
 }
@@ -97,7 +100,7 @@ export async function finishJob(job, text, state = "done") {
         await rm(fileOf(job), { force: true })
         await rm(folderOf(job.id), { recursive: true, force: true })
     })
-    publishJob({ ...job, needs: null, draft: undefined, list: undefined, missing: undefined, step: "done", text, since: Date.now() })
+    publishJob({ ...job, needs: null, draft: undefined, list: undefined, missing: undefined, processes: undefined, step: "done", text, since: Date.now() })
     after()
 }
 
