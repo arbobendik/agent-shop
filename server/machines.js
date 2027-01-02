@@ -2,10 +2,10 @@
 // standard input and output to a relay there; behind that, every container has an agent-shop of its own. Started once and kept.
 import { spawn } from "node:child_process"
 import { connect } from "node:http2"
-import { createInterface } from "node:readline"
 import { PassThrough, pipeline } from "node:stream"
 import { setTimeout as wait } from "node:timers/promises"
 import { lineTo } from "./line-to.js"
+import { linesOf } from "./lines-of.js"
 import { Refusal } from "./requests.js"
 import { parse } from "./tail.js"
 
@@ -17,7 +17,10 @@ const WHOLE_WINDOW = 16 << 20
 const MEMORY = 256 // MB; with the 10 of Node a large file beside some small answers breaks the connection
 const CONTAINER = /^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/
 const SESSION = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+const LONGEST_LIST = 8 << 20
+const LONGEST_LINE = 64 << 10
 const LONGEST_SAID = 300
+const MOST_SAID = 20 // lines for the log between two answers to a PING
 const SAID_WITHIN = 100
 
 const machines = new Map() // name: Machine
@@ -63,12 +66,13 @@ class Machine {
     // One life of the program. Each of these ends only with the reason why it is over.
     async run() {
         this.isSteady = false
+        this.lines = 0
         const [program, ...given] = this.command, child = spawn(program, given)
         const over = new Promise(resolve => {
             child.on("error", ({ message }) => resolve(`${program} can't be started: ${message}.`))
             child.on("exit", (status, signal) => resolve(`The program that connects to it has ended (${signal ?? status}).`))
         })
-        createInterface({ input: child.stderr }).on("line", line => this.hear(line))
+        const babbles = new Promise(resolve => this.listen(child.stderr).catch(({ message }) => resolve(`What it says can't be read: ${message}.`)))
         const line = lineTo(child), connection = connect("http://127.0.0.1", { createConnection: () => line, maxSessionMemory: MEMORY, settings: { enablePush: false, initialWindowSize: WINDOW } })
         connection.once("connect", () => connection.setLocalWindowSize(WHOLE_WINDOW))
         const broken = new Promise(resolve => {
@@ -76,40 +80,54 @@ class Machine {
             connection.on("close", () => resolve("The connection was closed."))
         })
         this.connection = connection
-        const reason = await Promise.race([this.ended, over, broken, this.ping(connection), this.follow(connection).then(() => "Its list of containers ended.", ({ message }) => `Its list of containers can't be read: ${message}.`)])
+        const reason = await Promise.race([this.ended, over, broken, babbles, this.ping(connection), this.list(), this.follow(connection).then(() => "Its list of containers ended.", ({ message }) => `Its list of containers can't be read: ${message}.`)])
         this.connection = null
         // That the program has ended by itself says more than what broke with it.
         const end = await Promise.race([over, late(SAID_WITHIN, null)])
+        if (end && reason !== end) console.error(`${this.name}: ${reason}`)
         line.destroy()
         reason ? this.leave(end ?? reason) : this.isThere = false
         const timer = setTimeout(() => child.kill("SIGKILL"), this.times.end)
         await over
         clearTimeout(timer)
     }
-    hear(line) {
-        console.error(`${this.name}: ${line}`)
-        this.said = line.replace(/\p{Cc}/gu, " ").trim().slice(0, LONGEST_SAID) || this.said
-        if (!this.isThere) tell(this)
+    async listen(stream) {
+        for await (const line of linesOf(stream, LONGEST_LINE)) {
+            const said = line.replace(/\p{Cc}/gu, " ").trim().slice(0, LONGEST_SAID)
+            if (!said || this.lines++ >= MOST_SAID) continue
+            console.error(`${this.name}: ${said}`)
+            this.said = said
+            if (!this.isThere) tell(this)
+        }
     }
     async ping(connection) {
         while (!connection.destroyed) {
             const answer = new Promise(resolve => connection.ping(error => resolve(error ? "The connection was closed." : null)))
             const reason = await Promise.race([answer, late(this.times.answer, `It hasn't answered for ${this.times.answer / 1000} s.`)])
             if (reason) return reason
+            this.lines = 0
             await late(this.times.between)
             if (!connection.destroyed) this.isSteady = true
         }
         return "The connection was closed."
     }
+    // Answers only when the first list doesn't come.
+    async list() {
+        await late(this.times.answer)
+        return this.isThere ? new Promise(() => {}) : `It hasn't sent its list of containers for ${this.times.answer / 1000} s.`
+    }
     async follow(connection) {
         const { head, body } = this.ask({ ":path": "/containers" }), { ":status": status } = await head ?? {}
         if (status !== 200) throw new Error(`the answer was ${status ?? "none"}`)
-        for await (const line of createInterface({ input: body })) {
-            const { containers } = await parse(line)
+        let before = null
+        for await (const line of linesOf(body, LONGEST_LIST)) {
+            if (line === before) continue
+            before = line
+            const { containers } = await parse(line) ?? {}
             if (connection !== this.connection) return
             if (!Array.isArray(containers)) throw new Error("it isn't a list")
-            this.containers = new Map(containers.filter(({ name }) => CONTAINER.test(name)).map(({ name, starters = {} }) => [name, {
-                starters: Object.fromEntries(Object.entries(starters).filter(pair => pair.every(id => SESSION.test(id)))),
+            this.containers = new Map(containers.filter(one => typeof one?.name === "string" && CONTAINER.test(one.name)).map(({ name, starters }) => [name, {
+                starters: Object.fromEntries(Object.entries(starters ?? {}).filter(pair => pair.every(id => typeof id === "string" && SESSION.test(id)))),
             }]))
             Object.assign(this, { isThere: true, since: null, reason: null, said: null })
             tell(this)
