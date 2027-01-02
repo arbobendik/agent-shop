@@ -1,7 +1,7 @@
 import { element } from "/box.js";
 import { openDialog } from "/dialog.js";
 import { call } from "/stream.js";
-import { confirmWithList } from "/wipe.js";
+import { confirmWithList, placed } from "/wipe.js";
 
 export const stepsAhead = (...steps) => element("ol", { class: "steps-ahead" }, ...steps.map((step) => element("li", {}, step)));
 
@@ -16,7 +16,7 @@ const hisCheck = (manager) => (manager ? `Its manager ${manager.name} runs on an
 
 export function copy(session, show, manager) {
   const { id, name } = session;
-  const dialog = openDialog(`Copy ${name}?`, "Copy", async () => (await call("POST", `/api/sessions/${id}/copy`, {})).error, { tone: "calm" });
+  const dialog = openDialog(`Copy ${placed(session)}?`, "Copy", async () => (await call("POST", `/api/sessions/${id}/copy`, {})).error, { tone: "calm" });
   dialog.fill(
     stepsAhead(
       `${name} writes an updated version of its original goal prompt, with the goals that have shifted since.`,
@@ -31,7 +31,7 @@ export function copy(session, show, manager) {
 export function swap(session, show, manager) {
   const vetter = isNear(session, manager) ? manager.name : "";
   return confirmWithList(session, {
-    title: `Swap ${session.name} for a new session?`,
+    title: `Swap ${placed(session)} for a new session?`,
     doIt: "Swap, then delete the old one",
     path: `/api/sessions/${session.id}/swap`,
     heir: true,

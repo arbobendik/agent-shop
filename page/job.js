@@ -6,7 +6,7 @@ import { askWhatNow } from "/missing.js";
 import { codeList } from "/move.js";
 import { newChatButton } from "/new-chat.js";
 import { call } from "/stream.js";
-import { confirmWithList, whatGoes, wipe } from "/wipe.js";
+import { confirmWithList, placed, whatGoes, wipe } from "/wipe.js";
 
 // These can't be called off any more, unless something is asked first.
 const FIRM = ["deleting", "failed"];
@@ -23,12 +23,12 @@ function checkText(session, job) {
 }
 
 function confirmNew(session, job) {
-  const dialog = openDialog("Does the new session work?", `It works, delete ${session.name}`, () => answer(job, "confirm", {}), { leave: "Later", job });
-  dialog.fill(element("p", {}, `${reason(session, job)} ${session.name} is then deleted for good, as listed here.`), newChatButton(job, dialog.close), ...whatGoes(job));
+  const dialog = openDialog(`Does the new session${session.machine ? ` on ${session.machine}` : ""} work?`, `It works, delete ${session.name}`, () => answer(job, "confirm", {}), { leave: "Later", job });
+  dialog.fill(element("p", {}, `${reason(session, job)} ${session.name} is then deleted for good, as listed here.`), newChatButton(job, dialog.close), ...whatGoes(job, session));
 }
 
 const showNewList = (session, job) => confirmWithList(session, {
-  title: `More to delete of ${session.name}`, doIt: "Delete for good", path: `/api/jobs/${job.id}/list`, job, heir: job.kind !== "wipe", firstChoice: job.takesAgent,
+  title: `More to delete of ${placed(session)}`, doIt: "Delete for good", path: `/api/jobs/${job.id}/list`, job, heir: job.kind !== "wipe", firstChoice: job.takesAgent,
   intro: [element("p", {}, "Something has come into the list since you saw it.")],
 });
 
@@ -79,7 +79,7 @@ const NEEDS = {
   approve: { words: () => "Its text waits for you", label: "Check it", open: checkText },
   confirm: { words: () => "The new session runs", label: "Look at it", open: confirmNew },
   list: { words: () => "There is more to delete than you saw", label: "Look at it", open: showNewList },
-  missing: { words: ({ missing: { name, what } }) => (what === "confirmation" ? `${name} didn't confirm` : `No word from ${name}`), label: "What now?", open: askWhatIsMissing },
+  missing: { words: ({ missing: { name, what, waits } }) => (waits ? `${name} waits for an answer itself` : what === "confirmation" ? `${name} didn't confirm` : `No word from ${name}`), label: "What now?", open: askWhatIsMissing },
   resend: { words: () => "Did the last message arrive?", label: "What now?", open: askAfterRestart },
   processes: { words: () => "Other processes would end with it", label: "Look at them", open: askAboutProcesses },
   again: { words: ({ text }) => text, label: "What now?", open: askToLookAgain },
