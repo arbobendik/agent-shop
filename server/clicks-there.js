@@ -6,8 +6,10 @@ import { join } from "node:path"
 import { SHOP_HOME } from "./config.js"
 import { containerAt, needed, onLook, ownerOf } from "./containers.js"
 import { replaceManager, setParent } from "./hierarchy.js"
+import { forgetMoved } from "./moved.js"
 import { wordsOf } from "./news.js"
 import { managerAs, notify } from "./notices.js"
+import { attempt } from "./queue.js"
 import { managerOf, tell } from "./sessions.js"
 import { parse } from "./tail.js"
 import { notice } from "./wipe.js"
@@ -84,10 +86,12 @@ function tellUnknown({ click, kind, session, name, machine }) {
     tell({ type: "job", job: { id: `${click} ${session}`, kind, batch: null, session, name, step: "done", text, since: Date.now(), needs: null, error: null } })
 }
 
-async function place({ kind, session, newSession, manager }) {
+async function place({ kind, session, newSession, manager, machine, container }) {
     if (kind !== "wipe" && manager) await setParent(newSession, manager.id)
     if (kind === "swap") await replaceManager(session, newSession)
     if (kind !== "copy") await setParent(session, undefined)
+    // Only when its own agent-shop shows that it is gone. With a container that isn't there any more nobody knows whether it was deleted.
+    if (kind !== "copy" && containerAt(machine, container)) await attempt(`The old copy of ${session}`, () => forgetMoved(session))
 }
 // One in the same container was told by its own agent-shop, if that knows it as the manager.
 const isToldThere = ({ manager, container, machine, knownThere }) => manager.machine === machine && manager.container === container && knownThere === manager.id
