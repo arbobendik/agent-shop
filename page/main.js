@@ -9,7 +9,7 @@ import { element, icon, look, STATES, TROUBLE } from "/box.js";
 import { fit, focusBox, markFound, markSelected, onMenu, onOpen, settleAction, showBox, showSession, showSessions, switchActions, switchDrawing, zoomStep } from "/graph.js";
 import { locate, setMachines, showMachines } from "/machines.js";
 import { chooseManager, openMenu } from "/menu.js";
-import { addEntry, compareHeard, noteHeard, openNew, openSession, PANEL_EVENTS, reconnect, settleMessage, showOpen } from "/open.js";
+import { addEntry, compareHeard, missedIn, noteHeard, openAwaited, openNew, openSession, PANEL_EVENTS, reconnect, settleMessage, showOpen } from "/open.js";
 import { allSelected, keepSelected, onSelected, select } from "/selection.js";
 import { listen } from "/stream.js";
 
@@ -124,6 +124,7 @@ function settle(event) {
 const EVENTS = {
   ...PANEL_EVENTS,
   entry: addEntry,
+  missed: missedIn,
   said: compareHeard,
   delivered: settle,
   undelivered: settle,
@@ -143,11 +144,12 @@ const EVENTS = {
     switchActions(buttons);
     showBatches(event.batches ?? []);
     showEverything();
-    reconnect(event.stream, sessions).then(() => showOpen(sessions, chat));
+    reconnect(event.stream, sessions, event.machines).then(() => showOpen(sessions, chat));
   },
   session({ session }) {
     const before = sessions.get(session.id);
     sessions.set(session.id, locate(session));
+    openAwaited(session);
     followPicture(session);
     const wasShown = shown.has(session.id);
     if (isShown(session)) shown.add(session.id);

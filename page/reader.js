@@ -4,6 +4,7 @@ import { call } from "/stream.js";
 
 const NEAR_END = 40;
 const NEAR_START = 300;
+const MOST_PAGES = 50;
 
 function createMessageBox(id) {
   const text = element("textarea", { rows: "2", "aria-label": "Message to this session" });
@@ -110,7 +111,9 @@ export function createReader(id, onPath, onText) {
     if (before !== null && log.scrollTop < NEAR_START) await earlier();
   }
 
+  let later = null; // what comes while older entries are still being fetched
   function add(entry) {
+    if (later) return void later.push(entry);
     if (!isNew(entry)) return;
     append(list, entry);
     if (following) toEnd();
@@ -118,17 +121,28 @@ export function createReader(id, onPath, onText) {
   }
 
   // After a break: page by page back to what is already here.
+  let again = false;
   async function missed() {
+    again = Boolean(later);
+    if (later) return;
     if (!keys.size) return earlier();
+    later = [];
+    const found = await sinceLast();
+    const all = [...found, ...later];
+    later = null;
+    all.forEach(add);
+    if (again) await missed();
+  }
+  async function sinceLast() {
     const pages = [];
-    for (let from = null, met = false; !met; ) {
+    for (let from = null, met = false; !met && pages.length < MOST_PAGES; ) {
       const answer = await load(from);
-      if (answer.error) return;
+      if (answer.error) return [];
       pages.unshift(answer.entries);
       from = answer.before;
       met = from === null || answer.entries.some(({ key }) => keys.has(key));
     }
-    pages.flat().forEach(add);
+    return pages.flat();
   }
 
   function gone() {

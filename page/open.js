@@ -9,6 +9,7 @@ import { call } from "/stream.js";
 import { goOn, openTile, removeTile, tilesInOrder } from "/tiles.js";
 
 const OPEN_KEY = "open-sessions";
+const MOST_AWAITED = 20;
 const ASK_AGAIN_MS = 15_000;
 const PATIENCE_MS = 10_000;
 const LOST_AGAIN_MS = 60_000;
@@ -23,10 +24,13 @@ let hasFull = false;
 // The service sends new entries of exactly these sessions, and changes of these files, over this page's stream.
 const follow = () => stream !== null && call("POST", `/api/streams/${stream}/views`, { sessions: [...views.keys()].filter((id) => views.get(id).reader), files: pathsShown() });
 
+// Open before, and of a machine that isn't heard yet: they open when their session comes.
+let awaited = [];
+
 function changed() {
   const shown = tilesInOrder();
   const ids = [...views].filter(([, { reader }]) => reader).sort(([, a], [, b]) => shown.indexOf(a.tile) - shown.indexOf(b.tile)).map(([id]) => id);
-  localStorage.setItem(OPEN_KEY, JSON.stringify(ids));
+  localStorage.setItem(OPEN_KEY, JSON.stringify([...ids, ...awaited]));
   markOpen(new Set(ids));
   return follow();
 }
@@ -288,15 +292,27 @@ export function showOpen(sessions, chat) {
 }
 
 // A new connection. The first one brings back what was open; a later one fetches what was missed in between.
-export async function reconnect(number, sessions) {
+export async function reconnect(number, sessions, machines = []) {
   const first = stream === null;
   stream = number;
-  const ids = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]").filter((id) => sessions.has(id));
+  const open = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]");
+  const ids = open.filter((id) => sessions.has(id));
+  if (first && machines.length) awaited = open.filter((id) => !sessions.has(id)).slice(-MOST_AWAITED);
   if (first) for (const id of ids) add(id, sessions.get(id).name);
   await changed();
   for (const { reader } of views.values()) first ? reader?.earlier() : reader?.missed();
 }
 
+// One of them has come.
+export function openAwaited({ id, name }) {
+  if (!awaited.includes(id)) return;
+  awaited = awaited.filter((other) => other !== id);
+  if (views.has(id)) return;
+  add(id, name);
+  changed().then(() => views.get(id)?.reader.earlier());
+}
+
+export const missedIn = ({ id }) => views.get(id)?.reader?.missed();
 export const addEntry = ({ id, entry }) => views.get(id)?.reader?.add(entry);
 export const settleMessage = (event) => views.get(event.id)?.reader?.settled(event);
 
