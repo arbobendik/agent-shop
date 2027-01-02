@@ -78,8 +78,19 @@ function publishJob(job) {
 let onEnd = async () => () => {}
 export const onJobEnd = listener => onEnd = listener
 
+// What became of the last job of each session: the service of another machine asks for it when it couldn't hear of the end.
+const ended = new Map() // session: {id, kind, state, newSession}
+const MOST_ENDED = 1000
+function noteEnd({ id, session, kind, newSession = null }, state) {
+    ended.delete(session)
+    ended.set(session, { id, kind, state, newSession })
+    if (ended.size > MOST_ENDED) ended.delete(ended.keys().next().value)
+}
+export const sendEnded = (request, response, [, id]) => sendJson(response, 200, { ended: jobOf(id) ? null : ended.get(id) ?? null })
+
 export async function finishJob(job, text, state = "done") {
     const after = await onEnd(job, { state, text })
+    noteEnd(job, state)
     open.delete(job.session)
     await inOrder(async () => {
         await rm(fileOf(job), { force: true })
@@ -122,7 +133,10 @@ export async function newJobs(kind, all, commit = async () => {}) {
     const busy = all.map(({ session }) => jobOf(session)).find(Boolean)
     if (busy) throw new Refusal(409, all.length > 1 ? `Nothing was started: a ${busy.kind} of ${busy.name} is running already.` : `A ${busy.kind} of this session is running already.`)
     const jobs = all.map(more => ({ id: randomUUID(), kind, step: "new", text: "", ...more })), before = jobs.map(({ session }) => open.get(session))
-    for (const job of jobs) open.set(job.session, job)
+    for (const job of jobs) {
+        open.set(job.session, job)
+        ended.delete(job.session)
+    }
     const failure = await Promise.all(jobs.map(job => saveJob(job))).then(() => commit(jobs)).then(() => null, error => error)
     if (failure) {
         jobs.forEach(({ session }, index) => before[index] ? open.set(session, before[index]) : open.delete(session))

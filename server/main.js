@@ -13,7 +13,7 @@ import { FRAMES_PORT, PORT } from "./config.js"
 import "./copy.js"
 import { sendFixedText, tellFixedText } from "./fixed-texts.js"
 import { answerJob, startCopy, startSwap } from "./job-requests.js"
-import { callOff, hasJob, resumeJobs } from "./jobs.js"
+import { callOff, hasJob, resumeJobs, sendEnded } from "./jobs.js"
 import { resumeKept, takeBack } from "./kept.js"
 import { sendHisText } from "./messages.js"
 import { readNotices, sendNotice } from "./notices.js"
@@ -59,6 +59,7 @@ const API = [
     ["GET", /^\/api\/sessions\/([0-9a-f-]{36})\/message\/([0-9a-f-]{36})$/, tellFixedText],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/say$/, sendHisText, { needs: "chat" }],
     ["DELETE", /^\/api\/sessions\/([0-9a-f-]{36})\/say$/, takeBack, { needs: "chat" }],
+    ["GET", /^\/api\/sessions\/([0-9a-f-]{36})\/ended$/, sendEnded],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/notice$/, sendNotice, { needs: "buttons" }],
     ["GET", /^\/api\/sessions\/([0-9a-f-]{36})\/wipe$/, sendWipeList],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/wipe$/, startWipe, { needs: "buttons" }],

@@ -27,9 +27,10 @@ export async function passOn(request, response, container, body = request) {
 
 // body: an object or a request. A click that deletes, copies or swaps is remembered here, see clicks-there.js.
 export async function askThere(container, method, path, body) {
-    const forget = method === "POST" ? await noteClick(container, path.split("?")[0], body) : () => {}
+    const settle = method === "POST" ? await noteClick(container, path.split("?")[0], body) : () => {}
     const { status, answer, error } = await container.askJson(method, path, body).then(said => said, error => ({ error }))
-    if (error ? !error.maybe : status >= 400) await forget()
+    if (error ? !error.maybe : status >= 400) await settle(null)
+    else if (!error) await settle(answer)
     if (error) throw error
     return { status, answer }
 }

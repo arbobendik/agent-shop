@@ -45,7 +45,9 @@ const isSession = session => isId(session?.id) && ["name", "state"].every(name =
     && [session.lastActivity, session.stateSince].every(Number.isFinite) && [session.facts, session.show].every(part => part && typeof part === "object")
 
 const isEnded = ({ state }) => state === "ended"
-const byWeight = (a, b) => isEnded(a) - isEnded(b) || b.lastActivity - a.lastActivity
+// Sessions that something here waits for; they are never left out.
+export const needed = new Set()
+const byWeight = (a, b) => needed.has(b.id) - needed.has(a.id) || isEnded(a) - isEnded(b) || b.lastActivity - a.lastActivity
 
 const containers = new Map() // machine: its containers by name
 const owners = new Map() // session: the container it belongs to. Whoever named it first keeps it.
@@ -155,7 +157,8 @@ class Container {
     // body: an object, or the request of a page whose body goes on as it comes. Answers {status, answer}.
     async askJson(method, path, body = {}, patience = PATIENCE) {
         const { stream, head, body: answer } = this.request({ ":method": method, ":path": path, "content-type": "application/json" }, patience)
-        pipeline(body instanceof Readable ? body : [JSON.stringify(body)], stream).catch(() => stream.close())
+        if (method === "GET") stream.end()
+        else pipeline(body instanceof Readable ? body : [JSON.stringify(body)], stream).catch(() => stream.close())
         const { ":status": status } = await head ?? this.fails("didn't answer", true)
         let text = ""
         const isWhole = await (async () => {
