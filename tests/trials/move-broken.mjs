@@ -48,10 +48,14 @@ for (let number = 1, step = +first; Date.now() - begun < ENOUGH; number++, step 
             await mend()
         }
         const found = await seen(number), job = found?.job
-        if (job?.needs === "again" && !notes.has(`asks: ${job.text}`)) {
+        // It takes a minute each time, and the answer is the same.
+        if (job?.needs === "again" && how === "gone") {
+            notes.add(`asks: ${job.text}${job.canGoBack ? " (offers the copy here)" : ""}`)
+            over = "asks"
+        } else if (job?.needs === "again" && !notes.has(`asks: ${job.text}`)) {
             notes.add(`asks: ${job.text}`)
             await here.ask("POST", `/api/jobs/${job.id}/again`, {})
-        } else if (job?.needs === "again" && how === "gone") over = "asks"
+        }
         const failed = broken && failure(number)
         if (failed) over = `${found ? "" : "SHOWN NOWHERE, "}failed: ${failed}`
         calm = found && !job && (broken || found.machine === to) ? calm + 1 : 0
