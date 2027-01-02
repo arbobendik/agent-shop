@@ -3,6 +3,9 @@ import { keepAim } from "/aim.js";
 import { batchLine, copyAll, swapAll, wipeAll } from "/batch.js";
 import { element, icon } from "/box.js";
 import { focusGraph, tellFrom } from "/graph.js";
+import { allMachines } from "/machines.js";
+import { openMenu } from "/menu.js";
+import { moveAll, targetsOf, wordsFor } from "/move-all.js";
 import { toldApart } from "/names.js";
 import { createLine } from "/news.js";
 import { createRounds, isOver, standing } from "/rounds.js";
@@ -25,8 +28,16 @@ const buttons = FOR_ALL.map(({ name, symbol, label, forAll }) => {
   button.addEventListener("click", () => (ASKS_FIRST[name] ? ASKS_FIRST[name](chosen.map(({ id }) => id), known) : rounds.start(name, toldApart(chosen))));
   return button;
 });
+// Only there when a machine can be moved to; off when none of those selected can go anywhere.
+const move = element("button", { class: "move squircle", title: "Move to another machine or home: all selected" }, icon("machine"), "Move");
+move.addEventListener("click", () => {
+  const targets = targetsOf(chosen, allMachines()).map((target) => [wordsFor(target), () => moveAll(target.ids, known, target.to)]);
+  if (targets.length === 1) return targets[0][1]();
+  const { left, top } = move.getBoundingClientRect();
+  openMenu("Where to?", Object.fromEntries(targets), left, top);
+});
 const none = element("button", { class: "none squircle", title: "Select none (Escape)" }, "None");
-const row = element("div", { class: "for-all squircle" }, count, ...buttons, none);
+const row = element("div", { class: "for-all squircle" }, count, ...buttons, move, none);
 BAR.append(element("div", { class: "frame squircle" }, news), element("div", { class: "frame squircle" }, row));
 none.addEventListener("click", () => {
   select([]);
@@ -116,11 +127,14 @@ export function showBar(ids, switchedOn, sessions) {
   known = sessions;
   chosen = ids.map((id) => sessions.get(id));
   count.title = toldApart(chosen).map(({ name }) => name).join("\n");
-  if (count.textContent === words && buttons.every((button) => button.hidden === !switchedOn)) return;
+  move.disabled = !targetsOf(chosen, allMachines()).length;
+  const canMove = switchedOn && allMachines().some(({ canCarry }) => canCarry);
+  if (count.textContent === words && move.hidden === !canMove && buttons.every((button) => button.hidden === !switchedOn)) return;
   keepAim(() => {
     count.textContent = words;
     row.parentElement.classList.toggle("empty", !chosen.length);
     for (const button of buttons) button.hidden = !switchedOn;
+    move.hidden = !canMove;
     showOrHide();
   });
 }

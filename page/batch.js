@@ -1,12 +1,13 @@
 import { element, STATES } from "/box.js";
 import { STARTS, stepsAhead } from "/copy.js";
 import { openDialog, sizeOf } from "/dialog.js";
+import { moveAll } from "/move-all.js";
 import { toldApart } from "/names.js";
 import { select } from "/selection.js";
 import { call } from "/stream.js";
 import { describe } from "/wipe.js";
 
-const many = (sessions) => (sessions.length === 1 ? sessions[0].name : `${sessions.length} sessions`);
+export const many = (sessions) => (sessions.length === 1 ? sessions[0].name : `${sessions.length} sessions`);
 
 const line = ({ name, state }, manager) => [element("b", {}, name), ` ${STATES[state].toLowerCase()}, ${manager ? `manager ${manager.name}` : "no manager"}`];
 
@@ -35,7 +36,7 @@ function folders(all, title) {
   return [element("section", { class: "folders" }, element("h3", {}, title(choices.length)), ...choices, ...(choices.some((choice) => choice.querySelector("input").checked) ? [keep] : []))];
 }
 
-const refusals = (title, refused) => (refused.length ? [element("section", {}, element("h3", {}, `${title} (${refused.length})`),
+export const refusals = (title, refused) => (refused.length ? [element("section", {}, element("h3", {}, `${title} (${refused.length})`),
   element("ul", { class: "failures" }, ...refused.map(({ name, error }) => element("li", {}, element("b", {}, name), `: ${error}`))))] : []);
 
 const start = async (kind, orders) => {
@@ -124,13 +125,14 @@ const KINDS = {
   wipe: { doing: "Deleting", done: "deleted", again: wipeAll },
   copy: { doing: "Copying", done: "copied", again: copyAll },
   swap: { doing: "Swapping", done: "swapped", again: swapAll },
+  move: { doing: "Moving", done: "moved", again: moveAll },
 };
 const WORDS = { works: "under way", asks: "asking you", waits: "waiting", failed: "not", off: "called off" };
 
 const answered = (answer) => answer.then(({ error }) => error);
 
 // How a batch stands, as a line of the bar: call off what still can be, look again at what failed, close it once it is over.
-export function batchLine({ id, kind, isOver, text, members: listed }, sessions) {
+export function batchLine({ id, kind, to, isOver, text, members: listed }, sessions) {
   const members = toldApart(listed);
   const { doing, done, again } = KINDS[kind];
   const those = (state) => members.filter((member) => member.state === state);
@@ -142,7 +144,7 @@ export function batchLine({ id, kind, isOver, text, members: listed }, sessions)
     // At the end the service's own line names them.
     failures: isOver ? [] : failed,
     buttons: isOver ? {
-      ...(failed.length && { again: { words: `Try again for ${failed.length}`, press: () => void again(failed.map((member) => member.id), sessions) } }),
+      ...(failed.length && { again: { words: `Try again for ${failed.length}`, press: () => void again(failed.map((member) => member.id), sessions, to) } }),
       close: { words: "Close", press: () => answered(call("DELETE", `/api/batches/${id}`)) },
     } : { stop: { words: "Call off the rest", press: () => answered(call("POST", `/api/batches/${id}/cancel`, {})) } },
   };

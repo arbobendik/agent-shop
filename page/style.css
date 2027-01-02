@@ -289,6 +289,7 @@ dialog option { padding: 5px 8px; border-radius: 4px; }
 .for-all strong { min-width: 6.2em; margin: 0 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #bar button { display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 12px; border: 0; background: var(--area); color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
 #bar button:hover { background: var(--empty); }
+#bar button:disabled { background: var(--area); opacity: .45; cursor: default; }
 #bar button:focus-visible { outline: 0; background: var(--focus); color: var(--page); }
 /* Far enough from what deletes. */
 #bar .none { margin-left: 26px; }
