@@ -68,7 +68,8 @@ async function trackedIn(folder) {
     const nearest = above[found.indexOf(true)]
     if (!nearest) return { paths: new Set() }
     const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")))
-    const git = async (...more) => (await run("git", ["-C", folder, ...more], { maxBuffer: 1 << 28, env: environment })).stdout
+    // Its settings could name a program that git starts to look for changes.
+    const git = async (...more) => (await run("git", ["-C", folder, "-c", "core.fsmonitor=false", ...more], { maxBuffer: 1 << 28, env: environment })).stdout
     const ask = async () => {
         const top = (await git("rev-parse", "--show-toplevel")).replace(/\n$/, "")
         if (top !== await realpath(nearest)) throw new Error(`the repository in ${nearest} is damaged or belongs to another folder.`)
@@ -113,7 +114,7 @@ export async function belongings({ id, folder, pid = null, projects, former = nu
     const paths = [
         join(CLAUDE_HOME, "file-history", id), join(CLAUDE_HOME, "session-env", id), ...await registryFiles(id, pid, keep),
         ...await serverLogs(id, projects, keep), ...pasted.filter(name => own.has(name.split(".")[0])).map(name => join(CLAUDE_HOME, "paste-cache", name)),
-        ...["html", "json"].map(kind => join(BACKGROUNDS, `${id}.${kind}`)), ...["log", "prompt", "wrapped"].map(kind => join(SHOP_HOME, "starts", `${id}.${kind}`)), ...["kept", "panel/chosen"].map(place => join(SHOP_HOME, place, `${id}.json`)),
+        ...["html", "json"].map(kind => join(BACKGROUNDS, `${id}.${kind}`)), ...["log", "prompt", "wrapped"].map(kind => join(SHOP_HOME, "starts", `${id}.${kind}`)), ...["kept", "panel/chosen"].map(place => join(SHOP_HOME, place, `${id}.json`)), ...["own", "owed"].map(kind => join(SHOP_HOME, "moved", `${id}.${kind}`)),
         ...projects.flatMap(project => [join(TEMPORARY, project, id), join(PROJECTS, project, id)]),
     ]
     const agent = folder && join(folder, ".agent"), inAgent = agent && !successor?.keepsAgent && await sweep(agent, await agentRules(folder, successor))
@@ -168,7 +169,7 @@ const NAME = "[^/]+", quote = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"
 export function isOwnPlace(path, id) {
     const places = [
         [PROJECTS, NAME, `${id}(?:\\.jsonl)?`], [TEMPORARY, NAME, id], [CLAUDE_HOME, "(?:file-history|session-env)", id], [REGISTRY, "\\d+\\.(?:json|[0-9a-f]+\\.key)"],
-        [CLAUDE_HOME, "paste-cache", NAME], [SERVER_LOGS, NAME, NAME, `${NAME}\\.jsonl`], [BACKGROUNDS, `${id}\\.(?:html|json)`], [SHOP_HOME, "starts", `${id}\\.(?:log|prompt|wrapped)`], [SHOP_HOME, "(?:kept|panel/chosen)", `${id}\\.json`],
+        [CLAUDE_HOME, "paste-cache", NAME], [SERVER_LOGS, NAME, NAME, `${NAME}\\.jsonl`], [BACKGROUNDS, `${id}\\.(?:html|json)`], [SHOP_HOME, "starts", `${id}\\.(?:log|prompt|wrapped)`], [SHOP_HOME, "(?:kept|panel/chosen)", `${id}\\.json`], [SHOP_HOME, "moved", `${id}\\.(?:own|owed)`],
     ]
     return path === normalize(path) && places.some(([root, ...names]) => new RegExp(`^${quote(root)}/${names.join("/")}$`).test(path))
 }
