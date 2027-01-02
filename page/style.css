@@ -242,6 +242,8 @@ dialog option { padding: 5px 8px; border-radius: 4px; }
 .line .face { --radius: calc(var(--small) - var(--thin)); padding: 1.6cqw 3.5cqw; max-height: 35cqw; overflow: auto; overflow-wrap: anywhere; }
 .box:has(.line:not([hidden])) .title { display: none !important; }
 .line .words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.line.lost .words { -webkit-line-clamp: 4; }
+.line.lost .face { max-height: 42cqw; }
 .line .face:has(.choices) { padding: 1.6cqw; }
 .line :is(.words, .problem) { padding-inline: 1.9cqw; }
 .line .choices { display: flex; gap: 1.4cqw; margin-top: 1.4cqw; }

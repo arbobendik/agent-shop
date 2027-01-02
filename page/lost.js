@@ -16,7 +16,7 @@ export const missing = ({ machine, folder, at, since, newer }) => [
 // The second question, with what would go wrong.
 function askAgain(session, copy) {
   const dialog = openDialog(`Is ${session.name} really lost there?`, "Yes, bring this copy back", async () => (await call("POST", pathOf(session), { at: copy.at })).error);
-  dialog.fill(element("p", {}, `${copy.machine} says that its container doesn't exist any more. From now on ${session.name} can run here again. If its container came back, for example out of a backup, it would run twice.`));
+  dialog.fill(element("p", {}, `${copy.machine} says that its container doesn't exist any more. Once it is back, ${session.name} can run here again. If its container came back, for example out of a backup, it would run twice.`));
 }
 
 async function bringBack(session) {

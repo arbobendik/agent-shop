@@ -73,6 +73,7 @@ export function createActions() {
     if (old) return (old.textContent = line.title = text);
     show(text, job.step === "failed" ? "failed" : "job");
     line.classList.toggle("asks", Boolean(job.needs));
+    line.classList.toggle("lost", job.step === "lost");
     if (choices.length) words.replaceChildren(element("span", { class: "words" }, text), element("span", { class: "choices" }, ...choices.map(({ label, press }) => {
       const button = element("button", { class: "squircle", tabindex: buttons[0].getAttribute("tabindex") }, label);
       button.addEventListener("click", async () => {

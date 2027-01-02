@@ -40,7 +40,7 @@ let buttons = false;
 let showsEnded = sessionStorage.getItem(SHOWS_ENDED) === "yes";
 
 const leads = (id) => [...sessions.values()].some((session) => session.manager === id);
-const belongs = (session) => session.state !== "ended" || session.job || session.manager !== null || leads(session.id);
+const belongs = (session) => session.state !== "ended" || session.job || session.lost || session.manager !== null || leads(session.id);
 const isShown = (session) => belongs(session) || showsEnded;
 const shownSessions = () => [...sessions.values()].filter((session) => shown.has(session.id));
 const managerName = (session) => sessions.get(session.manager)?.name ?? "";
