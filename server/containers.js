@@ -11,6 +11,7 @@ const PAUSE = 1000
 const LONGEST_PAUSE = 15_000
 const LONGEST_LINE = 16 << 20
 const MOST_SESSIONS = 1000
+const BUNDLED = 50 // ms; one that says much must keep neither this service nor the pages busy
 const SECRET = /<meta name="agent-shop-secret" content="([\w-]{43})">/
 const SESSION = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 // A container isn't trusted: a session without these would stop the whole page.
@@ -80,17 +81,28 @@ class Container {
         else if (type === "gone") this.sessions.delete(id)
         else return
         if (this.sessions.size > MOST_SESSIONS) throw new Error("it names too many sessions")
-        update()
+        updateSoon()
     }
 }
 
 // One that is known here is the one here, whatever a container says: in the middle of a move both sides have it. And one that the list of
 // the machine names with a starter belongs to that container, whoever else claims it.
 function update() {
+    const now = JSON.stringify(statesOfMachines())
+    if (now !== states) tell({ type: "machines", machines: statesOfMachines() })
+    states = now
     const all = [...containers.values()].flatMap(its => [...its.values()]), listed = new Map(all.flatMap(container => Object.keys(container.starters()).map(id => [id, container])))
     for (const [id, owner] of owners) if (owner.isOver || !owner.sessions.has(id) || (listed.get(id) ?? owner) !== owner) owners.delete(id)
     for (const container of all) for (const id of container.sessions.keys()) if (!owners.has(id) && (listed.get(id) ?? container) === container) owners.set(id, container)
     for (const id of new Set([...shown.keys(), ...owners.keys()])) show(id)
+}
+let isDue = false
+function updateSoon() {
+    if (!isDue) setTimeout(() => {
+        isDue = false
+        update()
+    }, BUNDLED)
+    isDue = true
 }
 function show(id) {
     const owner = known(id) ? null : owners.get(id), session = owner && { ...owner.sessions.get(id), machine: owner.machine.name }, text = JSON.stringify(session)
@@ -109,10 +121,7 @@ onMachine(machine => {
     for (const name of wanted.keys()) if (!its.has(name)) its.set(name, new Container(machine, name))
     machine.isKept ? containers.set(machine, its) : containers.delete(machine)
     if (machine.isThere) for (const container of its.values()) container.wake?.()
-    const now = JSON.stringify(statesOfMachines())
-    if (now !== states) tell({ type: "machines", machines: statesOfMachines() })
-    states = now
-    update()
+    updateSoon()
 })
-// After the pages have heard it: one that went here can be there.
-onChange(({ type }) => ["session", "gone"].includes(type) && queueMicrotask(update))
+// One that went here can be there.
+onChange(({ type }) => ["session", "gone"].includes(type) && updateSoon())
