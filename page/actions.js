@@ -1,6 +1,7 @@
 import { element, icon, timeOfDay } from "/box.js";
 import { copy, swap } from "/copy.js";
 import { present } from "/job.js";
+import { lostJob } from "/lost.js";
 import { call } from "/stream.js";
 import { wipe } from "/wipe.js";
 
@@ -64,7 +65,7 @@ export function createActions() {
     if (news === told) return;
     told = news;
     if (!job) return state === "job" && show("", "");
-    const { words: text, buttons: choices } = present(session, job);
+    const { words: text, buttons: choices } = job.buttons ? job : present(session, job);
     // While files are carried only the words change, every second: the buttons stay, so that a click on one isn't lost.
     const kind = JSON.stringify([job.id, job.step, job.needs]);
     const old = kind === standing && job.step === "carrying" && state === "job" && words.querySelector(".words");
@@ -91,7 +92,7 @@ export function createActions() {
       session = next;
       manager = managerName;
       node.hidden = !switchedOn;
-      showJob(next.job);
+      showJob(lostJob(next) ?? next.job);
       ACTIONS.forEach(({ label }, index) => buttons[index].setAttribute("aria-label", `${label}: ${next.name}`));
     },
     tell: (kind, key) => (state in OCCUPIED ? { error: OCCUPIED[state] } : send(kind, key)(session, show)),

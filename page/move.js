@@ -44,7 +44,7 @@ async function move(session, to) {
 
 // What the menu of its box offers: {label: what it does}.
 export function movesOf(session, machines) {
-  if (session.away || (session.job && session.job.step !== "failed")) return {};
+  if (session.away || session.lost || (session.job && session.job.step !== "failed")) return {};
   const ready = machines.filter(({ isThere, canCarry }) => isThere && canCarry);
   if (session.machine) return ready.some(({ name }) => name === session.machine) ? { "Move home": () => move(session, null) } : {};
   return Object.fromEntries(ready.map(({ name }) => [`Move to ${name}`, () => move(session, name)]));
