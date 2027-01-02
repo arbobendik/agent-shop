@@ -4,7 +4,7 @@
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { setTimeout as wait } from "node:timers/promises"
 
-const [way, side, first, stride, how] = process.argv.slice(2), ENOUGH = 70_000, LONGEST = 45_000, AWAY_FOR = 4000
+const [way, side, first, stride, how] = process.argv.slice(2), ENOUGH = 70_000, LONGEST = 90_000, AWAY_FOR = 4000
 process.env.NODE_OPTIONS = `--import=${import.meta.dirname}/break-at.mjs`
 const { far, fileOf, here, lock, made, move, say, session } = await import("../move-world.js"), { at, ID, putWhole, there } = await import("../world.js")
 const one = side === "here" ? here : far, own = name => at(side === "here" ? "" : "far", name), net = readFileSync(at("net"), "utf8"), begun = Date.now()

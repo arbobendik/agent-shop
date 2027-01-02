@@ -27,6 +27,8 @@ test("a move can be called off until the other side has it, and one that broke o
     assert.deepEqual(shown({ bytes: 1e6, of: 2e6, to: null })[0], "Comes home: 1.0 MB of 2.0 MB. Copying")
     assert.deepEqual([shown({ step: "arriving", handedOver: true }), shown({ step: "returning" })], [["Copying"], ["Copying"]])
     assert.deepEqual(shown({ step: "confirming", handedOver: true, needs: "again" }), ["Copying", "What now?"])
+    assert.deepEqual(shown({ step: "confirming", handedOver: true, needs: "again", canGoBack: true }), ["Copying", "What now?", "Bring this copy back"])
+    assert.deepEqual(["", 0].map(of => shown({ bytes: 0, of })[0]), ["Copying", "Copying"])
     assert.deepEqual([shown({ step: "failed", handedOver: true, error: "Broke off." }), shown({ step: "failed", error: "Broke off." })], [["Broke off.", "Go on"], ["Broke off."]])
 })
 

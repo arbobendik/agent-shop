@@ -4,12 +4,12 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path"
 import { after, test } from "node:test"
 import { setTimeout as wait } from "node:timers/promises"
-import { at, ID, put, putWhole, session, there } from "./world.js"
+import { at, ENVIRONMENT, ID, put, putWhole, session, there } from "./world.js"
 
 const TIMES = { answer: 30_000, between: 15_000, pause: 100, longest: 100, end: 300, gone: 400 }, STAND_IN = name => [process.execPath, join(import.meta.dirname, `${name}.js`)]
 put("home/hierarchy.json", "{}")
 const { setMachines } = await import("../server/machines.js"), { bringBack, movedAs, setMoved } = await import("../server/moved.js"), { start } = await import("../server/watch.js")
-const { sessionOfId, transcriptOf } = await import("../server/sessions.js"), { bringItBack, sendOldCopy } = await import("../server/lost.js"), { sourceFor } = await import("../server/move-requests.js")
+const { applySettings, sessionOfId, transcriptOf } = await import("../server/sessions.js"), { bringItBack, sendOldCopy } = await import("../server/lost.js"), { sourceFor } = await import("../server/move-requests.js"), { jobOf, newJob } = await import("../server/jobs.js")
 const until = async (test, ms = 8000) => {
     for (const end = Date.now() + ms; !await test() && Date.now() < end;) await wait(20)
     assert.ok(await test(), String(test))
@@ -79,7 +79,28 @@ test("an interruption while it comes back leaves it locked, and he can ask for i
     // What a way home that failed left here stays, and he hears of it.
     put(`home/moved/${ID(3)}.left/p/${ID(3)}.jsonl`)
     assert.equal((await ask(sendOldCopy, 3)).newer, at(`home/moved/${ID(3)}.left/p/${ID(3)}.jsonl`))
-    assert.deepEqual(await Promise.all([1, 2].map(() => ask(bringItBack, 3, { at: seen }).then(({ error = null }) => error))), [null, "The container of this session isn't gone."])
+    assert.deepEqual(await Promise.all([1, 2].map(() => ask(bringItBack, 3, { at: seen }).then(({ error = null }) => error))), [null, "The container of this session isn't gone, or nobody can be sure of it yet. Look again in a minute."])
     await until(() => sessionOfId(ID(3)) && !lostOf(3))
     assert.deepEqual([await movedAs(ID(3)), there(`home/moved/${ID(3)}.left/p/${ID(3)}.jsonl`)], [null, true])
+})
+
+test("one that vanishes after the hand-over can go on here, by the question of its move and under the same proof", async () => {
+    applySettings({ buttons: true, environment: ENVIRONMENT })
+    for (const [number, step] of [[4, "arriving"], [5, "confirming"]]) {
+        session(number, at("w"))
+        await until(() => sessionOfId(ID(number)))
+        await setMoved(ID(number), "leaving", { machine: "harbour", folder: at("w") })
+        carrying()
+        await newJob("move", { session: ID(number), name: "w", machine: "harbour", to: "harbour", container: `b${number}`, step, handedOver: true, isLocked: true, words: "x", goesOn: false, ended: [], folder: at("w"), lastActivity: sessionOfId(ID(number)).lastActivity })
+        assert.match((await ask(sendOldCopy, number)).error, /A move of this session is running/)
+        await until(() => jobOf(ID(number)).needs === "again")
+        assert.deepEqual([sessionOfId(ID(number)).job.canGoBack, lostOf(number), (await movedAs(ID(number))).container], [true, null, `b${number}`])
+        const seen = { at: sessionOfId(ID(number)).lastActivity }
+        await until(async () => /still exists/.test((await ask(bringItBack, number, seen)).error))
+        assert.equal((await movedAs(ID(number))).state, "leaving")
+        carrying({ gone: true })
+        assert.deepEqual(await ask(bringItBack, number, seen), {})
+        await until(async () => !jobOf(ID(number)) && await movedAs(ID(number)) === null)
+        assert.ok(there(file(number)))
+    }
 })
