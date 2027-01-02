@@ -73,10 +73,19 @@ test("a turn that is over without the file becomes a question", { concurrency: t
             assert.equal(written(), 1)
             assert.match(job.error, /effort of this session isn't known/)
         }),
-        t.test("a session that waits for an answer itself is named so", async () => {
-            const { job } = await waiting(5, "waiting")
+        t.test("a session that waits for an answer itself is named so, as long as it does", async () => {
+            const { job, got, set } = await waiting(5, "waiting"), shown = () => (({ text, needs, missing }) => [text, needs, missing.waits])(sessionOfId(ID(5)).job)
             await asked(job)
-            assert.deepEqual([job.text, job.missing.waits], ["agent waits for an answer itself", true])
+            assert.deepEqual(shown(), ["agent waits for an answer itself", "missing", true])
+            for (const [state, text] of [["busy", "agent is at work and can still write it"], ["idle", "agent ended its turn without writing it"], ["waiting", "agent waits for an answer itself"], ["ended", "agent ended its turn without writing it"]]) {
+                set(5, state)
+                await until(() => sessionOfId(ID(5)).job.text === text)
+                assert.deepEqual(shown(), [text, "missing", state === "waiting"])
+            }
+            await giveAnswer(job.id, "missing", { choice: "write", text: "mine" })
+            await until(() => got.his)
+            set(5, "waiting")
+            assert.ok(!job.needs && !job.text.includes("waits"))
         }),
         t.test("no question while the manager still works, or while the turn goes on", async () => {
             const [held, busy] = [await waiting(7, "idle", [{ id: ID(8), name: "manager" }]), await waiting(9, "busy")]
