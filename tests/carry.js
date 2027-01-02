@@ -1,7 +1,7 @@
 // Stands in for the program that carries sessions to another machine and back: node carry.js FILE check|send|fetch|drop SESSION. In FILE:
 // {"here": {"claude": FOLDER, "shop": FOLDER}, "there": {the same}, "container", "slow": ms before the end, "fail": a verb, "silent": true}.
 // The two configurations stand for the two machines. The session's own folder is on the same disk, so it stays where it is.
-import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { setTimeout as wait } from "node:timers/promises"
 
@@ -14,12 +14,14 @@ const end = (line, status) => {
 }
 let text = ""
 for await (const part of process.stdin) text += part
-const what = JSON.parse(text), { paths } = what
+const what = JSON.parse(text)
 appendFileSync(`${FILE}.log`, `${JSON.stringify({ verb, pid: process.pid, ...what })}\n`)
 
+// On two real machines the paths are the same; here each has a configuration folder of its own, so the places of the session are looked for.
 function copy(from, to) {
-    for (const { path } of paths) for (const place of ["claude", "shop"]) if (path.startsWith(`${from[place]}/`) && existsSync(path)) {
-        const target = join(to[place], path.slice(from[place].length))
+    for (const project of readdirSync(join(from.claude, "projects"))) for (const name of [session, `${session}.jsonl`]) {
+        const path = join(from.claude, "projects", project, name), target = join(to.claude, "projects", project, name)
+        if (!existsSync(path)) continue
         mkdirSync(dirname(target), { recursive: true })
         cpSync(path, `${target}.new`, { recursive: true })
         rmSync(target, { recursive: true, force: true })
