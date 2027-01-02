@@ -5,6 +5,7 @@
 import { lstat, mkdir, readdir, rename, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { CLAUDE_HOME, SHOP_HOME } from "./config.js"
+import { noteLeft } from "./left.js"
 import { readIfThere } from "./processes.js"
 import { parse } from "./tail.js"
 
@@ -35,22 +36,24 @@ export async function readMoved() {
     return new Map(all.filter(([, moved]) => moved).map(([id, moved]) => [id, { state: moved.state, machine: moved.machine, container: moved.container, since: moved.since ?? null, text: wordsOf(moved) }]))
 }
 
+// Those that were away before left.js kept it.
+export async function noteAllLeft() {
+    for (const name of await namesIn(MOVED)) {
+        const { state, machine, container, folder, sent = name } = SESSION_ID.test(name) && await movedAs(name) || {}
+        if (state === "away" && container && folder) await noteLeft({ machine, container, folder, sent })
+    }
+}
+
 // Written beside and renamed: a crash leaves the old state or the new one.
 export async function setMoved(id, state, { machine = null, container = null, folder = null, sent = null, ended = [], toEnd = [] } = {}) {
     const before = await movedAs(id)
+    sent ??= before?.sent
+    if (state === "away" && container && folder) await noteLeft({ machine, container, folder, sent: sent ?? id })
     await mkdir(MOVED, { recursive: true, mode: 0o700 })
-    await writeFile(`${fileOf(id)}.new`, JSON.stringify({ v: 1, state, machine, container, folder, sent: sent ?? before?.sent, ended, toEnd, since: Date.now() }), { mode: 0o600 })
+    await writeFile(`${fileOf(id)}.new`, JSON.stringify({ v: 1, state, machine, container, folder, sent, ended, toEnd, since: Date.now() }), { mode: 0o600 })
     await rename(`${fileOf(id)}.new`, fileOf(id))
 }
 export const clearMoved = id => rm(fileOf(id), { force: true })
-
-// The session with which this folder went from here into that container, or null: only such a folder may be written to from there. Another
-// one for a copy that was made there, or for whoever took the place of it there.
-export async function sentWith(id, machine, container, folder) {
-    const ids = [id, ...(await namesIn(MOVED)).filter(name => SESSION_ID.test(name) && name !== id)], all = await Promise.all(ids.map(movedAs))
-    const place = all.findIndex(moved => typeof folder === "string" && moved?.machine === machine && moved.container === container && moved.folder === folder)
-    return place < 0 ? null : all[place].sent ?? ids[place]
-}
 
 const namesIn = folder => readdir(folder).then(names => names, error => error.code === "ENOENT" ? [] : Promise.reject(error))
 const isThere = path => lstat(path).then(() => true, error => ["ENOENT", "ENOTDIR"].includes(error.code) ? false : Promise.reject(error))

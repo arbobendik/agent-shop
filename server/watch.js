@@ -7,7 +7,7 @@ import { CLAUDE_HOME, MESSENGER_FOLDER, SHOP_HOME } from "./config.js"
 import { readHierarchy } from "./hierarchy.js"
 import { setMachines } from "./machines.js"
 import { noticeMessage } from "./messages.js"
-import { MOVED, readMoved } from "./moved.js"
+import { MOVED, noteAllLeft, readMoved } from "./moved.js"
 import { notedOf } from "./noted.js"
 import { attempt, inTurn, soon } from "./queue.js"
 import { REGISTRY, readHolders, tellNewHolders, watchForDeath } from "./registry.js"
@@ -137,6 +137,7 @@ export async function start(checkSettings = () => {}) {
     await attempt("hierarchy.json", readTeams)
     await attempt("settings.json", readSettings)
     await attempt("moved", readLocks)
+    await attempt("left.json", noteAllLeft)
     checkSettings()
     watch(SHOP_HOME, (_, name) => {
         if (name === "hierarchy.json") soon("teams", readTeams)

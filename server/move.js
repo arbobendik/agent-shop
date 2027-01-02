@@ -9,7 +9,9 @@ import { finishJob, jobKind, mayGoOn, saveJob, stopIfCalledOff, stoppers } from 
 import { ask } from "./job-steps.js"
 import { aside, inTurn, mayBegin } from "./line.js"
 import { askSide, Away, canAsk, Gone, loadOf, mustBeSame, sessionAt } from "./move-sides.js"
+import { forgetLeft } from "./left.js"
 import { clearMoved, movedAs, putLeftAside, setMoved } from "./moved.js"
+import { mustBeFree } from "./others.js"
 import { onChange, sessionOfId } from "./sessions.js"
 import { CalledOff, held } from "./waiting.js"
 
@@ -82,6 +84,9 @@ async function takeLeave(job) {
 
 async function handOver(job) {
     if (job.step === "queued") mayBegin(job)
+    // Before it is ended there for nothing. What counts is asked below, of the folder that is really carried.
+    const shown = sessionAt(job, "source")?.folder
+    if (job.to === null && shown) await mustBeFree(shown, job.session)
     const left = await takeLeave(job), load = await loadOf(job, left)
     if (job.to === null) {
         const { state = null, folder = null } = await movedAs(job.session) ?? {}
@@ -92,6 +97,7 @@ async function handOver(job) {
     await endCarry(job.carrier)
     await at(job, "carrying", "Its files are being carried", { ended: left.moved.ended, lastActivity: left.lastActivity, folder: left.folder })
     stopIfCalledOff(job)
+    if (job.to === null) await mustBeFree(load.folder, job.session)
     let saidAt = 0
     const { done, error } = await carry(job.machine, job.to === null ? "fetch" : "send", load, {
         async onStart({ pid, start, stop }) {
@@ -120,6 +126,9 @@ async function handOver(job) {
     await at(job, "arriving", `Arrives on ${place(job)}`, { handedOver: true, calledOff: false, container: done.container ?? job.container, carrier: null, notice })
 }
 
+// Answers why its container stays, or "". It does as long as another session is in it.
+const dropped = (job, load) => carry(job.machine, "drop", load).then(() => forgetLeft(job.machine, job.container)).then(() => "", ({ message }) => message)
+
 // Nobody has it but the source, so it goes on there.
 async function goBack(job) {
     const isGone = job.isLocked && await reached(job, "source", "stay").then(() => false, error => error instanceof Gone || Promise.reject(error))
@@ -131,7 +140,7 @@ async function goBack(job) {
         else await clearMoved(job.session)
     }
     const isSent = job.to !== null && job.container, load = { session: job.session, to: "there", container: job.container, folder: job.folder, paths: [] }
-    const rest = isSent ? await carry(job.machine, "drop", load).then(() => "", ({ message }) => ` What was there already stays: ${message}`) : ""
+    const why = isSent && await dropped(job, load), rest = why ? ` What was there already stays: ${why}` : ""
     const stays = isGone ? `What was here when ${job.name} left lies in moved/${job.session}.records.` : `${job.name} stays ${job.to === null ? `on ${job.machine}` : "here"}.${rest}`
     if (job.isBack) return finishJob(job, `${job.name} is here as it was when it left.${rest}`, "off")
     if (job.isOff) return finishJob(job, `Called off. ${stays}`, "off")
@@ -201,8 +210,9 @@ async function goOnThere(job) {
         await at(job, "dropping", job.to === null ? "Its container is removed" : "Is there")
     }
     const load = { session: job.session, to: "here", container: job.container, folder: job.folder, paths: [] }
+    const why = job.to === null && await dropped(job, load)
     // What its end also says; a batch of moves gathers it.
-    job.rest = `${job.became ?? ""}${job.to === null ? await carry(job.machine, "drop", load).then(() => "", ({ message }) => ` ${job.machine} keeps its container: ${message}`) : ""}`
+    job.rest = `${job.became ?? ""}${why ? ` ${job.machine} keeps its container: ${why}` : ""}`
     await finishJob(job, `${job.name} is ${job.to === null ? "back here" : `on ${job.to} now`}.${job.rest}`)
 }
 

@@ -2,6 +2,7 @@
 // more. That it isn't listed doesn't say so: its agent-shop may only not answer, while the session runs. So the program that carries has to.
 import { carry } from "./carry.js"
 import { isGone } from "./containers.js"
+import { forgetLeft } from "./left.js"
 import { movedAs } from "./moved.js"
 import { inOrder } from "./queue.js"
 import { Refusal } from "./requests.js"
@@ -16,6 +17,7 @@ export async function proveGone(id, state = "away") {
     if (said.gone !== true) throw new Refusal(409, `The container ${container} still exists on ${machine}, although it isn't listed. The session may run in it, so it stays locked here.`)
     // The answer took its time.
     if (isGone(id) !== true || (await movedAs(id))?.state !== state) throw new Refusal(409, unknown("Something has changed there meanwhile."))
+    await forgetLeft(machine, container)
     return moved
 }
 // The same once a copy of it that is being brought back has come: then there is nothing to prove any more.

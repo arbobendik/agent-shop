@@ -5,7 +5,8 @@ import { BACKGROUNDS } from "./backgrounds.js"
 import { CLAUDE_HOME, COMMIT } from "./config.js"
 import { containerAt } from "./containers.js"
 import { STEPS } from "./move-steps.js"
-import { sentWith } from "./moved.js"
+import { sentWith } from "./left.js"
+import { mustBeFree } from "./others.js"
 import { projectOf } from "./noted.js"
 import { Refusal } from "./requests.js"
 import { sessionOfId } from "./sessions.js"
@@ -66,8 +67,9 @@ export const sessionAt = (job, side) => isHere(job, side) ? sessionOfId(job.sess
 export async function loadOf(job, { folder, paths }) {
     const { session, to, container } = job, load = { session, to: to === null ? "here" : "there", container, folder, paths: paths.map(({ path, kind }) => ({ path, kind })) }
     if (to !== null) return load
-    const sent = await sentWith(session, job.machine, container, folder)
+    const sent = await sentWith({ machine: job.machine, container, folder })
     if (!sent) throw new Error(`Its folder ${JSON.stringify(folder)} isn't one that was moved to ${job.machine} from here, so nothing is written there.`)
+    await mustBeFree(folder, session)
     const transcript = join(PROJECTS, await projectOf(session, folder), `${session}.jsonl`), coming = load.paths.filter(({ path }) => comesHome(path, session, transcript))
     if (!coming.some(({ path }) => path === transcript)) throw new Error("Its conversation lies at another place there than it would here, so it doesn't come home.")
     return { ...load, sent, paths: coming }
