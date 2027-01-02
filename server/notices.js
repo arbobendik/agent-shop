@@ -13,7 +13,7 @@ const FILE = join(SHOP_HOME, "notices.json")
 const LONGEST = 20_000
 const PATIENCE = 300_000 // a session there may have to be woken for it
 const wanted = () => allowed.buttons
-let owed = [] // {manager, text}
+let owed = [] // {manager, text, isSending}
 
 // A session that is somebody's manager, for a job's record: {id, name}, with {machine, container} of one on another machine. null: none.
 export function managerAs(id) {
@@ -46,16 +46,28 @@ async function owe(manager, text, when) {
     return `is told when ${when}`
 }
 
+// One after the other, and each stays in the file until it has been told: the service can end at any moment, and waking a manager takes long.
+let isGiving = false
 async function giveOwed() {
-    const due = allowed.buttons ? owed.filter(({ manager }) => known(manager.id) || findThere(manager) !== undefined) : []
-    if (!due.length) return
-    owed = owed.filter(one => !due.includes(one))
-    await save()
-    for (const { manager, text } of due) console.log(`${manager.name} ${await notify(manager, text)}: ${text.slice(0, 200)}`)
+    if (isGiving) return
+    isGiving = true
+    const next = () => allowed.buttons ? owed.find(({ manager }) => known(manager.id) || findThere(manager) !== undefined) : null
+    for (let one = next(); one; one = next()) {
+        one.isSending = true
+        await save()
+        const how = await notify(one.manager, one.text)
+        console.log(`${one.manager.name} ${how}: ${one.text.slice(0, 200)}`)
+        owed = owed.filter(other => other !== one)
+        await save()
+    }
+    isGiving = false
 }
 
 export async function readNotices() {
     owed = await parse(await readFile(FILE, "utf8").then(text => text, error => error.code === "ENOENT" ? "[]" : Promise.reject(error)))
+    // Cut off by the end of the service before this one: sent again it could be told twice.
+    for (const { manager, text } of owed.filter(({ isSending }) => isSending)) console.error(`${manager.name} may not have heard of it: ${text.slice(0, 200)}`)
+    owed = owed.filter(({ isSending }) => !isSending)
     onLook(giveOwed)
     onChange(({ type }) => type === "sessions" && giveOwed())
 }

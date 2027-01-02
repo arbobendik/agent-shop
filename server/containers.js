@@ -68,7 +68,7 @@ export function findThere({ id, machine, container }) {
     const owner = ownerOf(id), its = all().find(one => one === owner || one.machine.name === machine && one.name === container)
     if (!its) return [...containers.keys()].some(({ name, isThere }) => name === machine && isThere) ? null : undefined
     if (!its.machine.isThere || its.number === null) return undefined
-    return its.sessions.has(id) ? its : null
+    return its.everyone.has(id) ? its : null
 }
 // The container whose frames have this address, or null.
 export const frameOwner = host => all().find(({ frames }) => host === `${frames}.localhost:${FRAMES_PORT}`) ?? null
@@ -88,6 +88,7 @@ export function onThere(listener) {
 
 class Container {
     sessions = new Map() // as last heard, also while the machine is away
+    everyone = new Set() // the ids of all its sessions, also of those that `trim` leaves out
     heard = 0 // how much text these are at most
     batches = new Map()
     ids = new Set() // of its panels, jobs, batches and answers, the latest last
@@ -197,6 +198,9 @@ class Container {
             this.tellViews()
         }
         if (type === "sessions") this.hearBatches(Array.isArray(event.batches) ? event.batches : [])
+        if (type === "sessions" && Array.isArray(sessions)) this.everyone = new Set(sessions.filter(isSession).map(({ id }) => id))
+        if (type === "session" && isSession(session) && this.everyone.size < MOST_IDS) this.everyone.add(session.id)
+        if (type === "gone") this.everyone.delete(id)
         if (type === "sessions" && Array.isArray(sessions)) this.sessions = new Map(sessions.filter(isSession).map(session => [session.id, this.withJob(session)]))
         else if (type === "session" && isSession(session)) this.sessions.set(session.id, this.withJob(session))
         else if (type === "gone") this.sessions.delete(id)
