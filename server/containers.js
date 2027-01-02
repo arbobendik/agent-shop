@@ -1,11 +1,13 @@
 // The sessions on other machines. Every container there has an agent-shop of its own, whose event stream is followed here. The page gets
 // them through streams.js: what listens to sessions.js acts on this machine, and must never take one of theirs for one of its own.
 import { createHash } from "node:crypto"
+import { Readable } from "node:stream"
+import { pipeline } from "node:stream/promises"
 import { setTimeout as wait } from "node:timers/promises"
 import { FRAMES_PORT } from "./config.js"
 import { linesOf } from "./lines-of.js"
 import { onMachine, statesOfMachines } from "./machines.js"
-import { SECRET_HEADER } from "./requests.js"
+import { Refusal, SECRET_HEADER } from "./requests.js"
 import { elsewhere, known, onChange, onHierarchy, placeOf, publishAll } from "./sessions.js"
 import { parse } from "./tail.js"
 import { eventFrom } from "./there-events.js"
@@ -104,6 +106,25 @@ class Container {
         const { head, body } = this.machine.ask({ ":path": path, "x-container": this.name, "x-port": "9000", ...headers }), { ":status": status } = await head ?? {}
         if (status !== 200) throw new Error(`the answer to ${path} was ${status ?? "none"}`)
         return body
+    }
+    // A request to its agent-shop, as machines.js gives it.
+    request(headers) {
+        if (this.machine.isThere && !this.secret) throw new Refusal(502, `The agent-shop of ${this.name} on ${this.machine.name} doesn't answer now.`)
+        return this.machine.ask({ "x-container": this.name, "x-port": "9000", [SECRET_HEADER]: this.secret, ...headers })
+    }
+    // body: an object, or the request of a page whose body goes on as it comes. Answers {status, answer}.
+    async askJson(method, path, body = {}) {
+        const { stream, head, body: answer } = this.request({ ":method": method, ":path": path, "content-type": "application/json" })
+        pipeline(body instanceof Readable ? body : [JSON.stringify(body)], stream).catch(() => stream.close())
+        const { ":status": status } = await head ?? this.fails("went away before it answered", true)
+        let text = ""
+        for await (const chunk of answer.setEncoding("utf8")) if ((text += chunk).length > LONGEST_LINE) this.fails("gave an answer that is too long", true)
+        const said = await parse(text).then(said => said, () => null)
+        return said && typeof said === "object" ? { status, answer: said } : this.fails("gave an answer that can't be read", true)
+    }
+    // maybe: what was asked for can have been done.
+    fails(how, maybe = false) {
+        throw Object.assign(new Refusal(502, `${this.machine.name} ${how}.`), { maybe })
     }
     urlOf = panel => `http://${this.frames}.localhost:${FRAMES_PORT}/panel/${panel}`
     mayName = id => isId(id) && !known(id) && (owners.get(id) ?? this) === this

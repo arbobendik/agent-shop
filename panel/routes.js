@@ -60,6 +60,7 @@ export function startPanels() {
 
 export const renewPanels = () => panels.renewAll()
 
+export const hasPanel = id => Boolean(panels.of(id) || panels.parcels.lines.has(id))
 const here = panel => {
     if (!panels.of(panel)) throw new Refusal(404, "This panel isn't open any more.")
     return panel
@@ -70,7 +71,9 @@ const attribute = value =>
         .replaceAll("'", "&#39;")
         .replaceAll("<", "&lt;")
 
-async function openPanel(request, response, match, { session, folder }) {
+async function openPanel(request, response, match, { session, folder, near }) {
+    // Only for a session on another machine, whose container is to open it (server/main.js).
+    if (near !== undefined) throw new Refusal(404, "This session isn't known any more.")
     const place = session ? everything().sessions.find(({ id }) => id === session)?.folder : folder
     if (!place || !existsSync(place)) throw new Refusal(404, "The folder of this session doesn't exist any more.")
     sendJson(response, 200, await panels.open({ session, folder: place }))
@@ -102,7 +105,7 @@ function sendParcel(request, response, [, id]) {
 export const PANEL_API = [
     ["GET", new RegExp(`^/api/parcels/${PANEL}$`), sendParcel],
     ["GET", /^\/api\/panels$/, (request, response) => sendJson(response, 200, panels.list())],
-    ["POST", /^\/api\/panels$/, openPanel],
+    ["POST", /^\/api\/panels$/, openPanel, { ids: ({ session, near }) => [near ?? session] }],
     [
         "POST",
         new RegExp(`^/api/panels/${PANEL}/message$`),

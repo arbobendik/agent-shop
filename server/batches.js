@@ -181,6 +181,7 @@ export async function readBatches() {
     })
 }
 // A job of a click that never came through isn't one.
+export const hasBatch = id => batches.has(id)
 export const wasStarted = ({ batch, step }) => !batch || step !== "queued" || batches.has(batch)
 
 // Afterwards: what ended in the moment in which the service did is caught up on.

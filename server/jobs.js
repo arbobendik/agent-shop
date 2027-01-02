@@ -102,6 +102,7 @@ const goOn = job => attempt(`Job ${job.kind} of ${job.name}`, () => kinds.get(jo
 
 // The job a session has now, or null; a failed one is only the last one.
 export const lastJobOf = id => open.get(id) ?? null
+export const hasJob = id => [...open.values()].some(job => job.id === id)
 export const jobOf = id => lastJobOf(id)?.step === "failed" ? null : lastJobOf(id)
 
 // Being deleted or waiting for it, by whatever click.

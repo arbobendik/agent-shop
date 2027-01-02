@@ -24,6 +24,8 @@ export async function answerInTime(response, work) {
     sendJson(response, 200, { underway: key })
 }
 
+export const hasOutcome = key => outcomes.has(key)
+
 // Asked by a page that may have missed it on its stream: {outcome}, null while it isn't known.
 export function sendOutcome(request, response, [, key]) {
     if (!outcomes.has(key)) throw new Refusal(404, "Nobody knows any more what became of this.")

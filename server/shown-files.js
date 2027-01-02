@@ -107,6 +107,8 @@ export class ShownFile {
     }
 }
 
+export const isShown = id => shown.has(id)
+
 // SVG is only ever a picture: opened as a page of its own, it would be a document.
 export async function sendShownFile(request, response, [, id]) {
     const file = shown.get(id), type = file && typeOf(file.path)

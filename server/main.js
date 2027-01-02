@@ -5,27 +5,29 @@ import { createServer } from "node:http"
 import { extname, join } from "node:path"
 import { sendBackground } from "./backgrounds.js"
 import { sendLists } from "./batch-lists.js"
-import { callOffBatch, closeBatch, readBatches, resumeBatches, startBatch, wasStarted } from "./batches.js"
+import { callOffBatch, closeBatch, hasBatch, readBatches, resumeBatches, startBatch, wasStarted } from "./batches.js"
+import { ownerOf, setHere } from "./containers.js"
 import { sendConversation } from "./conversation.js"
 import { FRAMES_PORT, PORT } from "./config.js"
 import "./copy.js"
 import { sendFixedText, tellFixedText } from "./fixed-texts.js"
 import { answerJob, startCopy, startSwap } from "./job-requests.js"
-import { callOff, resumeJobs } from "./jobs.js"
+import { callOff, hasJob, resumeJobs } from "./jobs.js"
 import { resumeKept, takeBack } from "./kept.js"
 import { sendHisText } from "./messages.js"
-import { sendOutcome } from "./outcomes.js"
+import { hasOutcome, sendOutcome } from "./outcomes.js"
 import { changeParent } from "./parents.js"
+import { passOn } from "./pass-on.js"
 import { apiRefusal, COMMON_HEADERS, failureOf, LARGEST_BODY, readBody, Refusal, rightHost, sendJson } from "./requests.js"
 import { sendSeenPicture } from "./seen.js"
-import { allowed, environment, everything, onChange } from "./sessions.js"
-import { openShownFile, sendShownFile, sendShownText } from "./shown-files.js"
+import { allowed, environment, everything, known, onChange } from "./sessions.js"
+import { isShown, openShownFile, sendShownFile, sendShownText } from "./shown-files.js"
 import { setViews, streamEvents } from "./streams.js"
 import { endIfDoubtful } from "./test-home.js"
 import { start } from "./watch.js"
 import { startWipe } from "./wipe.js"
 import { sendWipeList } from "./wipe-list.js"
-import { PANEL_API, PANEL_FRAMES, renewPanels, startPanels } from "../panel/routes.js"
+import { hasPanel, PANEL_API, PANEL_FRAMES, renewPanels, startPanels } from "../panel/routes.js"
 
 const PAGE = join(import.meta.dirname, "..", "page")
 const SECRET = randomBytes(32).toString("base64url")
@@ -42,7 +44,8 @@ const PAGE_HEADERS = {
 }
 const readIfThere = file => readFile(file).then(content => content, error => ["ENOENT", "EISDIR", "ENOTDIR"].includes(error.code) ? null : Promise.reject(error))
 
-// [method, path, answer(request, response, match, body), {largest: bytes of the body, needs: the switch that allows it}].
+// [method, path, answer(request, response, match, body), {largest: bytes of the body, needs: the switch that allows it,
+// ids(body): the sessions it is about where the path names none, isOurs: whatever is about a session of another machine, too}].
 // Everything else is refused.
 const API = [
     ["GET", /^\/api\/events$/, streamEvents],
@@ -56,9 +59,9 @@ const API = [
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/wipe$/, startWipe, { needs: "buttons" }],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/copy$/, startCopy, { needs: "buttons" }],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/swap$/, startSwap, { needs: "buttons" }],
-    ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/parent$/, changeParent, { needs: "buttons" }],
-    ["POST", /^\/api\/batches\/list$/, sendLists],
-    ["POST", /^\/api\/batches$/, startBatch, { needs: "buttons" }],
+    ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/parent$/, changeParent, { needs: "buttons", isOurs: true }],
+    ["POST", /^\/api\/batches\/list$/, sendLists, { ids: ({ ids }) => [ids].flat() }],
+    ["POST", /^\/api\/batches$/, startBatch, { needs: "buttons", ids: ({ sessions }) => [sessions].flat().map(session => session?.id) }],
     ["POST", /^\/api\/batches\/([0-9a-f-]{36})\/cancel$/, callOffBatch, { needs: "buttons" }],
     ["DELETE", /^\/api\/batches\/([0-9a-f-]{36})$/, closeBatch],
     ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/cancel$/, callOff, { needs: "buttons" }],
@@ -90,10 +93,15 @@ async function answer(request, response, port) {
     const refusal = isApi ? apiRefusal(request, PORT, SECRET) : null
     if (refusal) throw new Refusal(403, refusal)
     const path = request.url.split("?")[0]
-    const [, form, handle, { largest = LARGEST_BODY, needs = null } = {}] = (isApi ? API : FRAMES).find(([method, form]) => method === request.method && form.test(path)) ?? []
+    const [, form, handle, { largest = LARGEST_BODY, needs = null, ids = null, isOurs = false } = {}] = (isApi ? API : FRAMES).find(([method, form]) => method === request.method && form.test(path)) ?? []
     if (!handle) throw new Refusal(404, "There is nothing here.")
     if (needs && !allowed[needs]) throw new Refusal(403, `Read-only for now: "${needs}" isn't switched on in the service's settings.`)
-    await handle(request, response, path.match(form), request.method === "POST" ? await readBody(request, largest) : null)
+    const match = path.match(form), owner = isApi && !isOurs ? ownerOf(match[1]) : null
+    if (owner) return passOn(request, response, owner)
+    const body = request.method === "POST" ? await readBody(request, largest) : null, owners = ids ? [...new Set(ids(body).map(ownerOf))] : []
+    if (owners.length > 1) throw new Refusal(400, "These sessions aren't all on the same machine.")
+    if (owners[0]) return passOn(request, response, owners[0], body)
+    await handle(request, response, match, body)
 }
 
 function serve(port) {
@@ -104,6 +112,7 @@ function serve(port) {
     })).listen(port, "127.0.0.1")
 }
 
+setHere(id => [known, hasPanel, hasJob, hasBatch, hasOutcome, isShown].some(has => has(id)))
 startPanels()
 await start(() => endIfDoubtful(environment))
 onChange(({ type }) => type === "sessions" && endIfDoubtful(environment))
