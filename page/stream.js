@@ -40,7 +40,7 @@ async function find(key) {
 }
 
 // The service's answer as an object; one with `error`, a plain sentence, when it refused (then with `isRefused`, too) or didn't
-// answer (`isAway`).
+// answer (`isAway`), or the other machine didn't (`isCut`).
 export async function call(method, path, body) {
   let answer = await ask(method, path, body);
   // That of another machine can be under way there, too.

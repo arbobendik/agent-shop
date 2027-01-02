@@ -8,6 +8,8 @@ const FOR_THE_SERVICE = ["panel", "frameReady", "state", "draft"];
 const panels = new Map();
 // Where he reads in each chat, for its next window; also over a reload of the page and in another panel.
 const placeOf = (chat) => `place ${chat}`;
+// A frame that loads says so at once; one whose page or script didn't come never does.
+const SPEAKS_WITHIN_MS = 2000;
 // What he has typed there and the service hasn't got yet, because it is away for an update: also for the next window.
 const typedOf = (chat) => `typed ${chat}`;
 
@@ -32,7 +34,9 @@ export function createPanel({ panel, url }, { chat, place, onReady, onLoaded, on
   let receiving = Promise.resolve();
   let view = null;
   async function send(data, typed) {
-    const { error } = await call("POST", `/api/panels/${panel}/message`, data);
+    const { error, isCut, isAway } = await call("POST", `/api/panels/${panel}/message`, data);
+    // The view sends nothing twice and would wait for the answer for ever. What he types is kept anyway.
+    if ((isCut || isAway) && data.type !== "draft") self.cutAt ??= Date.now();
     if (data.type === "draft" && !error && sessionStorage.getItem(typed) === data.draft) sessionStorage.removeItem(typed);
     // It didn't arrive: back into the message box, of this window or the next one.
     const words = error && hisWords(data);
@@ -71,7 +75,7 @@ export function createPanel({ panel, url }, { chat, place, onReady, onLoaded, on
   }
   const answer = (said) => call("POST", `/api/panels/${panel}/tile`, said);
   const self = {
-    panel, url, origin, frame, heard, isThere: false, remove, answer,
+    panel, url, origin, frame, heard, isThere: false, cutAt: null, remove, answer,
     show: () => frame.classList.remove("waiting"),
     receive: (event) => (receiving = receiving.then(() => pass(event))),
     tile: (tile) => showAside(asides, tile, answer),
@@ -86,6 +90,9 @@ export function createPanel({ panel, url }, { chat, place, onReady, onLoaded, on
       return call("DELETE", `/api/panels/${panel}`);
     },
   };
+  frame.addEventListener("load", () => setTimeout(() => {
+    if (view === null) self.cutAt ??= Date.now();
+  }, SPEAKS_WITHIN_MS));
   place.append(asides, frame);
   panels.set(panel, self);
   return self;

@@ -13,6 +13,7 @@ const MOST_AWAITED = 20;
 const ASK_AGAIN_MS = 15_000;
 const PATIENCE_MS = 10_000;
 const LOST_AGAIN_MS = 60_000;
+const CUT_FOR_MS = 10_000;
 
 // The chats in the sidebar by session id: {tile, reader, panel}. Opening and closing one only concerns this page, never
 // the session. A further view that a panel opened has no reader and stands here by its panel.
@@ -105,7 +106,7 @@ function loadAnew(view) {
 }
 
 // How much this page has heard of each panel. After a break the service says how much there was: a chat that missed something
-// would wait for it for ever, so its window is loaded anew.
+// would wait for it for ever, so its window is loaded anew. So does one that couldn't say something itself (`cutAt`).
 let heard = new Map();
 export function noteHeard({ type, panel }) {
   if (["closed", "renewed"].includes(type)) heard.delete(panel);
@@ -114,7 +115,9 @@ export function noteHeard({ type, panel }) {
 export function compareHeard({ panels }) {
   const before = heard;
   heard = new Map(Object.entries(panels));
-  for (const view of [...views.values()]) if (view.panel && before.get(view.panel.panel) !== heard.get(view.panel.panel)) loadAnew(view);
+  // This also comes when another machine is heard again: the chats that it couldn't open then.
+  for (const [id, view] of [...views]) if (!view.panel && view.isCut && hasFull) askForPanel(id);
+  for (const view of [...views.values()]) if (view.panel && (view.panel.cutAt || before.get(view.panel.panel) !== heard.get(view.panel.panel))) loadAnew(view);
 }
 
 function replaceReader(view) {
@@ -161,10 +164,12 @@ function showPanel(view, answer) {
 async function askForPanel(id) {
   const view = views.get(id);
   view.askAt = Infinity;
+  view.isCut = false;
   if (!view.notice.isShown()) expect(view);
   const answer = await call("POST", "/api/panels", { session: id });
   view.askAt = Date.now() + ASK_AGAIN_MS;
   view.reason = answer.error;
+  view.isCut = Boolean(answer.isCut);
   if (answer.error) view.reader.say(answer.error);
   if (answer.panel && views.get(id) === view && !view.panel) showPanel(view, answer);
 }
@@ -291,6 +296,8 @@ export function showOpen(sessions, chat) {
     tile.facts.replaceChildren(...factItems(session));
     reader.show(session, chat);
     view.later.show(session, chat);
+    // Its machine was heard all the time, or is again and the page didn't see it.
+    if (view.panel?.cutAt && !session.away && Date.now() - view.panel.cutAt > CUT_FOR_MS) loadAnew(view);
     offerPanel(id, view, chat);
   }
 }
