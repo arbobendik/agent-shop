@@ -19,7 +19,7 @@ import { shownList } from "./woken.js"
 const BATCHES = join(SHOP_HOME, "batches")
 const DIGEST = /^[0-9a-f]{64}$/
 
-const batches = new Map() // id: {id, kind, at, members: [{id, name, state: "done", "off", "failed" or null, text}], owed: whose managers
+const batches = new Map() // id: {id, kind, to: where a move goes, at, members: [{id, name, state: "done", "off", "failed" or null, text}], owed: whose managers
 // haven't heard yet, told: sentences on who heard, text: the outcome, isClosed: he has read it, and it is only there for what is owed}
 
 const fileOf = id => join(BATCHES, `${id}.json`)
@@ -44,33 +44,39 @@ function describe(batch, member) {
     const { id, name, state, text } = member, job = state ? null : jobIn(batch, member)
     return { id, name, state: state ?? (job?.needs ? "asks" : job && isAtWork(job) ? "works" : "waits"), text: state ? text : job?.text ?? "" }
 }
-const show = batch => batch.isClosed || setBatch({ id: batch.id, kind: batch.kind, at: batch.at, isOver: batch.text !== null, text: batch.text, members: batch.members.map(member => describe(batch, member)) })
+const show = batch => batch.isClosed || setBatch({ id: batch.id, kind: batch.kind, to: batch.to, at: batch.at, isOver: batch.text !== null, text: batch.text, members: batch.members.map(member => describe(batch, member)) })
 onChange(({ type, job }) => type === "job" && batches.has(job.batch) && show(batches.get(job.batch)))
 
-// All begin, or none. Whether each one's list is still the one he saw is asked when its turn comes.
+// Several jobs with one click: all begin, or none. ones: {session, name and what its job needs}, in the order in which they go; more: what
+// the page needs of all; prepare(jobs, at): before the click counts, which is from the moment in which its file is there, also after a restart.
+export async function beginBatch(kind, ones, more = {}, prepare = async () => {}) {
+    const id = randomUUID(), at = Date.now(), batch = { id, kind, at, ...more, members: ones.map(({ session, name }) => ({ id: session, name, state: null, text: "" })), owed: [], told: [], text: null }
+    await newJobs(kind, ones.map((one, place) => ({ step: "queued", text: "Waits for its turn", ...one, batch: id, batchAt: at, place })), async jobs => {
+        await prepare(jobs, at)
+        await save(batch)
+        batches.set(id, batch)
+    })
+    show(batch)
+    return id
+}
+
+// Whether each one's list is still the one he saw is asked when its turn comes.
 export async function startBatch(request, response, match, { kind, sessions }) {
     const ids = checkedIds(kind, Array.isArray(sessions) ? sessions.map(session => session?.id) : null)
     if (kind !== "copy" && !sessions.every(({ digest, sharedAgentFolder }) => typeof digest === "string" && DIGEST.test(digest) && ["undefined", "boolean"].includes(typeof sharedAgentFolder))) throw new Refusal(400, "Each session needs the digest of the list that he saw.")
     const successors = ids.map(() => randomUUID())
     const unknown = ids.find(id => !sessionOfId(id))
     if (unknown) throw new Refusal(404, `Nothing was started: the session ${unknown} isn't known any more.`)
-    const id = randomUUID(), at = Date.now()
-    const members = ids.map(id => ({ id, name: sessionOfId(id).name, state: null, text: "" })), batch = { id, kind, at, members, owed: [], told: [], text: null }
-    const jobs = sessions.map(({ id: session, digest, sharedAgentFolder }, place) => ({
-        batch: id, batchAt: at, place, among: amongOf(kind, ids, place, successors), successor: successors[place], session, name: members[place].name, folder: sessionOfId(session).folder, digest, seenList: shownList(session, digest), sharedAgentFolder, takesAgent: sharedAgentFolder === true, step: "queued", text: "Waits for its turn",
-    }))
-    // From the moment in which its file is there the click counts, also after a restart.
-    await newJobs(kind, jobs, async jobs => {
+    const batch = await beginBatch(kind, sessions.map(({ id: session, digest, sharedAgentFolder }, place) => ({
+        among: amongOf(kind, ids, place, successors), successor: successors[place], session, name: sessionOfId(session).name, folder: sessionOfId(session).folder, digest, seenList: shownList(session, digest), sharedAgentFolder, takesAgent: sharedAgentFolder === true,
+    })), {}, async (jobs, at) => {
         // That one stops at its box when its turn comes, also when the deletion is over by then; the others go on.
         if (kind !== "wipe") for (const job of jobs) {
             const taker = await takerOf(job, at)
             if (taker) await saveJob(job, { taker })
         }
-        await save(batch)
-        batches.set(id, batch)
     })
-    show(batch)
-    sendJson(response, 200, { batch: id })
+    sendJson(response, 200, { batch })
 }
 
 // Closed, it stays until nobody is owed a notice any more.
@@ -147,6 +153,8 @@ async function settle(batch, job, { state, text }) {
     const member = batch.members.find(({ id }) => id === job.session)
     if (member.state) return
     Object.assign(member, { state, text })
+    // What a move left behind.
+    if (state === "done" && job.rest) batch.told.push(`${job.name}:${job.rest}`)
     if (state === "done" && job.kind === "wipe" && job.manager) batch.owed.push({ manager: job.manager, name: job.name, session: job.session, folder: job.folder })
     await keep(batch)
     show(batch)

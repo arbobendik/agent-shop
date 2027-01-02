@@ -9,7 +9,7 @@ import { rememberList } from "./woken.js"
 
 const MOST = 200
 const SESSION = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
-export const DONE = { wipe: "deleted", copy: "copied", swap: "swapped" }
+export const DONE = { wipe: "deleted", copy: "copied", swap: "swapped", move: "moved" }
 
 // People before their manager, and whoever works inside of another one's .agent before that one, so that the folder goes with the last
 // that needs it. Where both can't be, the first counts.
@@ -23,8 +23,9 @@ function inOrder(sessions) {
     return order
 }
 
-export function checkedIds(kind, ids) {
-    if (!Object.hasOwn(DONE, kind ?? "")) throw new Refusal(400, "This can't be done with several.")
+// kinds: those that the request is for; the lists of a move come one by one, see move-requests.js.
+export function checkedIds(kind, ids, kinds = ["wipe", "copy", "swap"]) {
+    if (!kinds.includes(kind)) throw new Refusal(400, "This can't be done with several.")
     if (!Array.isArray(ids) || !ids.length || ids.length > MOST || !ids.every(id => typeof id === "string" && SESSION.test(id))) throw new Refusal(400, `Between 1 and ${MOST} sessions are needed, each by its id.`)
     if (new Set(ids).size < ids.length) throw new Refusal(400, "One session is named twice.")
     return ids
