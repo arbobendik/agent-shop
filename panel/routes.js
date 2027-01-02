@@ -96,8 +96,10 @@ export const PANEL_API = [
         "POST",
         new RegExp(`^/api/panels/${PANEL}/message$`),
         (request, response, [, panel], said) => {
-            if (!FROM_FRAME.includes(said.type)) throw new Refusal(400, "A frame can't say this.")
-            panels.tell(here(panel), { type: "frame", said })
+            // Several of one frame, in their order: all of them or none.
+            const all = Array.isArray(said.together) ? said.together : [said]
+            if (!all.every(one => FROM_FRAME.includes(one?.type))) throw new Refusal(400, "A frame can't say this.")
+            for (const one of all) panels.tell(here(panel), { type: "frame", said: one })
             sendJson(response, 200, {})
         },
         { largest: LARGEST_MESSAGE },

@@ -1,6 +1,7 @@
 import { element, framesOf } from "/box.js";
 import { showAside } from "/asides.js";
 import { call } from "/stream.js";
+import { sendTogether } from "/together.js";
 
 // A frame says "loaded" when its conversation stands there.
 const FOR_THE_SERVICE = ["panel", "frameReady", "state", "draft"];
@@ -30,11 +31,9 @@ export function createPanel({ panel, url }, { chat, place, onReady, onLoaded, on
   const rights = isHere ? { allow: "clipboard-write; microphone" } : { allow: "clipboard-write", sandbox: "allow-scripts allow-same-origin" };
   const frame = element("iframe", { src: url, title: "Conversation", class: "waiting", ...rights });
   const asides = element("div", { class: "asides" });
-  let sending = Promise.resolve();
   let receiving = Promise.resolve();
   let view = null;
-  async function send(data, typed) {
-    const { error, isCut, isAway } = await call("POST", `/api/panels/${panel}/message`, data);
+  function noteSent(data, typed, { error, isCut, isAway }) {
     // The view sends nothing twice and would wait for the answer for ever. What he types is kept anyway.
     if ((isCut || isAway) && data.type !== "draft") self.cutAt ??= Date.now();
     if (data.type === "draft" && !error && sessionStorage.getItem(typed) === data.draft) sessionStorage.removeItem(typed);
@@ -44,11 +43,16 @@ export function createPanel({ panel, url }, { chat, place, onReady, onLoaded, on
     sessionStorage.setItem(typed, [words, sessionStorage.getItem(typed)].filter(Boolean).join("\n\n"));
     frame.contentWindow?.postMessage({ type: "panel", view, restore: words }, origin);
   }
+  const say = sendTogether(
+    (all) => call("POST", `/api/panels/${panel}/message`, all.length > 1 ? { together: all } : all[0]),
+    // The last first: what comes back is put before what stands in the message box.
+    (those, answer) => those.reverse().forEach(({ data, typed }) => noteSent(data, typed, answer)),
+  );
   function heard(data) {
     const typed = typedOf(chat());
     if (data.type === "draft") sessionStorage.setItem(typed, data.draft);
     // One after the other, so that they arrive in the order in which the frame sent them.
-    if (FOR_THE_SERVICE.includes(data.type)) sending = sending.then(() => send(data, typed));
+    if (FOR_THE_SERVICE.includes(data.type)) say({ data, typed });
     view = data.view ?? view;
     if (data.type === "frameReady") {
       const place = JSON.parse(sessionStorage.getItem(placeOf(chat())));
