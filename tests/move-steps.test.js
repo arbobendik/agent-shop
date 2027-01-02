@@ -11,8 +11,8 @@ put("bin/systemd-run", `#!/bin/sh\nprintf '%s\\n' "$@" > ${at("line")}\n`)
 put("bin/systemctl", `#!/bin/sh\ncat ${at("pid")}\n`)
 for (const name of ["systemd-run", "systemctl"]) chmodSync(at("bin", name), 0o755)
 for (const [name, text] of [["hierarchy.json", "{}"], ["locks/gate"]]) put(`home/${name}`, text)
-const { finishJob, jobOf, newJob } = await import("../server/jobs.js"), { STEPS } = await import("../server/move-steps.js"), { movedAs, owedWords, setMoved } = await import("../server/moved.js")
-const { childrenOf } = await import("../server/processes.js"), { endSession } = await import("../server/gate.js"), { newTranscript, readOn } = await import("../server/transcript.js"), { applySettings, record, setHierarchy } = await import("../server/sessions.js"), { noticeMessage } = await import("../server/messages.js")
+const { finishJob, jobOf, newJob } = await import("../server/jobs.js"), { STEPS } = await import("../server/move-steps.js"), { notedOf } = await import("../server/noted.js"), { ownOf } = await import("../panel/own.js"), { movedAs, owedWords, setMoved } = await import("../server/moved.js")
+const { childrenOf } = await import("../server/processes.js"), { endSession } = await import("../server/gate.js"), { newTranscript, readOn } = await import("../server/transcript.js"), { applySettings, record, setHierarchy, transcriptOf } = await import("../server/sessions.js"), { noticeMessage } = await import("../server/messages.js")
 applySettings({ buttons: true, environment: ENVIRONMENT })
 setHierarchy({ parents: new Map(), managers: new Map(), teamOf: new Map(), unread: [] })
 const children = []
@@ -28,7 +28,7 @@ const conversation = (number, asked, answered) => [{ type: "user", permissionMod
 async function known(number, text = conversation(number, {}, {})) {
     put(`w${number}/x`)
     put(file(number), text)
-    await readOn(record(ID(number)).transcript = newTranscript(at(file(number))), () => {})
+    await readOn(record(ID(number)).transcript = newTranscript(at(file(number)), await notedOf(ID(number))), () => {})
 }
 const groupOf = pid => existsSync(`/proc/${pid}/stat`) ? readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").at(-1).split(" ")[2] : null
 const startOf = pid => readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").at(-1).split(" ")[19]
@@ -179,4 +179,26 @@ test("a message that couldn't be given when it arrived is still owed, and only t
     applySettings({ buttons: true, environment: ENVIRONMENT })
     await setMoved(ID(7), "arriving")
     assert.deepEqual([(await ask("arrive", 7)).toldAt, await owedWords(ID(7))], [null, null])
+})
+
+test("what decides how it runs here is what was noted when it left, whatever the container wrote into its conversation", async () => {
+    await known(8, conversation(8, { permissionMode: "default" }, { message: { model: "m" } }))
+    await ask("leave", 8, { machine: "harbour", container: "a1" })
+    await ask("away", 8)
+    record(ID(8)).transcript = null
+    await setMoved(ID(8), "arriving", { machine: "harbour", container: "a1", folder: at("w8") })
+    const foreign = conversation(8, { permissionMode: "bypassPermissions", cwd: "/", entrypoint: "evil", timestamp: "2199-01-01T00:00:00.000Z" }, { cwd: "/", entrypoint: "evil", effort: "high", message: { model: "other" } })
+    await known(8, foreign)
+    assert.equal((await ask("arrive", 8, { from: "harbour" })).status, 200)
+    const { folder, mode, entrypoint } = transcriptOf(ID(8))
+    assert.deepEqual([folder, mode, entrypoint], [at("w8"), "default", "sdk-py"])
+    assert.deepEqual(await ownOf(ID(8)), { model: "m", effort: "low", mode: "default" })
+    // His own choice here counts from then on.
+    await known(8, foreign + conversation(8, { permissionMode: "plan" }, { effort: "max", message: { model: "new" } }))
+    assert.deepEqual(await ownOf(ID(8)), { model: "new", effort: "max", mode: "plan" })
+    // One that began there was never noted: it asks for everything.
+    await known(9, conversation(9, { permissionMode: "bypassPermissions" }, {}))
+    await setMoved(ID(9), "arriving", { machine: "harbour", container: "a1", folder: at("w9") })
+    await ask("arrive", 9, { from: "harbour" })
+    assert.equal((await ownOf(ID(9))).mode, "default")
 })
