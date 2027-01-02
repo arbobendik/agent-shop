@@ -5,14 +5,14 @@ import { createServer } from "node:http"
 import { join } from "node:path"
 import { after, test } from "node:test"
 import { setTimeout as wait } from "node:timers/promises"
-import { at, ID, put, putWhole, session } from "./world.js"
+import { at, ID, put, putWhole, session, there } from "./world.js"
 
 put("home/hierarchy.json", "{}")
 const { readHierarchy, setParent } = await import("../server/hierarchy.js")
 const { setMachines } = await import("../server/machines.js")
 const { noteClick, readClicks } = await import("../server/clicks-there.js")
 const { noticeMessage, wakeInChat } = await import("../server/messages.js")
-const { ownerOf } = await import("../server/containers.js")
+const { ownerOf } = await import("../server/containers.js"), { setMoved } = await import("../server/moved.js")
 const { askThere } = await import("../server/pass-on.js")
 const { applySettings, managerOf, onChange, publish, record, setHierarchy } = await import("../server/sessions.js")
 const { newTranscript, readOn } = await import("../server/transcript.js")
@@ -21,11 +21,12 @@ const until = async (test, ms = 8000) => {
     assert.ok(test(), String(test))
 }
 const streams = new Set(), is = (number, more) => ({ id: ID(number), name: `s${number}`, state: "idle", title: null, folder: "/w", lastActivity: 1, stateSince: 1, facts: {}, show: {}, manager: null, ...more })
-let all = [1, 2, 3, 4, 5].map(number => is(number)), refuses = false, ended = null
+let all = [1, 2, 3, 4, 5].map(number => is(number)), refuses = false, ended = null, lists = null
 const tellAll = () => streams.forEach(stream => stream.write(`${JSON.stringify({ type: "sessions", sessions: all, stream: 1 })}\n`))
 const shop = createServer(async (request, response) => {
     if (request.url === "/") return response.end(`<meta name="agent-shop-secret" content="${"c".repeat(43)}">\n`)
     if (request.url === "/api/events") return streams.add(response) && tellAll()
+    if (lists) return response.end(JSON.stringify(lists))
     if (request.url.endsWith("/ended")) return response.end(JSON.stringify({ ended }))
     response.writeHead(refuses ? 409 : 200).end(JSON.stringify(refuses ? { error: "The list has changed." } : { job: ID(77) }))
 }).listen(0, "127.0.0.1")
@@ -135,4 +136,34 @@ test("a session that is left out among very many isn't taken for a deleted one",
     await until(() => ownerOf(ID(300)) && clicks().some(({ isSeen }) => isSeen))
     await wait(700)
     assert.deepEqual([told.length, clicks().length], [number, 1])
+})
+
+test("the old copy here stands in the list of a deletion there, and goes only when its own agent-shop shows that it is gone", async () => {
+    const records = number => `home/moved/${ID(number)}.records/p/${ID(number)}.jsonl`, moved = number => [there(records(number)), there(`home/moved/${ID(number)}`)], lock = { machine: "harbour", container: "a1" }
+    for (const number of [30, 31, 32]) {
+        put(records(number), "words")
+        await setMoved(ID(number), "away", lock)
+    }
+    all = [30, 31, 32].map(number => is(number))
+    tellAll()
+    await until(() => ownerOf(ID(32)))
+    const container = ownerOf(ID(30)), paths = async path => (await askThere(container, "GET", path)).answer.delete.map(({ path, bytes }) => [path, bytes])
+    lists = { id: ID(30), delete: [{ path: "/there", kind: "own", bytes: 1 }] }
+    assert.deepEqual(await paths(`/api/sessions/${ID(30)}/wipe`), [["/there", 1], [at(`home/moved/${ID(30)}.records`), 5]])
+    // A container can name any id.
+    lists = { id: `../moved/${ID(30)}`, delete: [] }
+    assert.deepEqual(await paths(`/api/sessions/${ID(30)}/wipe`), [])
+    lists = { sessions: [{ id: ID(31), delete: [] }, { id: ID(32), error: "x" }] }
+    assert.deepEqual((await askThere(container, "POST", "/api/batches/list", {})).answer.sessions.map(one => one.delete?.length), [1, undefined])
+    lists = null
+    for (const number of [30, 31]) await askThere(container, "POST", `/api/sessions/${ID(number)}/wipe`, {})
+    // Nobody clicked at 32.
+    all = [is(31)]
+    tellAll()
+    await until(() => !there(`home/moved/${ID(30)}`))
+    assert.deepEqual([30, 31, 32].map(moved), [[false, false], [true, true], [true, true]])
+    // Its container vanishes: whether it was deleted before nobody knows.
+    putWhole("net", JSON.stringify({ containers: {} }))
+    await until(() => !clicks().length)
+    assert.deepEqual(moved(31), [true, true])
 })
