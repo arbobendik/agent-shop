@@ -53,11 +53,20 @@ function askToLookAgain(session, job) {
   dialog.fill(element("p", {}, job.text), element("p", {}, "The other side has all of it, so it can't go back by itself. Nothing is lost, and it never runs on both."));
 }
 
+// What each is now: {path, aside: where the new one lies, null when it was removed there, target: where it leads when it is a link}.
+export const changedLines = ({ count, files }) => [
+  ...files.flatMap(({ path, aside, target }) => (aside === null ? [`REMOVED THERE: ${path}`] : [`${target === null ? "Changed or new" : `Now a link to ${target}`}: ${path}`, `    the new one: ${aside}`])),
+  ...(count > files.length ? [`and ${count - files.length} more, which stay as they are whatever you choose`] : []),
+];
 function showChanged(session, job) {
-  const { count, paths } = job.notice;
-  const dialog = openDialog("These came back changed", "I have looked", () => answer(job, "notice", {}), { tone: "calm", leave: "Later", job });
-  dialog.fill(element("p", {}, `${session.name} is back. Programs on this computer run what these files say, git its hooks for example, and they aren't the same as before it left. Look at them before you work in its folder.`),
-    codeList([...paths, ...(count > paths.length ? [`and ${count - paths.length} more`] : [])]));
+  const ways = {
+    keep: { label: "All stays here as it is, and the new ones are left aside", doIt: "Leave them aside", tone: "calm" },
+    take: { label: "All of it becomes as it was there. What is here now is kept beside each as NAME.before-move", doIt: "Take them over", tone: "dangerous" },
+  };
+  const { node, chosen } = waysToGoOn(ways, (way) => dialog.offer(ways[way]));
+  const dialog = openDialog("These came back changed", ways.keep.doIt, () => answer(job, "notice", { take: chosen() === "take" }), { tone: "calm", leave: "Later", job });
+  dialog.fill(element("p", {}, `Programs on this computer do by themselves what these files say, git its hooks for example, and they aren't the same as before ${session.name} left. A removed one can have forbidden something. Look at them before it goes on here. Until you choose, it runs nowhere.`),
+    codeList(changedLines(job.notice)), node);
 }
 
 // What a job asks him: the words in the box, and the button below them with the popup it opens.

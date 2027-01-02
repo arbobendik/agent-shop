@@ -7,7 +7,7 @@ registerHooks({ resolve: (name, context, next) => next(name.startsWith("/") && n
 globalThis.location = { port: "9000" }
 globalThis.document = { querySelector: () => ({ content: "" }), addEventListener() {} }
 globalThis.addEventListener = () => {}
-const { present } = await import("../page/job.js"), { movesOf } = await import("../page/move.js")
+const { changedLines, present } = await import("../page/job.js"), { movesOf } = await import("../page/move.js")
 
 const machine = (name, more) => ({ name, isThere: true, canCarry: true, ...more }), labels = (session, ...machines) => Object.keys(movesOf({ machine: null, job: null, ...session }, machines))
 const shown = more => {
@@ -28,4 +28,10 @@ test("a move can be called off until the other side has it, and one that broke o
     assert.deepEqual([shown({ step: "arriving", handedOver: true }), shown({ step: "returning" })], [["Copying"], ["Copying"]])
     assert.deepEqual(shown({ step: "confirming", handedOver: true, needs: "again" }), ["Copying", "What now?"])
     assert.deepEqual([shown({ step: "failed", handedOver: true, error: "Broke off." }), shown({ step: "failed", error: "Broke off." })], [["Broke off.", "Go on"], ["Broke off."]])
+})
+
+test("what came home changed is listed with where the new one lies, and what was removed there is named as that", () => {
+    const files = [{ path: "/w/.git/config", aside: "/a/config", target: null }, { path: "/w/.git", aside: "/a/git", target: "/else" }, { path: "/w/.claude/settings.json", aside: null, target: null }]
+    assert.deepEqual(changedLines({ count: 4, files }), ["Changed or new: /w/.git/config", "    the new one: /a/config", "Now a link to /else: /w/.git", "    the new one: /a/git",
+        "REMOVED THERE: /w/.claude/settings.json", "and 1 more, which stay as they are whatever you choose"])
 })
