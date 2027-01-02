@@ -123,7 +123,7 @@ test("files of the extension come from here where its version is installed, and 
         let text = ""
         await answer.forEach(chunk => text += chunk).catch(() => text = "broke off")
         resolve([answer.statusCode, /immutable/.test(answer.headers["cache-control"]), ["from here", "broke off"].includes(text) ? text : text.startsWith("127.0.0.1") ? "from there" : "", answer.headers["content-security-policy"] ?? ""])
-    })), only = `frame-ancestors http://127.0.0.1:${PORT}`, there = `${frames}.localhost`
+    }).on("error", () => resolve([0, false, "broke off", ""]))), only = `frame-ancestors http://127.0.0.1:${PORT}`, there = `${frames}.localhost`
     put(`desk/.vscode-oss/extensions/${extension("2.0.0").split("/")[2]}/webview/index.js`, "from here")
     for (const host of ["127.0.0.1", there]) assert.deepEqual((await frame(host, extension("2.0.0"))).slice(0, 3), [200, true, "from here"])
     assert.equal((await frame(there, extension("2.0.0")))[3], only)
