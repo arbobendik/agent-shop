@@ -9,7 +9,9 @@ import { setTimeout as wait } from "node:timers/promises"
 import { at, ID, put } from "./world.js"
 
 const { setMachines } = await import("../server/machines.js")
-const { publish, record } = await import("../server/sessions.js")
+const { changeParent } = await import("../server/parents.js")
+const { readHierarchy } = await import("../server/hierarchy.js")
+const { managerOf, publish, record, sessionOfId, setHierarchy } = await import("../server/sessions.js")
 const { streamEvents } = await import("../server/streams.js")
 const PROGRAM = [process.execPath, join(import.meta.dirname, "connect.js"), at("harbour")], TIMES = { answer: 30_000, between: 15_000, pause: 300, longest: 300, end: 300 }
 const until = async (test, ms = 5000) => {
@@ -97,12 +99,42 @@ test("of a container that names too much the living and the latest sessions stay
     await until(() => open.of(399).type === "gone")
 })
 
+test("who is above whom reaches over machines, by hand, by a team and by whoever started it there", async () => {
+    const here = number => {
+        record(ID(number)).transcript = { lastActivity: 1, folder: `/here${number}`, errors: [], failedTests: [], calls: new Map() }
+        publish(ID(number))
+    }, managerIs = (number, above) => until(() => open.of(number).session?.manager === (above && ID(above)))
+    here(20)
+    here(21)
+    await managerIs(1, null)
+    list({ a1: { port: a1.port, starters: { [ID(1)]: ID(20), [ID(20)]: ID(4) } }, a2: { port: a2.port } })
+    await managerIs(1, 20)
+    assert.equal(managerOf(ID(20)), null, "the list says nothing about a session of this machine")
+    put("teams/crew.txt", `a ${ID(1)}\nb ${ID(21)}\n`)
+    put("home/hierarchy.json", JSON.stringify({ teamsFolder: at("teams"), teams: { "crew.txt": ID(4) } }))
+    setHierarchy(await readHierarchy())
+    await Promise.all([managerIs(1, 4), managerIs(21, 4)])
+    assert.deepEqual([open.of(1).session.team, sessionOfId(ID(4))], ["crew", null])
+    const place = async (number, above) => {
+        await changeParent(null, { writeHead() {}, end() {} }, [null, ID(number)], { manager: ID(above) })
+        setHierarchy(await readHierarchy())
+    }
+    await place(4, 20)
+    await managerIs(4, 20)
+    await assert.rejects(place(20, 1), /stands above/)
+    await assert.rejects(place(20, 99), /must be a known session/)
+    a2.say({ type: "gone", id: ID(4) })
+    await Promise.all([managerIs(21, null), managerIs(1, 20)])
+    a2.say({ type: "session", session: is(4) })
+    await managerIs(21, 4)
+})
+
 test("while the machine is away its sessions stay as last heard, and it catches up when it is back", async () => {
     a1.sessions = [is(1, { name: "later" })]
     a1.secret = "other".padEnd(43, "x")
     process.kill(Number(readFileSync(at("harbour.pid"), "utf8")), "SIGKILL")
     await until(() => open.told.at(-1).machines?.[0].isThere === false)
-    assert.deepEqual([now().machines[0].isThere, seen().length], [false, 3])
+    assert.deepEqual([now().machines[0].isThere, seen().length], [false, 5])
     await until(() => open.of(1).session.name === "later")
     assert.equal(now().machines[0].isThere, true)
 })
