@@ -11,6 +11,7 @@ import { at, ENVIRONMENT, ID, put, root, session } from "./world.js"
 
 const SECRET = "c".repeat(43), PANEL = "11111111-0000-4000-8000-000000000001", KEY = "22222222-0000-4000-8000-000000000002", JOB = "44444444-0000-4000-8000-000000000004"
 const asked = [], streams = new Set(), is = (number, more) => ({ id: ID(number), name: `s${number}`, state: "idle", title: null, folder: "/w", lastActivity: 1, stateSince: 1, facts: {}, show: {}, ...more })
+let slow = 0 // how long its answers to what is shown take
 const ANSWERS = { "POST /api/panels": { panel: PANEL, url: "http://evil.example/" }, [`POST /api/sessions/${ID(1)}/say`]: { underway: KEY }, [`POST /api/sessions/${ID(1)}/copy`]: { job: ID(9) } }
 const shop = createServer(async (request, response) => {
     const { method, url, headers } = request
@@ -21,6 +22,7 @@ const shop = createServer(async (request, response) => {
     asked.push({ what: `${method} ${url}`, body, headers })
     if (url.endsWith("/hang")) return
     if (url.endsWith("/slow")) await wait(400)
+    if (url.endsWith("/views")) await wait(slow)
     response.writeHead(url.endsWith("/slow") ? 409 : 200, { "content-type": "text/html", "set-cookie": "a=b" }).end(JSON.stringify(ANSWERS[`${method} ${url}`] ?? { from: "there", body }))
 })
 // Its frames, at the next port as everywhere.
@@ -148,8 +150,28 @@ test("a container hears once what all pages show of it, and each page hears only
     // Its agent-shop starts again and knows nothing of it.
     streams.forEach(stream => stream.destroy())
     streams.clear()
-    await until(() => views().length === 4)
-    assert.deepEqual(views()[3], views()[2])
+    await until(() => views().length === 4 && told.at(-1).type === "missed")
+    assert.deepEqual([views()[3], of(first, "missed")], [views()[2], [{ type: "missed", id: ID(1) }]])
+})
+
+test("a file that is closed and opened again within one slow answer is told of again, and endless entries are fetched together", async () => {
+    const name = path => `${ID(1)}:${path}`, tell = event => streams.forEach(stream => stream.write(`${JSON.stringify(event)}\n`)), views = () => asked.filter(({ what }) => what === "POST /api/streams/7/views"), files = () => told.filter(({ type, path }) => type === "file" && path === name("/w/a.png"))
+    tell({ type: "file", path: "/w/a.png", id: "33333333-0000-4000-8000-000000000003", version: 2 })
+    await until(() => files().at(-1)?.version === 2)
+    const before = files().length, asks = views().length
+    slow = 300
+    await first.show({ sessions: [ID(1)], files: [name("/w/a.png"), name("/w/b.png")] })
+    await first.show({ sessions: [ID(1)], files: [name("/w/b.png")] })
+    await first.show({ sessions: [ID(1)], files: [name("/w/a.png"), name("/w/b.png")] })
+    await until(() => files().length === before + 1)
+    assert.equal(files().at(-1).version, 2)
+    await wait(700)
+    slow = 0
+    assert.equal(views().length, asks + 1)
+    for (let index = 0; index < 300; index++) tell({ type: "entry", id: ID(1), entry: { key: index, text: "x" } })
+    tell({ type: "title", panel: PANEL, title: "after the entries" })
+    await until(() => told.at(-1).title === "after the entries")
+    assert.ok(told.filter(({ type }) => type === "entry").length <= 101)
 })
 
 test("its manager is set here, several at once must be of one place, and the switches of this service count", async () => {
