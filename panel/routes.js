@@ -1,10 +1,10 @@
 // The panels' part of the service's addresses, in the form of the tables in server/main.js.
 import { existsSync } from "node:fs"
-import { readFile } from "node:fs/promises"
-import { extname, join } from "node:path"
-import { installedExtension, viewFile } from "./extension.js"
+import { join } from "node:path"
+import { installedExtension } from "./extension.js"
 import { draftsFile, Memory } from "./memory.js"
 import { Panels } from "./panels.js"
+import { extensionFileAt, lastingFor, sendFile } from "./view-files.js"
 import { PORT, SHOP_HOME } from "../server/config.js"
 import { wakeInChat } from "../server/messages.js"
 import { COMMON_HEADERS, Refusal, sendJson } from "../server/requests.js"
@@ -17,14 +17,6 @@ const FROM_FRAME = ["panel", "frameReady", "state", "draft"]
 // What he does with something shown above or beside the chat.
 const TILE_ACTIONS = ["answer", "run", "edit", "close"]
 const FRAME_FILES = ["frame.js", "frame.css"]
-const TYPES = {
-    ".js": "text/javascript; charset=utf-8",
-    ".css": "text/css; charset=utf-8",
-    ".svg": "image/svg+xml",
-    ".png": "image/png",
-    ".jpg": "image/jpeg",
-    ".woff2": "font/woff2",
-}
 const NONCE = /script-src 'nonce-([\w+/=-]+)'/
 const FRAME_HEADERS = {
     ...COMMON_HEADERS,
@@ -86,14 +78,8 @@ async function sendFrame(request, response, [, panel]) {
     response.end(html.replace("<head>", '<head><link rel="stylesheet" href="/panel-files/frame.css">').replace("<body>", "<body>" + script))
 }
 
-async function sendFile(request, response, [, area, name]) {
-    const own = FRAME_FILES.includes(name) ? join(import.meta.dirname, name) : null
-    const file = area === "panel-files" ? own : viewFile(name)
-    const type = TYPES[extname(name)]
-    if (!file || !type || !existsSync(file)) throw new Refusal(404, "There is nothing here.")
-    response.writeHead(200, { ...COMMON_HEADERS, "content-type": type })
-    response.end(await readFile(file))
-}
+const sendOwnFile = (request, response, [, name]) => sendFile(response, FRAME_FILES.includes(name) ? join(import.meta.dirname, name) : null)
+const sendExtensionFile = (request, response, [address]) => sendFile(response, extensionFileAt(address), lastingFor(address))
 
 function sendParcel(request, response, [, id]) {
     const line = panels.parcels.fetch(id)
@@ -136,5 +122,6 @@ export const PANEL_API = [
 ]
 export const PANEL_FRAMES = [
     ["GET", new RegExp(`^/panel/${PANEL}$`), sendFrame],
-    ["GET", /^\/(panel-files|extension)\/(.+)$/, sendFile],
+    ["GET", /^\/panel-files\/(.+)$/, sendOwnFile],
+    ["GET", /^\/extension\/.+$/, sendExtensionFile],
 ]

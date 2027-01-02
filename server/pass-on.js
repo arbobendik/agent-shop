@@ -4,6 +4,7 @@ import { noteClick } from "./clicks-there.js"
 import { PORT } from "./config.js"
 import { answerWithStatus } from "./outcomes.js"
 import { COMMON_HEADERS, Refusal } from "./requests.js"
+import { extensionFileAt, lastingFor, sendFile } from "../panel/view-files.js"
 
 const JSON_TYPE = { "content-type": "application/json" }
 // These come from the container; it could do more with others, such as setting cookies for all of them.
@@ -45,13 +46,16 @@ function answerFor(container, { status, answer }) {
 export async function passFrame(request, response, container) {
     // A worker would stay in his browser, also when the container is gone.
     if (request.method !== "GET" || request.headers["service-worker"]) throw new Refusal(403, "This isn't given to a frame.")
+    const file = extensionFileAt(request.url), ancestors = `frame-ancestors http://127.0.0.1:${PORT}`
+    // The same version is here: nothing has to come over the connection.
+    if (file) return sendFile(response, file, { ...lastingFor(request.url), "content-security-policy": ancestors })
     const { stream, head, body } = container.request({ ":method": "GET", ":path": request.url, "x-port": "9001", "sec-fetch-dest": request.headers["sec-fetch-dest"] ?? "empty" })
     stream.end()
     const headers = await head ?? container.fails("didn't answer")
     const rules = (headers["content-security-policy"] ?? "").split(";").filter(rule => rule.trim() && !/^\s*frame-ancestors\b/i.test(rule))
     response.writeHead(headers[":status"], {
         ...COMMON_HEADERS, ...Object.fromEntries(FRAME_HEADERS.filter(name => headers[name]).map(name => [name, headers[name]])),
-        "content-security-policy": [...rules, `frame-ancestors http://127.0.0.1:${PORT}`].join(";"),
+        ...headers[":status"] === 200 && lastingFor(request.url), "content-security-policy": [...rules, ancestors].join(";"),
     })
     await pipeline(body, response).catch(() => response.destroy())
 }

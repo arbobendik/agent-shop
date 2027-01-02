@@ -36,7 +36,7 @@ put("home/hierarchy.json", "{}")
 put("net", JSON.stringify({ containers: { a1: { port: shop.address().port } } }))
 const settings = more => put("home/settings.json", JSON.stringify({ chat: true, buttons: true, environment: ENVIRONMENT, machines: { harbour: { connect: [process.execPath, join(import.meta.dirname, "connect.js"), at("net")] } }, ...more }))
 settings()
-const service = spawn(process.execPath, [join(import.meta.dirname, "../server/main.js")], { stdio: "ignore", env: { ...process.env, AGENT_SHOP_HOME: join(root, "home"), AGENT_SHOP_PORT: PORT } })
+const service = spawn(process.execPath, [join(import.meta.dirname, "../server/main.js")], { stdio: "ignore", env: { ...process.env, HOME: join(root, "desk"), AGENT_SHOP_HOME: join(root, "home"), AGENT_SHOP_PORT: PORT } })
 after(() => {
     service.kill("SIGKILL")
     shop.close()
@@ -110,6 +110,22 @@ test("a container opens only so many chats and files on the page", async () => {
     streams.forEach(stream => stream.write(`${JSON.stringify({ type: "opened", panel: PANEL, title: "x" })}\n`.repeat(200) + `${JSON.stringify({ type: "title", panel: PANEL, title: "after" })}\n`))
     await until(() => told.at(-1).title === "after")
     assert.equal(told.filter(({ type }) => type === "opened").length, 30)
+})
+
+test("files of the extension come from here where its version is installed, and only they stay in the browser", async () => {
+    const extension = version => `/extension/anthropic.claude-code-${version}-linux-x64/webview/index.js`, { frames } = told.flatMap(event => event.sessions ?? [event.session]).find(session => session?.id === ID(1))
+    const frame = (host, path) => new Promise(resolve => get({ host: "127.0.0.1", port: PORT + 1, path, headers: { host: `${host}:${PORT + 1}` } }, async answer => {
+        let text = ""
+        for await (const chunk of answer) text += chunk
+        resolve([answer.statusCode, /immutable/.test(answer.headers["cache-control"]), text === "from here" ? text : text.startsWith("127.0.0.1") ? "from there" : "", answer.headers["content-security-policy"] ?? ""])
+    })), only = `frame-ancestors http://127.0.0.1:${PORT}`, there = `${frames}.localhost`
+    put(`desk/.vscode-oss/extensions/${extension("2.0.0").split("/")[2]}/webview/index.js`, "from here")
+    for (const host of ["127.0.0.1", there]) assert.deepEqual((await frame(host, extension("2.0.0"))).slice(0, 3), [200, true, "from here"])
+    assert.equal((await frame(there, extension("2.0.0")))[3], only)
+    assert.deepEqual(await frame(there, extension("1.0.0")), [200, true, "from there", only])
+    assert.deepEqual((await frame("127.0.0.1", extension("1.0.0"))).slice(0, 2), [404, false])
+    for (const path of ["/panel/x", "/panel-files/frame.js", "/extension/a.js", `${extension("1.0.0")}?x`, extension("1.0.0").replace("webview/", "webview/../"), extension("1.0.0").replace("webview", "other")]) assert.equal((await frame(there, path))[1], false, path)
+    assert.deepEqual((await frame("127.0.0.1", "/panel-files/frame.js")).slice(0, 2), [200, false])
 })
 
 test("the frames of a container have a name of their own, and no other name is served", async () => {
