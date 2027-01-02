@@ -1,13 +1,12 @@
 // A session whose container on another machine is gone before it came home. What it was when it left still lies here, so its box stands on
-// the page as one of this computer, and the owner can bring this copy back. Nothing else ever does that.
-import { carry } from "./carry.js"
+// the page as one of this computer, and the owner can bring this copy back or delete it (wipe.js). Nothing else ever does that.
 import { isGone, onLook } from "./containers.js"
+import { proveGone } from "./gone.js"
 import { jobOf } from "./jobs.js"
-import { inOrder } from "./move-steps.js"
 import { BACK } from "./move.js"
-import { bringBack, clearMoved, leftCopyOf, movedAs, oldCopyOf } from "./moved.js"
+import { bringBack, clearMoved, leftCopyOf, oldCopyOf } from "./moved.js"
 import { answerInTime } from "./outcomes.js"
-import { attempt, inTurn } from "./queue.js"
+import { attempt, inOrder, inTurn } from "./queue.js"
 import { Refusal } from "./requests.js"
 import { lockedIds, lockOf, publishAll, record, sessionOfId, setLost } from "./sessions.js"
 import { giveAnswer } from "./waiting.js"
@@ -27,8 +26,8 @@ async function look(id) {
         return setLost(id, { machine, since, canAsk: gone === true })
     }
     if (!shown.delete(id)) return
-    // Its container is there after all.
-    if (lockOf(id)) record(id).transcript = null
+    // Its container is there after all, or the copy was deleted.
+    if (lockOf(id) || !await oldCopyOf(id)) record(id).transcript = null
     setLost(id, null)
     publishAll()
 }
@@ -37,18 +36,12 @@ onLook(() => looking = looking.then(async () => {
     for (const id of new Set([...lockedIds(), ...shown])) await attempt(`The copy of ${id}`, () => look(id))
 }))
 
-// Refuses unless nobody else can have it. That a container isn't listed doesn't say that it is gone: its agent-shop may only not answer,
-// while the session runs. So the program that carries has to say so.
 async function mustBeGone(id) {
-    const gone = isGone(id), moved = await movedAs(id), job = jobOf(id)
+    const job = jobOf(id)
     if (job && !job.canGoBack) throw new Refusal(409, `A ${job.kind} of this session is running.`)
-    if (gone === null) throw new Refusal(502, `${moved.machine} can't be reached now, so nobody knows whether the session runs there.`)
-    if (!gone || moved?.state !== (job ? "leaving" : "away")) throw new Refusal(409, "The container of this session isn't gone, or nobody can be sure of it yet. Look again in a minute.")
-    const { machine, container, folder } = moved, unknown = why => `Nobody can say whether the container ${container} on ${machine} still exists, so the session stays locked. ${why}`
-    const said = await carry(machine, "check", { session: id, to: "here", container, folder, paths: [] }).catch(({ message }) => Promise.reject(new Refusal(502, unknown(message))))
-    if (said.gone !== true) throw new Refusal(409, `The container ${container} still exists on ${machine}, although it isn't listed. The session may run in it, so it stays locked here.`)
-    // The answer took its time.
-    if (isGone(id) !== true) throw new Refusal(409, unknown("Something has changed there meanwhile."))
+    const moved = await proveGone(id, job ? "leaving" : "away")
+    // He can have clicked on X while the machine was asked.
+    if (jobOf(id) !== job) throw new Refusal(409, "Something else has begun with this session meanwhile.")
     return moved
 }
 
