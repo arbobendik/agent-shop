@@ -26,7 +26,7 @@ export function sourceFor(id, to) {
 async function moveList(id, to) {
     const about = sourceFor(id, to)
     const list = await askSide(about, "source", "list").catch(error => Promise.reject(error instanceof Away ? new Refusal(502, error.message) : error))
-    const { bytes, free, seconds, refusals = [], stays = [] } = await carry(about.machine, "check", await loadOf(about, list)).catch(({ message }) => ({ refusals: [message] }))
+    const { bytes, free, seconds, refusals = [], stays = [] } = await loadOf(about, list).then(load => carry(about.machine, "check", load)).catch(({ message }) => ({ refusals: [message] }))
     return { id, name: about.name, machine: about.machine, to, folder: list.folder, state: list.state, jobs: list.jobs, keep: list.keep, bytes, free, seconds, refusals, stays }
 }
 const targetIn = url => new URL(url, "http://127.0.0.1").searchParams.get("to") || null
