@@ -1,0 +1,100 @@
+// What a session does on its own side when it moves to another machine, with processes that only look like Claude Code.
+import assert from "node:assert/strict"
+import { spawn } from "node:child_process"
+import { chmodSync, existsSync, readdirSync, readFileSync } from "node:fs"
+import { after, test } from "node:test"
+import { setTimeout as wait } from "node:timers/promises"
+import { at, ENVIRONMENT, ID, put, startLineOf, there } from "./world.js"
+
+// Instead of systemd: with which variables it was asked is written down, and the process is the one that the test names.
+put("bin/systemd-run", `#!/bin/sh\nprintf '%s\\n' "$@" > ${at("line")}\n`)
+put("bin/systemctl", `#!/bin/sh\ncat ${at("pid")}\n`)
+for (const name of ["systemd-run", "systemctl"]) chmodSync(at("bin", name), 0o755)
+for (const [name, text] of [["hierarchy.json", "{}"], ["locks/gate"]]) put(`home/${name}`, text)
+const { finishJob, jobOf, newJob } = await import("../server/jobs.js"), { STEPS } = await import("../server/move-steps.js"), { movedAs, setMoved } = await import("../server/moved.js")
+const { newTranscript, readOn } = await import("../server/transcript.js"), { applySettings, record, setHierarchy } = await import("../server/sessions.js")
+applySettings({ buttons: true, environment: ENVIRONMENT })
+setHierarchy({ parents: new Map(), managers: new Map(), teamOf: new Map(), unread: [] })
+const children = []
+after(() => {
+    // With what they left running.
+    for (const { pid } of children) if (readdirSync("/proc").some(name => /^\d+$/.test(name) && groupOf(name) === String(pid))) process.kill(-pid, "SIGKILL")
+    setTimeout(process.exit, 500).unref()
+})
+
+const file = number => `claude/projects/p/${ID(number)}.jsonl`
+const conversation = (number, asked, answered) => [{ type: "user", permissionMode: "bypassPermissions", ...asked, message: { role: "user", content: "x" } }, { type: "assistant", effort: "low", ...answered, message: { model: "m", stop_reason: "end_turn", content: [{ type: "text", text: "y" }], ...answered.message } }]
+    .map(entry => `${JSON.stringify({ sessionId: ID(number), cwd: at(`w${number}`), timestamp: new Date().toISOString(), entrypoint: "sdk-py", ...entry })}\n`).join("")
+async function known(number, text = conversation(number, {}, {})) {
+    put(`w${number}/x`)
+    put(file(number), text)
+    await readOn(record(ID(number)).transcript = newTranscript(at(file(number))), () => {})
+}
+const groupOf = pid => existsSync(`/proc/${pid}/stat`) ? readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").at(-1).split(" ")[2] : null
+const startOf = pid => readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").at(-1).split(" ")[19]
+// One with a process of its own that goes on in the background.
+async function living(number, status) {
+    const child = spawn("sh", ["-c", "sleep 311 & wait", "x"], { argv0: "claude", cwd: at(`w${number}`), stdio: "ignore", detached: true })
+    children.push(child)
+    await new Promise(resolve => child.once("spawn", resolve))
+    await startLineOf(child.pid, "x")
+    put(`claude/sessions/${child.pid}.json`, JSON.stringify({ pid: child.pid, procStart: startOf(child.pid), sessionId: ID(number), cwd: at(`w${number}`), startedAt: 1, name: "one", status }))
+    return child
+}
+const isOver = pid => !existsSync(`/proc/${pid}`) || /\) Z /.test(readFileSync(`/proc/${pid}/stat`, "utf8"))
+async function until(look) {
+    for (const end = Date.now() + 5000; Date.now() < end;) {
+        const found = await look()
+        if (found?.length) return found
+        await wait(20)
+    }
+    throw new Error("It didn't happen in time.")
+}
+const ask = (step, number, body = {}) => STEPS[step](ID(number), body).then(answer => ({ status: 200, ...answer }), ({ status, message }) => ({ status, error: message }))
+
+test("it leaves only between two turns, with everything of its own that he has seen, and is locked from then on", async () => {
+    await known(1)
+    const busy = await living(1, "busy")
+    assert.equal((await ask("leave", 1)).isBusy, "it")
+    put(`claude/sessions/${busy.pid}.json`, readFileSync(at(`claude/sessions/${busy.pid}.json`), "utf8").replace("busy", "idle"))
+    await until(async () => (await ask("list", 1)).jobs)
+    const list = await ask("list", 1), [{ pid, command }] = list.jobs
+    assert.deepEqual([list.moved, list.folder, command, list.paths.map(({ path }) => path)], [null, at("w1"), "sleep 311", [at(file(1))]])
+    const refused = await ask("leave", 1, { machine: "harbour" })
+    assert.deepEqual([refused.unseen, await movedAs(ID(1))], [["sleep 311"], null])
+    for (const _ of [1, 2]) {
+        const { moved, jobs } = await ask("leave", 1, { machine: "harbour", container: "a1", seen: ["sleep 311"] })
+        assert.deepEqual([moved.state, moved.machine, moved.ended, jobs], ["leaving", "harbour", ["sleep 311"], []])
+        assert.ok(isOver(pid))
+    }
+})
+
+test("before the other side has it, it can stay; afterwards its records lie aside", async () => {
+    assert.equal((await ask("stay", 1)).status, 200)
+    assert.deepEqual([await movedAs(ID(1)), there(file(1)), (await ask("away", 1)).status], [null, true, 409])
+    await ask("leave", 1, { machine: "harbour" })
+    for (const _ of [1, 2]) assert.equal((await ask("away", 1)).status, 200)
+    assert.deepEqual([(await movedAs(ID(1))).state, there(file(1)), (await ask("stay", 1)).status], ["away", false, 409])
+})
+
+test("a service that was ended in the middle of leaving still knows what was the session's own", async () => {
+    await known(4)
+    const { pid } = await living(4, "idle"), [job] = await until(async () => (await ask("list", 4)).jobs)
+    await setMoved(ID(4), "ending", { machine: "harbour", ended: [job.command], toEnd: [{ pid: job.pid, start: startOf(job.pid) }, { pid: job.pid, start: "1" }] })
+    process.kill(pid, "SIGKILL")
+    await until(() => isOver(pid) && [1])
+    const { moved } = await ask("leave", 4, { machine: "harbour" })
+    assert.deepEqual([moved.state, moved.ended, moved.toEnd, isOver(job.pid)], ["leaving", ["sleep 311"], [], true])
+})
+
+test("it doesn't leave while another job has it, or a session below it is at work", async () => {
+    await known(5)
+    await newJob("copy", { session: ID(5) })
+    assert.match((await ask("leave", 5)).error, /^A copy of this session is running\.$/)
+    assert.equal(await movedAs(ID(5)), null)
+    await finishJob(jobOf(ID(5)), "")
+    await living(5, "idle")
+    const [{ pid }] = await until(async () => (await ask("list", 5)).jobs)
+    put(`claude/sessions/${pid}.json`, JSON.stringify({ pid, procStart: startOf(pid), sessionId: ID(6), cwd: at("w5"), startedAt: 1, name: "helper", status: "busy" }))
+    assert.deepEqual([(await ask("leave", 5, { seen: ["the session \"helper\""] })).isBusy, await movedAs(ID(5))], ["helper", null])
+})
