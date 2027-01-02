@@ -84,6 +84,15 @@ async function stay(id) {
     return {}
 }
 
-export const STEPS = { list, leave, away, stay }
+// One step of a session after the other: one that was asked for when the connection broke off can still be at work here when the move asks
+// for the next one, and would undo it.
+const turns = new Map() // session: when its last step is over
+const inOrder = step => (id, body) => {
+    const answer = (turns.get(id) ?? Promise.resolve()).then(() => step(id, body)), over = answer.then(() => {}, () => {})
+    turns.set(id, over)
+    over.then(() => turns.get(id) === over && turns.delete(id))
+    return answer
+}
+export const STEPS = { list, leave: inOrder(leave), away: inOrder(away), stay: inOrder(stay) }
 export const sendLeaveList = async (request, response, [, id]) => sendJson(response, 200, await list(id))
 export const takeStep = async (request, response, [, id, step], body) => sendJson(response, 200, await STEPS[step](id, body))

@@ -98,3 +98,11 @@ test("it doesn't leave while another job has it, or a session below it is at wor
     put(`claude/sessions/${pid}.json`, JSON.stringify({ pid, procStart: startOf(pid), sessionId: ID(6), cwd: at("w5"), startedAt: 1, name: "helper", status: "busy" }))
     assert.deepEqual([(await ask("leave", 5, { seen: ["the session \"helper\""] })).isBusy, await movedAs(ID(5))], ["helper", null])
 })
+
+test("a step waits until the one before it is through, also when that one failed", async () => {
+    await known(10)
+    const [left, stayed, away] = await Promise.all([ask("leave", 10, { machine: "harbour" }), ask("stay", 10), ask("away", 10)])
+    assert.deepEqual([left.moved.state, stayed.status, away.status, await movedAs(ID(10))], ["leaving", 200, 409, null])
+    assert.equal((await ask("leave", 10)).moved.state, "leaving")
+    await ask("stay", 10)
+})
