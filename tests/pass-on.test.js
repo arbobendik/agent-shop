@@ -6,6 +6,7 @@ import { createServer, get } from "node:http"
 import { join } from "node:path"
 import { after, test } from "node:test"
 import { setTimeout as wait } from "node:timers/promises"
+import { twoPorts } from "./ports.js"
 import { at, ENVIRONMENT, ID, put, root, session } from "./world.js"
 
 const SECRET = "c".repeat(43), PANEL = "11111111-0000-4000-8000-000000000001", KEY = "22222222-0000-4000-8000-000000000002", JOB = "44444444-0000-4000-8000-000000000004"
@@ -21,15 +22,12 @@ const shop = createServer(async (request, response) => {
     if (url.endsWith("/hang")) return
     if (url.endsWith("/slow")) await wait(400)
     response.writeHead(url.endsWith("/slow") ? 409 : 200, { "content-type": "text/html", "set-cookie": "a=b" }).end(JSON.stringify(ANSWERS[`${method} ${url}`] ?? { from: "there", body }))
-}).listen(0, "127.0.0.1")
+})
 // Its frames, at the next port as everywhere.
 const view = createServer((request, response) => response.writeHead(200, { "content-type": "text/css", "set-cookie": "a=b", ...request.url === "/panel/x" && { "content-security-policy": "default-src 'none'; frame-ancestors *" } }).end(`${request.headers.host} ${request.url}`))
-await new Promise(resolve => shop.once("listening", resolve))
-await new Promise(resolve => view.listen(shop.address().port + 1, "127.0.0.1", resolve))
-const free = createServer().listen(0, "127.0.0.1")
-await new Promise(resolve => free.once("listening", resolve))
-const PORT = free.address().port
-await new Promise(resolve => free.close(resolve))
+const THERE = await twoPorts()
+await Promise.all([[shop, THERE], [view, THERE + 1]].map(([server, port]) => new Promise(resolve => server.listen(port, "127.0.0.1", resolve))))
+const PORT = await twoPorts()
 
 session(9, at("work"))
 put("home/hierarchy.json", "{}")
