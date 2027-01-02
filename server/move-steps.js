@@ -6,7 +6,7 @@ import { endSession } from "./gate.js"
 import { jobOf } from "./jobs.js"
 import { deliver } from "./messages.js"
 import { clearMoved, dropAside, forgetOwed, movedAs, oweWords, owedWords, putAside, setMoved } from "./moved.js"
-import { argumentsOf, childrenOf, signal, startOf } from "./processes.js"
+import { argumentsOf, childrenOf, claudeProcesses, parentsOfAll, signal, startOf } from "./processes.js"
 import { quoted } from "./quoted.js"
 import { readHolders, REGISTRY } from "./registry.js"
 import { Refusal, sendJson } from "./requests.js"
@@ -19,53 +19,77 @@ const SEEN_WITHIN = 5000
 const MOST_NAMED = 20
 const AT_WORK = ["busy", "waiting"]
 
-// The processes below one: {pid, start, command, session: the name of another session that runs there, isBusy: whether that is at work}.
-async function jobsBelow(pid) {
-    const holders = new Map((await readHolders()).map(holder => [holder.pid, holder]))
-    const all = await Promise.all((await childrenOf(pid)).map(async pid => {
-        const { name = null, state } = holders.get(pid) ?? {}, command = (await argumentsOf(pid)).join(" ").trim().slice(0, 200)
-        return { pid, start: await startOf(pid), command: name ? `the session ${quoted(name)}` : command, session: name, isBusy: AT_WORK.includes(state) }
-    }))
-    // What ended while it was looked at is none any more.
-    return all.filter(({ start, command }) => start && command)
+// Every living session but this one, {pid, id, name, folder}: also one that has just been started and isn't in the registry yet, without
+// a name. isApart(pid): whether a process belongs to one of them. That is the session, all below it, and what started it, because that
+// often passes a signal on. Nothing above `top` counts: a session can itself run below another one.
+async function othersThan(id, top = null) {
+    const holders = await readHolders(), known = new Set(holders.map(({ pid }) => pid)), starting = (await claudeProcesses()).filter(({ pid }) => !known.has(pid))
+    const others = [...holders, ...starting.map(({ pid, session }) => ({ pid, id: session, name: null, folder: null }))].filter(other => other.id !== id), parents = await parentsOfAll()
+    const lineOf = pid => {
+        const line = []
+        for (let at = pid; at > 1 && at !== top; at = parents.get(at)) line.push(at)
+        return line
+    }
+    const pids = new Set(others.map(({ pid }) => pid)), starters = new Set(others.flatMap(({ pid }) => lineOf(pid)))
+    return { others, isApart: pid => starters.has(pid) || lineOf(pid).some(at => pids.has(at)) }
+}
+
+const isWithin = (one, other) => one === other || one.startsWith(`${other}/`)
+// What runs below the process of a session: {jobs: its own, {pid, start, command}, others: the other living sessions there,
+// {id, name, sharesFolder: whether it works in the same folder}}. These are never ended with it.
+async function below(id, pid, folder) {
+    const children = await childrenOf(pid), { others, isApart } = await othersThan(id, pid)
+    const jobs = await Promise.all(children.filter(pid => !isApart(pid)).map(async pid => ({ pid, start: await startOf(pid), command: (await argumentsOf(pid)).join(" ").trim().slice(0, 200) })))
+    return {
+        // What ended while it was looked at is none any more.
+        jobs: jobs.filter(({ start, command }) => start && command),
+        others: others.filter(({ pid }) => children.includes(pid)).map(other => ({ id: other.id, name: other.name, sharesFolder: Boolean(other.folder) && (isWithin(other.folder, folder) || isWithin(folder, other.folder)) })),
+    }
 }
 
 // {moved: its lock or null} and, if the session is here, {id, name, folder, state, lastActivity, trouble, process, jobs: what ends with it,
-// {pid, command, session}, paths: its own records, keep: what stays}. The same code lists the records for a deletion.
+// {pid, command}, others: see below, paths: its own records, keep: what stays}. The same code lists the records for a deletion.
 async function list(id) {
     const moved = await movedAs(id), found = await wipeList(id), session = sessionOfId(id)
     if (!moved && !(found && session)) throw new Refusal(404, "This session isn't known.")
     if (!found || !session) return { moved }
     const { name, folder, process, keep } = found, { state, lastActivity, trouble } = session
     const paths = found.delete.filter(({ path, kind }) => kind === "own" && !path.startsWith(`${REGISTRY}/`)).map(({ path, kind, bytes }) => ({ path, kind, bytes }))
-    return { moved, id, name, folder, state, lastActivity, trouble, process, jobs: process ? (await jobsBelow(process.pid)).map(({ pid, command, session }) => ({ pid, command, session })) : [], paths, keep: keep.map(({ path, reason }) => ({ path, reason })) }
+    const { jobs, others } = process ? await below(id, process.pid, folder) : { jobs: [], others: [] }
+    return { moved, id, name, folder, state, lastActivity, trouble, process, jobs: jobs.map(({ pid, command }) => ({ pid, command })), others, paths, keep: keep.map(({ path, reason }) => ({ path, reason })) }
 }
 
-// They would go on writing in the folder while it is copied.
-async function endJobs(jobs) {
+// They would go on writing in the folder while it is copied. Each signal is for what is no other session's in that moment: one of them can
+// have become a session or have started one since it was listed.
+async function endJobs(id, jobs) {
     const living = async () => (await Promise.all(jobs.map(async job => await startOf(job.pid) === job.start && job))).filter(Boolean)
-    for (const { pid } of await living()) await signal(pid, "SIGTERM")
-    for (const end = Date.now() + GOES_WITHIN; (await living()).length && Date.now() < end;) await wait(50)
-    for (const { pid } of await living()) await signal(pid, "SIGKILL")
+    const end = async name => {
+        const { isApart } = await othersThan(id), own = (await living()).filter(({ pid }) => !isApart(pid))
+        for (const { pid } of own) await signal(pid, name)
+        return own
+    }
+    const asked = await end("SIGTERM"), isLeft = async ({ pid, start }) => await startOf(pid) === start
+    for (const until = Date.now() + GOES_WITHIN; (await Promise.all(asked.map(isLeft))).includes(true) && Date.now() < until;) await wait(50)
+    await end("SIGKILL")
 }
 
-// seen: the commands that he saw in the list. Answers the list as it is then, with moved.ended; or, and nothing has happened, {isBusy: who
-// is at work, "it" or the name of a session below it}, or {unseen} with processes that he hasn't seen.
+// seen: the commands that he saw in the list. Answers the list as it is then, with moved.ended; or, and nothing has happened, {isBusy: "it"},
+// or {unseen} with processes that he hasn't seen.
 async function leave(id, { machine = null, container = null, seen = [] }) {
     const { moved, ...found } = await list(id), other = jobOf(id)
     if (moved && !["ending", "leaving"].includes(moved.state)) throw new Refusal(409, "This session has left already, or is still arriving.")
     if (other && other.kind !== "move") throw new Refusal(409, `A ${other.kind} of this session is running.`)
     if (moved?.state === "leaving") return { moved, ...found }
-    const holder = (await readHolders()).findLast(holder => holder.id === id) ?? null, jobs = holder ? await jobsBelow(holder.pid) : []
+    const holder = (await readHolders()).findLast(holder => holder.id === id) ?? null, { jobs } = holder ? await below(id, holder.pid, found.folder) : { jobs: [] }
     if (!moved) {
-        const busy = AT_WORK.includes(holder?.state) ? "it" : jobs.find(({ isBusy }) => isBusy)?.session, unseen = jobs.map(({ command }) => command).filter(command => !seen.includes(command))
-        if (busy) return { ...found, isBusy: busy }
+        const unseen = jobs.map(({ command }) => command).filter(command => !seen.includes(command))
+        if (AT_WORK.includes(holder?.state)) return { ...found, isBusy: "it" }
         if (unseen.length) return { ...found, unseen }
     }
     // Written down before the first of them is ended: afterwards nobody could say any more which ones were its own.
     const toEnd = moved?.toEnd ?? jobs.map(({ pid, start }) => ({ pid, start })), what = { machine, container, folder: found.folder, ended: jobs.map(({ command }) => command), ...moved, toEnd }
     await endSession(id, holder, { begin: () => setMoved(id, "ending", what), take: async () => {
-        await endJobs(toEnd)
+        await endJobs(id, toEnd)
         await setMoved(id, "leaving", { ...what, toEnd: [] })
     } })
     return list(id)

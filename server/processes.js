@@ -98,10 +98,12 @@ export async function programsIn(folder) {
     return found.filter(Boolean)
 }
 
+// pid: its parent, of every process.
+export const parentsOfAll = async () => new Map(await Promise.all((await readdir("/proc")).filter(name => /^\d+$/.test(name)).map(async name => [Number(name), await parentOf(name)])))
+
 // All processes below one, the nearest first.
 export async function childrenOf(pid) {
-    const parents = await Promise.all((await readdir("/proc")).filter(name => /^\d+$/.test(name)).map(async name => [Number(name), await parentOf(name)]))
-    const found = [pid]
+    const parents = [...await parentsOfAll()], found = [pid]
     for (const parent of found) found.push(...parents.filter(([, above]) => above === parent).map(([child]) => child))
     return found.slice(1)
 }
