@@ -32,6 +32,7 @@ const LONGEST_ANSWER = 300_000
 // Chats and files that it may open on the page within a minute; he opens them with clicks.
 const MOST_OPENED = 30
 const OPENS_NOTHING = ["change", "select", "close"]
+const NOTHING = JSON.stringify({ sessions: [], files: [] })
 const SECRET = /<meta name="agent-shop-secret" content="([\w-]{43})">/
 const SESSION = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 // A container isn't trusted: a session without these would stop the whole page.
@@ -61,6 +62,9 @@ export const frameOwner = host => all().find(({ frames }) => host === `${frames}
 // Called with every batch of a container, as it changes, and the container.
 const batchListeners = new Set()
 export const onBatchThere = listener => batchListeners.add(listener)
+// Called with what a container says of a conversation or a file that is shown, and the container.
+const seenListeners = new Set()
+export const onSeenThere = listener => seenListeners.add(listener)
 
 export const sessionsThere = () => [...shown.values()].map(({ session }) => session)
 // Called with what the pages are to hear.
@@ -76,6 +80,10 @@ class Container {
     ids = new Set() // of its panels, jobs, batches and answers, the latest last
     secret = null // while its events are followed
     paidUntil = 0
+    number = null // of the stream of its events, there
+    views = NOTHING // what the pages show of it, and what it knows of that
+    toldViews = NOTHING
+    files = new Map() // path: what it said last of a shown file
     constructor(machine, name) {
         // A name of its own under .localhost for its frames, the same after every start.
         const frames = `${name}-${createHash("sha256").update(machine.name).digest("hex").slice(0, 6)}`
@@ -88,7 +96,7 @@ class Container {
             if (this.isOver) return
             const begun = Date.now()
             const reason = await this.follow().then(() => "it ended", ({ message }) => message)
-            this.secret = null
+            Object.assign(this, { secret: null, number: null })
             if (this.isOver) return
             // One that held for a while may be back at once.
             if (Date.now() - begun > LONGEST_PAUSE) [pause, said] = [PAUSE, null]
@@ -142,6 +150,7 @@ class Container {
         throw Object.assign(new Refusal(502, `${this.machine.name} ${how}.`), { maybe })
     }
     urlOf = panel => `http://${this.frames}.localhost:${FRAMES_PORT}/panel/${panel}`
+    nameOf = path => `${[...this.sessions.keys()].find(id => owners.get(id) === this)}:${path}`
     mayName = id => isId(id) && !known(id) && (owners.get(id) ?? this) === this
     claims = id => {
         if (!this.mayName(id) || isHere(id) || all().some(other => other !== this && other.ids.has(id))) return false
@@ -168,10 +177,15 @@ class Container {
     hear(event, length) {
         const { type, id, session, sessions, batch } = event
         if (type === "batch") this.hearBatch(batch)
+        if (type === "sessions" && this.number !== event.stream) {
+            Object.assign(this, { number: event.stream, toldViews: NOTHING })
+            this.tellViews()
+        }
         if (type === "sessions") this.hearBatches(Array.isArray(event.batches) ? event.batches : [])
         if (type === "sessions" && Array.isArray(sessions)) this.sessions = new Map(sessions.filter(isSession).map(session => [session.id, this.withJob(session)]))
         else if (type === "session" && isSession(session)) this.sessions.set(session.id, this.withJob(session))
         else if (type === "gone") this.sessions.delete(id)
+        else if (type === "entry" && ownerOf(id) === this || type === "file" && (event.id === undefined || this.claims(event.id))) this.hearSeen(event)
         else {
             const told = eventFrom(event, this)
             return told && this.mayTell(told) && tell(told)
@@ -188,6 +202,28 @@ class Container {
         if (type !== "opened" && (type !== "tile" || OPENS_NOTHING.includes(tile?.kind))) return true
         this.opened = this.opened.filter(at => Date.now() - at < 60_000)
         return this.opened.length < MOST_OPENED && this.opened.push(Date.now())
+    }
+    hearSeen(event) {
+        if (event.type === "file" && JSON.parse(this.views).files.includes(event.path)) this.files.set(event.path, event)
+        seenListeners.forEach(listener => listener(event, this))
+    }
+    // {sessions: ids, files: paths} that the pages show now.
+    show(views) {
+        this.views = JSON.stringify(views)
+        for (const path of this.files.keys()) if (!views.files.includes(path)) this.files.delete(path)
+        this.tellViews()
+    }
+    // One after the other, so that the last one counts; again when it is followed anew.
+    async tellViews() {
+        if (this.isTelling) return
+        this.isTelling = true
+        while (Number.isInteger(this.number) && this.toldViews !== this.views) {
+            const { views, number } = this
+            const isDone = await this.askJson("POST", `/api/streams/${number}/views`, JSON.parse(views)).then(({ status }) => status === 200, () => false)
+            if (isDone && number === this.number) this.toldViews = views
+            if (!isDone) await wait(PAUSE, null, { ref: false })
+        }
+        this.isTelling = false
     }
     hearBatches(batches) {
         for (const id of this.batches.keys()) if (!batches.some(batch => batch?.id === id)) this.hearBatch({ id, isGone: true })

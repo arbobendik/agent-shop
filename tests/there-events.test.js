@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { eventFrom } from "../server/there-events.js"
 
-const own = ["p", "j", "k", "q"], container = { claims: id => own.includes(id), mayName: id => id === "s", urlOf: panel => `there/${panel}` }
+const own = ["p", "j", "k", "q"], container = { claims: id => own.includes(id), mayName: id => id === "s", urlOf: panel => `there/${panel}`, nameOf: path => `s:${path}` }
 const passes = event => assert.deepEqual(eventFrom(event, container), event), isDropped = event => assert.equal(eventFrom(event, container), null)
 
 test("what a container says of its own sessions, jobs, answers and panels goes to the pages", () => {
@@ -14,7 +14,8 @@ test("what a container says of its own sessions, jobs, answers and panels goes t
 
 test("nothing that names somebody else's id, no address of its own, and no kind that isn't known", () => {
     for (const event of [{ type: "undelivered", id: "other" }, { type: "job", job: { id: "j", session: "other" } }, { type: "job", job: { id: "other", session: "s" } }, { type: "job" }, { type: "outcome", key: "other" },
-        { type: "panel", panel: "other" }, { type: "panel", panel: "p", parcel: "other" }, { type: "moved", panel: "p", session: "other" }, { type: "tile", panel: "p", tile: { kind: "file", path: "/etc/passwd" } },
+        { type: "panel", panel: "other" }, { type: "panel", panel: "p", parcel: "other" }, { type: "moved", panel: "p", session: "other" },
         { type: "machines", machines: [] }, { type: "sessions" }, { type: "entry", id: "s" }, {}]) isDropped(event)
+    assert.equal(eventFrom({ type: "tile", panel: "p", tile: { kind: "file", path: "/etc/passwd" } }, container).tile.path, "s:/etc/passwd")
     assert.equal(eventFrom({ type: "opened", panel: "p", url: "javascript:alert(1)" }, container).url, "there/p")
 })
