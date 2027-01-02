@@ -11,6 +11,7 @@ import { at, ID, put, putWhole } from "./world.js"
 const { setMachines } = await import("../server/machines.js")
 const { changeParent } = await import("../server/parents.js")
 const { readHierarchy } = await import("../server/hierarchy.js")
+const { ownerOf } = await import("../server/containers.js")
 const { managerOf, publish, record, sessionOfId, setHierarchy } = await import("../server/sessions.js")
 const { streamEvents } = await import("../server/streams.js")
 const PROGRAM = [process.execPath, join(import.meta.dirname, "connect.js"), at("harbour")], TIMES = { answer: 30_000, between: 15_000, pause: 300, longest: 300, end: 300 }
@@ -25,6 +26,7 @@ async function shop(secret, ...sessions) {
     const its = { secret: secret.padEnd(43, "x"), sessions, streams: new Set(), say: event => its.streams.forEach(stream => stream.write(`${JSON.stringify(event)}\n`)) }
     const server = createServer((request, response) => {
         if (request.url === "/") return response.end(`<head>\n<meta name="agent-shop-secret" content="${its.secret}">\n</head>`)
+        if (request.url === "/hang") return
         if (request.headers["x-agent-shop-secret"] !== its.secret) return response.writeHead(403).end()
         its.streams.add(response.on("close", () => its.streams.delete(response)))
         response.write(`${JSON.stringify({ type: "sessions", chat: true, sessions: its.sessions })}\n`)
@@ -127,6 +129,13 @@ test("who is above whom reaches over machines, by hand, by a team and by whoever
     await Promise.all([managerIs(21, null), managerIs(1, 20)])
     a2.say({ type: "session", session: is(4) })
     await managerIs(21, 4)
+})
+
+test("one that takes a request and never answers is given up", async () => {
+    const { stream, head } = ownerOf(ID(1)).request({ ":method": "GET", ":path": "/hang" }, 100)
+    stream.end()
+    assert.equal(await head, null)
+    await assert.rejects(ownerOf(ID(1)).askJson("POST", "/hang", {}, 100), { status: 502, maybe: true })
 })
 
 test("while the machine is away its sessions stay as last heard, and it catches up when it is back", async () => {
