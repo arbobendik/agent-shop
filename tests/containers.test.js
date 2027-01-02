@@ -88,12 +88,21 @@ test("no container takes a session from another one or from here", async () => {
     await until(() => open.of(9).type === "gone")
 })
 
+test("of a container that names too much the living and the latest sessions stay", async () => {
+    const many = Array.from({ length: 300 }, (_, index) => is(100 + index, { state: "ended", lastActivity: index })), big = is(50, { title: "t".repeat(3 << 20) })
+    a2.say({ type: "sessions", sessions: [big, ...many, is(4)] })
+    await until(() => open.of(399))
+    assert.deepEqual([open.of(4).session.name, seen().filter(([, machine]) => machine).length, open.of(50), open.of(201), open.of(202).session.name], ["s4", 200, undefined, undefined, "s202"])
+    a2.say({ type: "sessions", sessions: [is(4), is(7)] })
+    await until(() => open.of(399).type === "gone")
+})
+
 test("while the machine is away its sessions stay as last heard, and it catches up when it is back", async () => {
     a1.sessions = [is(1, { name: "later" })]
     a1.secret = "other".padEnd(43, "x")
     process.kill(Number(readFileSync(at("harbour.pid"), "utf8")), "SIGKILL")
     await until(() => open.told.at(-1).machines?.[0].isThere === false)
-    assert.deepEqual([now().machines[0].isThere, seen().length], [false, 4])
+    assert.deepEqual([now().machines[0].isThere, seen().length], [false, 3])
     await until(() => open.of(1).session.name === "later")
     assert.equal(now().machines[0].isThere, true)
 })
