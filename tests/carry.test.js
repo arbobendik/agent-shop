@@ -24,7 +24,7 @@ test("it gets one object, tells how far it is, and its last line is the answer",
 })
 
 test("whatever isn't a whole success is a failure with a sentence", async () => {
-    for (const [settings, verb, machine, reason] of [[{ fail: "send" }, "send", "harbour", /^The send went wrong\.$/], [{ silent: true }, "send", "harbour", /ended before it was through \(1\)/],
+    for (const [settings, verb, machine, reason] of [[{ fail: "send" }, "send", "harbour", /^The send went wrong\.$/], [{ silent: "send" }, "send", "harbour", /ended before it was through \(1\)/],
         [{}, "send", "lake", /settings\.json names no program/], [{}, "send", "nowhere", /settings\.json names no program/], [{}, "send", "bay", /missing can't be started: .*ENOENT/]]) {
         use(settings)
         await assert.rejects(carry(machine, verb, what(1)), { message: reason })

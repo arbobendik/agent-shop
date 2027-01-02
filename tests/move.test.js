@@ -98,3 +98,47 @@ test("what programs here run and came home changed waits for his word, while the
     assert.deepEqual(await back("no", { take: false }), ["old", true])
     assert.deepEqual([await back("yes", { take: true }), readFileSync(`${config}.before-move`, "utf8")], [["yes", false], "old"])
 })
+
+test("when the way home breaks off after all files are here, it goes on there, and comes home the next time", async () => {
+    await made(6)
+    await move(6, "harbour")
+    await until(async () => (await session(6))?.machine === "harbour" && !await settled(6))
+    carrying({ fail: "fetch", late: true })
+    for (const _ of [1, 2]) {
+        const { job } = await move(6, null)
+        await until(async () => (await session(6))?.job?.id === job && (await session(6)).job.step === "failed")
+        assert.match((await session(6)).job.error, /^The fetch went wrong at its end\. w6 stays on harbour\.$/)
+        assert.deepEqual([(await session(6)).machine, lock(6), lock(6, "far"), existsSync(fileOf(6))], ["harbour", "away", null, false])
+    }
+    carrying()
+    say(6, "later", "far")
+    await until(async () => (await session(6)).show.text === "later")
+    await move(6, null)
+    await until(async () => (await session(6))?.machine === null && !await settled(6))
+    assert.deepEqual([text(6).includes("later"), existsSync(at(`home/moved/${ID(6)}.left`))], [true, false])
+})
+
+test("however the program that carries ends, the session goes on at one side and can be moved again", async () => {
+    await made(7)
+    const ended = async (to, how) => {
+        carrying(how)
+        const { job: id } = await move(7, to), its = async () => [(await session(7))?.job].find(job => job?.id === id)
+        if (how.slow) await until(async () => (await its())?.bytes === 1000)
+        if (how.slow) process.kill(JSON.parse(readFileSync(at("carry.log"), "utf8").trim().split("\n").at(-1)).pid, "SIGKILL")
+        await until(async () => (await its())?.step === "failed")
+        const { machine, job } = await session(7)
+        return [machine, lock(7), lock(7, "far"), job.error]
+    }, left = " What was there already stays: The drop went wrong."
+    for (const [how, why] of [[{ fail: "send", late: true }, "The send went wrong at its end."], [{ silent: "send" }, "The program that carries it ended before it was through (1)."], [{ slow: 9000 }, "The program that carries it ended before it was through (stopped)."]])
+        assert.deepEqual(await ended("harbour", how), [null, null, null, `${why} w7 stays here.`])
+    assert.deepEqual(await ended("harbour", { fail: "send drop" }), [null, null, "arriving", `The send went wrong. w7 stays here.${left}`])
+    carrying()
+    await move(7, "harbour")
+    await until(async () => (await session(7))?.machine === "harbour" && !(await session(7)).job)
+    for (const how of [{ fail: "fetch" }, { silent: "fetch" }, { slow: 9000 }]) assert.deepEqual((await ended(null, how)).slice(0, 3), ["harbour", "away", null])
+    carrying({ fail: "drop" })
+    await move(7, null)
+    await until(async () => (await session(7))?.machine === null && !(await session(7)).job)
+    assert.deepEqual([lock(7), lock(7, "far")], [null, "away"])
+    carrying()
+})
