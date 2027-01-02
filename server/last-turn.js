@@ -10,10 +10,10 @@ const ANSWER_MARK = Buffer.from('"type":"assistant"')
 const TIME = /"timestamp":"(\d{4}-[^"]{16,20}Z)"/
 
 // The lines from the last one to the first.
-async function* linesFromEnd(handle) {
+async function* linesFromEnd(handle, start) {
     let position = (await handle.stat()).size, later = []
-    while (position > 0) {
-        const length = Math.min(CHUNK, position), chunk = Buffer.alloc(length)
+    while (position > start) {
+        const length = Math.min(CHUNK, position - start), chunk = Buffer.alloc(length)
         position -= length
         await handle.read(chunk, 0, length, position)
         let end = length
@@ -39,11 +39,12 @@ function answerIn({ type, isSidechain, message, requestedModel, effort, version,
 
 // {mode: {value, at: when it was said, or null, before: the time of the next entry behind it, or null}, answer: {model, effort,
 // version, at}}, each null when the whole file says nothing. A line about the mode that can't be read has the value null.
-export async function lastTurn(file) {
+// Nothing before the byte `from` counts.
+export async function lastTurn(file, from = 0) {
     const handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK), found = { mode: null, answer: null }
     const look = async () => {
         let before = null
-        for await (const line of linesFromEnd(handle)) {
+        for await (const line of linesFromEnd(handle, from)) {
             const saysMode = !found.mode && MODE_MARKS.some(mark => line.includes(mark)), answers = !found.answer && line.includes(ANSWER_MARK)
             const entry = saysMode || answers ? await parse(line.toString()).then(entry => entry, () => null) : null
             const value = saysMode ? entry ? modeIn(entry) : null : undefined, at = Date.parse(entry?.timestamp) || null
