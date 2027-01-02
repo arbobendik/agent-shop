@@ -28,6 +28,6 @@ export async function sendFile(response, file, headers = {}) {
     const type = file && TYPES[extname(file)]
     if (!type || !existsSync(file)) throw new Refusal(404, "There is nothing here.")
     const content = await readFile(file)
-    response.writeHead(200, { ...COMMON_HEADERS, ...headers, "content-type": type })
+    response.writeHead(200, { ...COMMON_HEADERS, ...headers, "content-type": type, "content-length": content.length })
     response.end(content)
 }

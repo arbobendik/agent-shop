@@ -26,7 +26,12 @@ const shop = createServer(async (request, response) => {
     response.writeHead(url.endsWith("/slow") ? 409 : 200, { "content-type": "text/html", "set-cookie": "a=b" }).end(JSON.stringify(ANSWERS[`${method} ${url}`] ?? { from: "there", body }))
 })
 // Its frames, at the next port as everywhere.
-const view = createServer((request, response) => response.writeHead(200, { "content-type": "text/css", "set-cookie": "a=b", ...request.url === "/panel/x" && { "content-security-policy": "default-src 'none'; frame-ancestors *" } }).end(`${request.headers.host} ${request.url}`))
+const view = createServer((request, response) => {
+    const { url, headers } = request, text = `${headers.host} ${url}`, [lacks, breaks] = ["1.0.1", "1.0.2"].map(version => url.includes(version))
+    response.writeHead(200, { "content-type": "text/css", "set-cookie": "a=b", ...!lacks && { "content-length": text.length + (breaks ? 9 : 0) }, ...url === "/panel/x" && { "content-security-policy": "default-src 'none'; frame-ancestors *" } })
+    if (breaks) response.write(text, () => response.destroy())
+    else response.end(text)
+})
 const THERE = await twoPorts()
 await Promise.all([[shop, THERE], [view, THERE + 1]].map(([server, port]) => new Promise(resolve => server.listen(port, "127.0.0.1", resolve))))
 const PORT = await twoPorts()
@@ -116,13 +121,15 @@ test("files of the extension come from here where its version is installed, and 
     const extension = version => `/extension/anthropic.claude-code-${version}-linux-x64/webview/index.js`, { frames } = told.flatMap(event => event.sessions ?? [event.session]).find(session => session?.id === ID(1))
     const frame = (host, path) => new Promise(resolve => get({ host: "127.0.0.1", port: PORT + 1, path, headers: { host: `${host}:${PORT + 1}` } }, async answer => {
         let text = ""
-        for await (const chunk of answer) text += chunk
-        resolve([answer.statusCode, /immutable/.test(answer.headers["cache-control"]), text === "from here" ? text : text.startsWith("127.0.0.1") ? "from there" : "", answer.headers["content-security-policy"] ?? ""])
+        await answer.forEach(chunk => text += chunk).catch(() => text = "broke off")
+        resolve([answer.statusCode, /immutable/.test(answer.headers["cache-control"]), ["from here", "broke off"].includes(text) ? text : text.startsWith("127.0.0.1") ? "from there" : "", answer.headers["content-security-policy"] ?? ""])
     })), only = `frame-ancestors http://127.0.0.1:${PORT}`, there = `${frames}.localhost`
     put(`desk/.vscode-oss/extensions/${extension("2.0.0").split("/")[2]}/webview/index.js`, "from here")
     for (const host of ["127.0.0.1", there]) assert.deepEqual((await frame(host, extension("2.0.0"))).slice(0, 3), [200, true, "from here"])
     assert.equal((await frame(there, extension("2.0.0")))[3], only)
     assert.deepEqual(await frame(there, extension("1.0.0")), [200, true, "from there", only])
+    assert.deepEqual(await frame(there, extension("1.0.1")), [200, false, "from there", only])
+    assert.equal((await frame(there, extension("1.0.2")))[2], "broke off")
     assert.deepEqual((await frame("127.0.0.1", extension("1.0.0"))).slice(0, 2), [404, false])
     for (const path of ["/panel/x", "/panel-files/frame.js", "/extension/a.js", `${extension("1.0.0")}?x`, extension("1.0.0").replace("webview/", "webview/../"), extension("1.0.0").replace("webview", "other")]) assert.equal((await frame(there, path))[1], false, path)
     assert.deepEqual((await frame("127.0.0.1", "/panel-files/frame.js")).slice(0, 2), [200, false])

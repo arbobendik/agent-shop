@@ -41,6 +41,17 @@ function answerFor(container, { status, answer }) {
     return { status, answer: answer.panel ? { ...answer, url: container.urlOf(answer.panel) } : answer }
 }
 
+// A file that broke off looks like one that ended, and would stay in the browser as the whole one.
+async function* wholeOf(body, length) {
+    let count = 0
+    for await (const piece of body) {
+        count += piece.length
+        if (count > length) break
+        yield piece
+    }
+    if (count !== length) throw new Error(`The answer has ${count} bytes and not ${length}.`)
+}
+
 // Whatever belongs to a frame: its page, its files, a background, a picture. All of it comes from the container and has an origin of its
 // own, NAME.localhost, which can't reach into this page or into other frames.
 export async function passFrame(request, response, container) {
@@ -53,9 +64,10 @@ export async function passFrame(request, response, container) {
     stream.end()
     const headers = await head ?? container.fails("didn't answer")
     const rules = (headers["content-security-policy"] ?? "").split(";").filter(rule => rule.trim() && !/^\s*frame-ancestors\b/i.test(rule))
+    const length = headers["content-length"]
     response.writeHead(headers[":status"], {
         ...COMMON_HEADERS, ...Object.fromEntries(FRAME_HEADERS.filter(name => headers[name]).map(name => [name, headers[name]])),
-        ...headers[":status"] === 200 && lastingFor(request.url), "content-security-policy": [...rules, ancestors].join(";"),
+        ...headers[":status"] === 200 && length && lastingFor(request.url), "content-security-policy": [...rules, ancestors].join(";"),
     })
-    await pipeline(body, response).catch(() => response.destroy())
+    await pipeline(length ? wholeOf(body, Number(length)) : body, response).catch(() => response.destroy())
 }
