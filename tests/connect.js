@@ -14,7 +14,7 @@ const OWN = ["connection", "keep-alive", "transfer-encoding", "host", "x-contain
 const all = () => JSON.parse(readFileSync(FILE, "utf8"))
 const read = () => all().containers
 const lists = new Set()
-const list = () => `${JSON.stringify({ containers: [...Object.entries(read()).map(([name, { starters = {} }]) => ({ name, starters })), ...all().wrong ?? []] })}\n`
+const list = () => `${JSON.stringify({ containers: [...Object.entries(read()).map(([name, { session, starters = {} }]) => ({ name, session, starters })), ...all().wrong ?? []] })}\n`
 const rest = headers => Object.fromEntries(Object.entries(headers).filter(([name]) => !name.startsWith(":") && !OWN.includes(name)))
 
 const server = createServer({ maxSessionMemory: 256 })

@@ -82,7 +82,7 @@ test("no container takes a session from another one or from here", async () => {
     a2.say({ type: "session", session: is(9, { name: "false" }) })
     await until(() => open.of(9))
     a1.say({ type: "session", session: is(9, { name: "true" }) })
-    list({ a1: { port: a1.port, starters: { [ID(9)]: ID(1) } }, a2: { port: a2.port } })
+    list({ a1: { port: a1.port, session: ID(9) }, a2: { port: a2.port } })
     await until(() => open.of(9).session.name === "true")
     for (const one of [a1, a2]) one.say({ type: "gone", id: ID(9) })
     await until(() => open.of(9).type === "gone")

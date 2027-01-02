@@ -17,6 +17,7 @@ const WHOLE_WINDOW = 16 << 20
 const MEMORY = 256 // MB; with the 10 of Node a large file beside some small answers breaks the connection
 const CONTAINER = /^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/
 const SESSION = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+const isId = id => typeof id === "string" && SESSION.test(id)
 const LONGEST_LIST = 8 << 20
 const LONGEST_LINE = 64 << 10
 const LONGEST_SAID = 300
@@ -37,7 +38,7 @@ const isCommand = command => Array.isArray(command) && command.length > 0 && com
 class Machine {
     isThere = false
     since = null
-    containers = new Map() // name: {starters: session: who started it}, as last heard, also while the machine is away
+    containers = new Map() // name: {session: whom it was made for, starters: session: who started it}, as last heard, also while the machine is away
     constructor(name, command, times) {
         Object.assign(this, { name, command, times })
         this.ended = new Promise(resolve => { this.end = resolve })
@@ -129,8 +130,9 @@ class Machine {
             const { containers } = await parse(line) ?? {}
             if (connection !== this.connection) return
             if (!Array.isArray(containers)) throw new Error("it isn't a list")
-            this.containers = new Map(containers.filter(one => typeof one?.name === "string" && CONTAINER.test(one.name)).map(({ name, starters }) => [name, {
-                starters: Object.fromEntries(Object.entries(starters ?? {}).filter(pair => pair.every(id => typeof id === "string" && SESSION.test(id)))),
+            this.containers = new Map(containers.filter(one => typeof one?.name === "string" && CONTAINER.test(one.name)).map(({ name, session, starters }) => [name, {
+                session: isId(session) ? session : null,
+                starters: Object.fromEntries(Object.entries(starters ?? {}).filter(pair => pair.every(isId))),
             }]))
             Object.assign(this, { isThere: true, since: null, reason: null, said: null })
             tell(this)

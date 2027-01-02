@@ -53,8 +53,10 @@ class Container {
             await wait(pause, null, { ref: false })
         }
     }
-    starters() {
-        return this.machine.containers.get(this.name)?.starters ?? {}
+    // The sessions that the list of the machine says are its own.
+    named() {
+        const { session, starters = {} } = this.machine.containers.get(this.name) ?? {}
+        return [session, ...Object.keys(starters)].filter(Boolean)
     }
     end() {
         this.isOver = true
@@ -86,12 +88,12 @@ class Container {
 }
 
 // One that is known here is the one here, whatever a container says: in the middle of a move both sides have it. And one that the list of
-// the machine names with a starter belongs to that container, whoever else claims it.
+// the machine names for a container belongs to that one, whoever else claims it.
 function update() {
     const now = JSON.stringify(statesOfMachines())
     if (now !== states) tell({ type: "machines", machines: statesOfMachines() })
     states = now
-    const all = [...containers.values()].flatMap(its => [...its.values()]), listed = new Map(all.flatMap(container => Object.keys(container.starters()).map(id => [id, container])))
+    const all = [...containers.values()].flatMap(its => [...its.values()]), listed = new Map(all.flatMap(container => container.named().map(id => [id, container])))
     for (const [id, owner] of owners) if (owner.isOver || !owner.sessions.has(id) || (listed.get(id) ?? owner) !== owner) owners.delete(id)
     for (const container of all) for (const id of container.sessions.keys()) if (!owners.has(id) && (listed.get(id) ?? container) === container) owners.set(id, container)
     for (const id of new Set([...shown.keys(), ...owners.keys()])) show(id)
