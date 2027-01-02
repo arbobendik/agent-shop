@@ -8,7 +8,7 @@ import { FRAMES_PORT } from "./config.js"
 import { linesOf } from "./lines-of.js"
 import { onMachine, statesOfMachines } from "./machines.js"
 import { Refusal, SECRET_HEADER } from "./requests.js"
-import { awayIds, elsewhere, known, lockOf, onChange, onHierarchy, onLocks, placeOf, publishAll, shownJob } from "./sessions.js"
+import { elsewhere, known, lockedIds, lockOf, onChange, onHierarchy, onLocks, placeOf, publishAll, shownJob } from "./sessions.js"
 import { parse } from "./tail.js"
 import { eventFrom } from "./there-events.js"
 
@@ -82,12 +82,17 @@ function isListed(machine, name) {
     const its = [...containers.keys()].find(one => one.name === machine)
     return its?.isThere ? its.containers.has(name) : null
 }
+// A session that left for a container: {machine, container}, or null.
+function goalOf(id) {
+    const { state, machine, container } = lockOf(id) ?? {}
+    return ["leaving", "away"].includes(state) && machine && container ? { machine, container } : null
+}
 const unlisted = new Map() // machine and name of a container that a session was moved to: since when that machine is there without it
 function noteUnlisted() {
     const now = new Set()
-    for (const id of awayIds()) {
-        const { machine, container } = lockOf(id), key = `${machine} ${container}`
-        if (!machine || !container || isListed(machine, container) !== false) continue
+    for (const { machine, container } of lockedIds().map(goalOf).filter(Boolean)) {
+        const key = `${machine} ${container}`
+        if (isListed(machine, container) !== false) continue
         now.add(key)
         if (!unlisted.has(key)) {
             unlisted.set(key, Date.now())
@@ -96,13 +101,13 @@ function noteUnlisted() {
     }
     for (const key of unlisted.keys()) if (!now.has(key)) unlisted.delete(key)
 }
-const goneAfter = machine => [...containers.keys()].find(({ name }) => name === machine).times.gone
-// Whether a session that was moved away from here is nowhere any more, as far as the lists say: its container isn't in that of its machine
+export const goneAfter = machine => [...containers.keys()].find(({ name }) => name === machine).times.gone
+// Whether a session that left from here is nowhere any more, as far as the lists say: its container isn't in that of its machine
 // for a while, and no other one has it. null while its machine can't be asked.
 export function isGone(id) {
-    const { state, machine, container } = lockOf(id) ?? {}
-    if (state !== "away" || !machine || !container || elsewhere.has(id)) return false
-    const isThere = isListed(machine, container)
+    const goal = goalOf(id)
+    if (!goal || elsewhere.has(id)) return false
+    const { machine, container } = goal, isThere = isListed(machine, container)
     return isThere === null ? null : !isThere && Date.now() - unlisted.get(`${machine} ${container}`) >= goneAfter(machine)
 }
 const heardNow = container => container.machine.isThere && container.number !== null ? container : undefined

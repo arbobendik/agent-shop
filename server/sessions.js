@@ -24,7 +24,7 @@ export const elsewhere = new Map()
 // Those that move or have moved, as moved.js reads them. The old copy of one that is away gives way as soon as its container is heard.
 let locks = new Map()
 export const lockOf = id => locks.get(id) ?? null
-export const awayIds = () => [...locks.keys()].filter(id => locks.get(id).state === "away")
+export const lockedIds = () => [...locks.keys()]
 // Those whose container is gone, see lost.js: {machine, since: when it left, canAsk: whether that machine is there now}.
 const lost = new Map()
 export function setLost(id, now) {
