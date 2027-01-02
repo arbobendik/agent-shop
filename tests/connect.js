@@ -1,6 +1,7 @@
 // Stands in for the program that connects to another machine: HTTP/2 over standard input and output, and behind it test services of this
 // one as the containers. node connect.js FILE; FILE, read again whenever it changes: {"containers": {"a1": {"port": 4760, "starters": {}}}}.
-// It writes its process number to FILE.pid. A container's frames are at its port + 1, as everywhere.
+// "wrong" beside the containers: entries that are added to the list as they are. It writes its process number to FILE.pid. A container's
+// frames are at its port + 1, as everywhere.
 import { readFileSync, watch, writeFileSync } from "node:fs"
 import { request } from "node:http"
 import { createServer } from "node:http2"
@@ -10,9 +11,10 @@ import { Duplex } from "node:stream"
 const FILE = process.argv[2]
 const FRAMES = "9001"
 const OWN = ["connection", "keep-alive", "transfer-encoding", "host", "x-container", "x-port"]
-const read = () => JSON.parse(readFileSync(FILE, "utf8")).containers
+const all = () => JSON.parse(readFileSync(FILE, "utf8"))
+const read = () => all().containers
 const lists = new Set()
-const list = () => `${JSON.stringify({ containers: Object.entries(read()).map(([name, { starters = {} }]) => ({ name, starters })) })}\n`
+const list = () => `${JSON.stringify({ containers: [...Object.entries(read()).map(([name, { starters = {} }]) => ({ name, starters })), ...all().wrong ?? []] })}\n`
 const rest = headers => Object.fromEntries(Object.entries(headers).filter(([name]) => !name.startsWith(":") && !OWN.includes(name)))
 
 const server = createServer({ maxSessionMemory: 256 })

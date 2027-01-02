@@ -25,11 +25,11 @@ after(() => {
 })
 
 test("the containers of a machine come at once and with each change, but no name or id of another form", async () => {
-    list("harbour", { a1: { port: 1, starters: { [ID(2)]: ID(1), x: ID(1) } }, "../b": { port: 1 }, A: { port: 1 } })
+    put("harbour", JSON.stringify({ containers: { a1: { port: 1, starters: { [ID(2)]: ID(1), x: ID(1) } }, "../b": { port: 1 }, A: { port: 1 } }, wrong: [null, 5, { name: "a3", starters: null }] }))
     use("harbour")
     assert.deepEqual(state("harbour"), { name: "harbour", isThere: false, since: null, trouble: null })
     await until(() => state("harbour").isThere)
-    assert.deepEqual([...heard.get("harbour").containers], [["a1", { starters: { [ID(2)]: ID(1) } }]])
+    assert.deepEqual([...heard.get("harbour").containers], [["a1", { starters: { [ID(2)]: ID(1) } }], ["a3", { starters: {} }]])
     list("harbour", { a1: { port: 1 }, a2: { port: 1 } })
     await until(() => heard.get("harbour").containers.size === 2)
 })
@@ -82,6 +82,14 @@ test("large answers, many small ones and a stream that stays open go side by sid
     await until(() => isClosed)
     service.close()
     service.closeAllConnections()
+})
+
+test("a program that never ends a line, or never sends its list, is away with the reason", async () => {
+    const babble = ["sh", "-c", "head -c 200000 /dev/zero | tr '\\0' e >&2; sleep 9"], mute = [process.execPath, "-e", 'require("http2").createServer().emit("connection", require("stream").Duplex.from({ readable: process.stdin, writable: process.stdout }))']
+    setMachines({ babble: { connect: babble }, mute: { connect: mute } }, { ...TIMES, answer: 700 })
+    await until(() => state("babble").trouble && state("mute").trouble)
+    assert.match(state("babble").trouble, /a line of it is too long/)
+    assert.match(state("mute").trouble, /hasn't sent its list of containers for 0\.7 s/)
 })
 
 test("the program ends with the service, however that ends", async () => {
