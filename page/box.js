@@ -103,7 +103,9 @@ export function createBox() {
   const open = element("button", { class: "open", tabindex: "-1" });
   const node = element("article", { class: "box" },
     element("div", { class: "halo squircle" }), element("div", { class: "ring squircle" }), element("div", { class: "rim squircle" }), field, open, edge, element("span", { class: "tick" }, icon("tick")));
-  return { node, frames, show, open, front, backgroundAt: null };
+  const plate = element("span", { class: "plate", hidden: "" });
+  node.append(plate);
+  return { node, frames, show, open, front, plate, backgroundAt: null };
 }
 
 // The old background stays, on top, until the new one is there.
@@ -117,9 +119,11 @@ function showBackground(box, { id, background, frames }) {
 }
 
 export function updateBox(box, session, managerName) {
-  const { name, title, state, trouble, facts } = session;
+  const { name, title, state, trouble, facts, machine } = session;
+  box.plate.hidden = !machine;
+  box.plate.textContent = machine ?? "";
   const shown = box.show.update(session);
-  const words = [`Open ${name}`, STATES[state], trouble && `${TROUBLE[trouble.kind]}: ${trouble.text}`, shown, title, `${facts.errors} errors`, `${facts.failedTests} failed tests`];
+  const words = [`Open ${name}`, machine && `on ${machine}`, STATES[state], trouble && `${TROUBLE[trouble.kind]}: ${trouble.text}`, shown, title, `${facts.errors} errors`, `${facts.failedTests} failed tests`];
   box.node.dataset.look = look(session);
   box.open.setAttribute("aria-label", words.filter(Boolean).join(", "));
   box.open.title = title && !shown.includes(title) ? `${shown}\n${title}` : shown;

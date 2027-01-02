@@ -278,7 +278,7 @@ export function showOpen(sessions, chat) {
     view.known = true;
     tile.title.replaceChildren(...nameParts(session.name, sessions.get(session.manager)?.name ?? ""));
     tile.title.title = session.name;
-    tile.about.textContent = tile.about.title = session.title ?? "";
+    tile.about.textContent = tile.about.title = [session.machine, session.title].filter(Boolean).join(" · ");
     tile.symbols.replaceChildren(...symbols(session));
     tile.facts.replaceChildren(...factItems(session));
     reader.show(session, chat);

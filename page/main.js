@@ -45,7 +45,7 @@ const shownSessions = () => [...sessions.values()].filter((session) => shown.has
 const managerName = (session) => sessions.get(session.manager)?.name ?? "";
 
 function matches(session) {
-  const text = [session.name, session.title, session.folder, session.id, STATES[session.state], TROUBLE[session.trouble?.kind]].join(" ").toLowerCase();
+  const text = [session.name, session.title, session.folder, session.id, session.machine, STATES[session.state], TROUBLE[session.trouble?.kind]].join(" ").toLowerCase();
   return SEARCH.value.toLowerCase().split(/\s+/).every((word) => text.includes(word));
 }
 

@@ -13,6 +13,8 @@
   --stopped: light-dark(#c0212f, #ff6b70);
   --ended: light-dark(#76736c, #8a8892);
   --focus: light-dark(#2457d6, #8ab0ff);
+  /* Of another machine. */
+  --elsewhere: light-dark(#3c5a70, #a4bccd);
   --chosen: light-dark(#7a35c9, #bd94ff);
   /* One pixel of the screen, set by page/main.js. What is to lie exactly in the middle of something starts and ends at whole ones. */
   --dot: 1px;
@@ -92,6 +94,9 @@ main { flex: 1; min-height: 0; display: flex; }
 .box.is-selected .halo { inset: -8px; --radius: calc(var(--round) + 8px); }
 .tick { position: absolute; --size: round(clamp(12px, 17cqw, 30px), var(--dot)); top: calc(var(--size) * -.35); right: calc(var(--size) * -.35); width: var(--size); height: var(--size); padding: calc(var(--size) * .14); border-radius: 50%; background: var(--chosen); color: var(--page); }
 .tick svg { display: block; width: 100%; height: 100%; stroke-width: 3.5; }
+/* Where a session runs, if not here: on the upper edge of its box, where it covers nothing. */
+.plate { position: absolute; left: var(--round); bottom: calc(100% - .75em); max-width: calc(100cqw - var(--round)); padding: 0 .55em; border-radius: .5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--elsewhere); color: var(--page); font-size: clamp(9.5px, calc(3.6cqw + 4.5px), 15px); font-weight: 600; line-height: 1.35; pointer-events: none; }
+.plate[hidden] { display: none; }
 .rim, .edge { background: var(--tone); }
 .rim { --radius: var(--round); }
 [data-look="idle"] { --tone: var(--idle); }
