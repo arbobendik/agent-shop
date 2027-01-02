@@ -60,8 +60,10 @@ function add(id, name) {
   expect(view);
 }
 
-function showPath({ tile }, path, line) {
-  openPath(tile, path, line, tile, follow);
+// One of another machine is named with the session, or it would be taken for the file of the same path here.
+function showPath(view, path, line) {
+  const { tile, machine } = view;
+  openPath(tile, machine ? `${idOf(view)}:${path}` : path, line, tile, follow, machine);
   follow();
 }
 
@@ -187,7 +189,7 @@ function endPanel(view) {
 export async function openNew({ id, folder, machine }) {
   const { panel, url, error } = await call("POST", "/api/panels", { folder, ...(machine && { near: id }) });
   if (error) return error;
-  PANEL_EVENTS.opened({ panel, url, title: "New conversation", folder: machine ? `${machine}: ${folder}` : folder });
+  PANEL_EVENTS.opened({ panel, url, title: "New conversation", folder, machine });
 }
 
 const viewOf = (panel) => [...views].find(([, view]) => view.panel?.panel === panel) ?? [];
@@ -198,7 +200,7 @@ export const PANEL_EVENTS = {
     const [, view] = viewOf(panel);
     if (!view) return;
     view.panel.tile(tile);
-    showFile(panel, tile, view.tile, view.panel.answer);
+    showFile(panel, tile, view.tile, view.panel.answer, view.machine);
     if (["file", "close"].includes(tile.kind)) follow();
   },
   file: fileTold,
@@ -211,9 +213,9 @@ export const PANEL_EVENTS = {
   opened(event) {
     const key = `panel ${event.panel}`;
     if (views.has(key)) return focusView(views.get(key));
-    const view = { reader: null, panel: null };
+    const view = { reader: null, panel: null, machine: event.machine };
     view.tile = openTile({ name: event.title, beside: viewOf(event.beside)[1]?.tile, focus: () => focusView(view), close: () => close(key) });
-    view.tile.about.textContent = view.tile.about.title = event.folder ?? "";
+    view.tile.about.textContent = view.tile.about.title = [event.machine, event.folder].filter(Boolean).join(" · ");
     views.set(key, view);
     addNotice(view);
     expect(view);
@@ -279,7 +281,7 @@ export function showOpen(sessions, chat) {
       view.later?.show(null);
       continue;
     }
-    view.known = true;
+    Object.assign(view, { known: true, machine: session.machine });
     tile.title.replaceChildren(...nameParts(session.name, sessions.get(session.manager)?.name ?? ""));
     tile.title.title = session.name;
     tile.about.textContent = tile.about.title = [session.machine, session.title].filter(Boolean).join(" · ");
