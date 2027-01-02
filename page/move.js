@@ -8,7 +8,7 @@ const IN_TURN = ["busy", "waiting"];
 
 export const codeList = (lines) => element("ul", { class: "paths squircle" }, ...lines.map((line) => element("li", {}, element("code", {}, line))));
 
-function describe({ name, machine, to, folder, state, jobs, bytes, free, seconds, keep, stays }) {
+function describe({ name, machine, to, folder, state, jobs, others, bytes, free, seconds, keep, stays }) {
   const there = to === null ? "here" : `on ${to}`;
   const sizes = [bytes && `${sizeOf(bytes)} in all`, free && `${sizeOf(free)} are free ${there}`, seconds && `about ${spanOf(seconds * 1000)} on the way`].filter(Boolean).join(", ");
   const isInTurn = IN_TURN.includes(state);
@@ -22,6 +22,7 @@ function describe({ name, machine, to, folder, state, jobs, bytes, free, seconds
     element("label", { class: "choice squircle" }, box, element("span", {}, `It goes on with its work ${there}. ${isInTurn ? "It gets one message that it was moved." : "It did nothing just now, and the message for it has its whole conversation read anew."}`)),
     section(`Goes ${to === null ? "home" : `to ${to}`}${sizes && `: ${sizes}`}`, element("ul", { class: "paths squircle" }, element("li", {}, element("code", {}, folder), element("span", {}, "with everything in it")), element("li", {}, "Its conversation, its file history and its temporary files"))),
     ...(jobs.length ? [section("Ends with it", codeList(jobs.map(({ pid, command }) => `${command} (${pid})`)))] : []),
+    ...(others.length ? [section(to === null ? `Goes on there, on ${machine}` : "Goes on here", codeList(others.map(({ name, sharesFolder }) => `${name ?? "a session that is just starting"}${sharesFolder ? ", in the same folder: from now on the two copies drift apart" : ""}`)))] : []),
     ...(left.length ? [section("Stays", ...kept(left))] : []),
   ] };
 }

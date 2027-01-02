@@ -21,13 +21,14 @@ export function sourceFor(id, to) {
     return { session: id, name: session.name, machine, container: owner?.name ?? null, to }
 }
 
-// {id, name, machine, to, folder, state, jobs: the processes that end with it, keep and stays, outside its folder: [{path, reason}], bytes, free, seconds,
+// {id, name, machine, to, folder, state, jobs: the processes that end with it, others: the sessions
+// below it that go on, {id, name, sharesFolder}, keep and stays, outside its folder: [{path, reason}], bytes, free, seconds,
 // refusals: sentences; with one it can't be moved}.
 async function moveList(id, to) {
     const about = sourceFor(id, to)
     const list = await askSide(about, "source", "list").catch(error => Promise.reject(error instanceof Away ? new Refusal(502, error.message) : error))
     const { bytes, free, seconds, refusals = [], stays = [] } = await loadOf(about, list).then(load => carry(about.machine, "check", load)).catch(({ message }) => ({ refusals: [message] }))
-    return { id, name: about.name, machine: about.machine, to, folder: list.folder, state: list.state, jobs: list.jobs, keep: list.keep.filter(({ path }) => !path.startsWith(`${list.folder}/`)), bytes, free, seconds, refusals, stays }
+    return { id, name: about.name, machine: about.machine, to, folder: list.folder, state: list.state, jobs: list.jobs, others: list.others, keep: list.keep.filter(({ path }) => !path.startsWith(`${list.folder}/`)), bytes, free, seconds, refusals, stays }
 }
 const targetIn = url => new URL(url, "http://127.0.0.1").searchParams.get("to") || null
 export const sendMoveList = (request, response, [, id]) => answerInTime(response, () => moveList(id, targetIn(request.url)))
