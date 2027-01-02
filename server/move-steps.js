@@ -5,8 +5,8 @@ import { setTimeout as wait } from "node:timers/promises"
 import { endSession } from "./gate.js"
 import { jobOf } from "./jobs.js"
 import { deliver } from "./messages.js"
-import { clearMoved, dropAside, forgetOwed, MOVED, movedAs, oweWords, owedWords, putAside, setMoved } from "./moved.js"
-import { noteArrival, noteLeaving } from "./noted.js"
+import { clearMoved, dropAside, forgetOwed, MOVED, movedAs, oweWords, owedWords, projectsWith, putAside, setMoved } from "./moved.js"
+import { noteArrival, noteLeaving, projectOf } from "./noted.js"
 import { othersThan } from "./others.js"
 import { argumentsOf, childrenOf, signal, startOf } from "./processes.js"
 import { quoted } from "./quoted.js"
@@ -69,6 +69,8 @@ async function leave(id, { machine = null, container = null, seen = [] }) {
     if (moved && !["ending", "leaving"].includes(moved.state)) throw new Refusal(409, "This session has left already, or is still arriving.")
     if (other && other.kind !== "move") throw new Refusal(409, `A ${other.kind} of this session is running.`)
     if (moved?.state === "leaving") return { moved, ...found }
+    // Only one of them would count when it comes back.
+    if ((await projectsWith(id)).length > 1) throw new Refusal(409, "This session has two transcripts, so it can't be moved.")
     const holder = (await readHolders()).findLast(holder => holder.id === id) ?? null, { jobs } = holder ? await below(id, holder.pid, found.folder) : { jobs: [] }
     if (!moved) {
         const unseen = jobs.map(({ command }) => command).filter(command => !seen.includes(command))
@@ -117,6 +119,9 @@ async function arrive(id, { goesOn = false, from = null, ended = [], since = 0 }
     if (lastActivity < since) throw new Refusal(409, "Its conversation ends earlier here than where it comes from.")
     // "away" would be the old copy of one that left from here.
     if (moved && moved.state !== "arriving") throw new Refusal(409, "This session isn't arriving.")
+    // A container could bring a second one, and which of the two is read would be up to it.
+    const projects = moved && from !== null ? await projectsWith(id) : []
+    if (projects.length && (projects.length > 1 || projects[0] !== await projectOf(id, moved.folder))) throw new Refusal(409, "Its conversation isn't where it lay when it left, or there are two, so it stays locked.")
     if (moved) {
         // One from an earlier move isn't said any more.
         await (goesOn === true ? oweWords(id, { text: arrivalText(from, ended), from: await endOf(id), lastActivity }) : forgetOwed(id))

@@ -44,13 +44,18 @@ export async function setMoved(id, state, { machine = null, container = null, fo
 export const clearMoved = id => rm(fileOf(id), { force: true })
 
 const namesIn = folder => readdir(folder).then(names => names, error => error.code === "ENOENT" ? [] : Promise.reject(error))
-const isThere = path => lstat(path).then(() => true, error => error.code === "ENOENT" ? false : Promise.reject(error))
+const isThere = path => lstat(path).then(() => true, error => ["ENOENT", "ENOTDIR"].includes(error.code) ? false : Promise.reject(error))
 async function carry(from, to, names) {
     for (const project of await namesIn(from)) for (const name of names) if (await isThere(join(from, project, name))) {
         if (await isThere(join(to, project, name))) throw new Error(`${join(to, project, name)} is there already, so nothing is put over it.`)
         await mkdir(join(to, project), { recursive: true, mode: 0o700 })
         await rename(join(from, project, name), join(to, project, name))
     }
+}
+// The folders in ~/.claude/projects in which a transcript of it lies.
+export async function projectsWith(id) {
+    const names = await namesIn(PROJECTS), found = await Promise.all(names.map(name => isThere(join(PROJECTS, name, `${id}.jsonl`))))
+    return names.filter((_, index) => found[index])
 }
 // Its transcript and the folder that belongs to it, so that no program that has never heard of the lock can open the old copy either. The
 // transcript goes first and comes back last: with it the session is seen. Both can be repeated after an interruption.
