@@ -17,21 +17,27 @@ export const record = id => {
     return records.get(id)
 }
 
+// The sessions on other machines and who started them, as containers.js hears of them: only who stands above whom asks for these.
+export const elsewhere = new Map()
 export const known = id => Boolean(records.get(id)?.holder || records.get(id)?.transcript?.lastActivity)
+export const exists = id => known(id) || elsewhere.has(id)
 
 // Who stands above a session: whom he set by hand, then the manager of its team, then whoever started it. One that doesn't exist
 // any more counts for nothing.
 // undefined: neither by hand nor by a team.
-const setFor = (id, { parents, managers }) => parents.get(id) === null ? null : [parents.get(id), managers.get(id)].find(manager => manager && known(manager))
+const setFor = (id, { parents, managers }) => parents.get(id) === null ? null : [parents.get(id), managers.get(id)].find(manager => manager && exists(manager))
+const startedBy = id => known(id) ? starterOf(id) : elsewhere.get(id)
 export function managerOf(id, read = hierarchy) {
     const above = other => {
-        const chosen = setFor(other, read), starter = starterOf(other)
-        return chosen !== undefined ? chosen : starter && known(starter) ? starter : null
+        const chosen = setFor(other, read), starter = startedBy(other)
+        return chosen !== undefined ? chosen : starter && exists(starter) ? starter : null
     }
     const manager = above(id)
     // Whoever started it can have been put below it since.
     return setFor(id, read) === undefined && manager && isAbove(id, manager, above) ? null : manager
 }
+
+export const placeOf = id => ({ manager: managerOf(id), team: hierarchy.teamOf.get(id) ?? null })
 
 const DIED = "Its process ended in the middle of a turn"
 
@@ -61,7 +67,7 @@ function describe(id) {
         kind: holder?.kind ?? null, state: holder?.state ?? "ended", stateSince: holder?.stateSince ?? transcript.lastActivity,
         lastActivity: transcript?.lastActivity ?? holder.startedAt, model: transcript?.model ?? null, effort: transcript?.effort ?? null,
         asks: transcript?.mode !== "bypassPermissions",
-        pid: holder?.pid ?? null, manager: managerOf(id), team: hierarchy.teamOf.get(id) ?? null, subagents,
+        pid: holder?.pid ?? null, ...placeOf(id), subagents,
         facts: {
             since: transcript?.since ?? null,
             errors: transcript?.errors.length ?? 0, lastError: transcript?.errors.at(-1) ?? null,
@@ -119,9 +125,13 @@ export function setKept(id, kept) {
     publish(id)
 }
 
+// Called when other places of the sessions were read.
+const readers = new Set()
+export const onHierarchy = reader => readers.add(reader)
 export function setHierarchy(read) {
     hierarchy = read
     publishAll()
+    readers.forEach(reader => reader())
 }
 
 export function applySettings(settings) {

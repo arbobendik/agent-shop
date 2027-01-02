@@ -4,7 +4,7 @@ import { setTimeout as wait } from "node:timers/promises"
 import { linesOf } from "./lines-of.js"
 import { onMachine, statesOfMachines } from "./machines.js"
 import { SECRET_HEADER } from "./requests.js"
-import { known, onChange } from "./sessions.js"
+import { elsewhere, known, onChange, onHierarchy, placeOf, publishAll } from "./sessions.js"
 import { parse } from "./tail.js"
 
 const PAUSE = 1000
@@ -61,9 +61,12 @@ class Container {
             await wait(pause, null, { ref: false })
         }
     }
+    listed() {
+        return this.machine.containers.get(this.name) ?? { session: null, starters: {} }
+    }
     // The sessions that the list of the machine says are its own.
     named() {
-        const { session, starters = {} } = this.machine.containers.get(this.name) ?? {}
+        const { session, starters } = this.listed()
         return [session, ...Object.keys(starters)].filter(Boolean)
     }
     end() {
@@ -114,6 +117,11 @@ function update() {
     for (const container of all) container.trim()
     for (const [id, owner] of owners) if (owner.isOver || !owner.sessions.has(id) || (listed.get(id) ?? owner) !== owner) owners.delete(id)
     for (const container of all) for (const id of container.sessions.keys()) if (!owners.has(id) && (listed.get(id) ?? container) === container) owners.set(id, container)
+    const before = JSON.stringify([...elsewhere])
+    elsewhere.clear()
+    for (const [id, owner] of owners) elsewhere.set(id, owner.listed().starters[id] ?? null)
+    // Whoever is above or below one of them here.
+    if (JSON.stringify([...elsewhere]) !== before) publishAll()
     for (const id of new Set([...shown.keys(), ...owners.keys()])) show(id)
 }
 let isDue = false, last = 0
@@ -126,7 +134,7 @@ function updateSoon() {
     isDue = true
 }
 function show(id) {
-    const owner = known(id) ? null : owners.get(id), session = owner && { ...owner.sessions.get(id), machine: owner.machine.name }, text = JSON.stringify(session)
+    const owner = known(id) ? null : owners.get(id), session = owner && { ...owner.sessions.get(id), machine: owner.machine.name, ...placeOf(id) }, text = JSON.stringify(session)
     if (!owner) return shown.delete(id) && !known(id) && tell({ type: "gone", id })
     if (text === shown.get(id)?.text) return
     shown.set(id, { session, text })
@@ -147,5 +155,6 @@ onMachine(machine => {
     states = now
     updateSoon()
 })
+onHierarchy(updateSoon)
 // One that went here can be there.
 onChange(({ type }) => ["session", "gone"].includes(type) && updateSoon())
