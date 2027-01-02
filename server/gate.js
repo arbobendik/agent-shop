@@ -7,8 +7,10 @@ import { CLAUDE_PROGRAM, SHOP_HOME } from "./config.js"
 import { readEditorSettings } from "./editor.js"
 import { alone, readLock, writeLock } from "./locks.js"
 import { withMode } from "./modes.js"
+import { movedDoubt } from "./moved.js"
 import { readIfThere, startedOn, startOf, waitForEnd } from "./processes.js"
 import { readHolders, unreadHolders } from "./registry.js"
+import { Refusal } from "./requests.js"
 import { testDoubt } from "./test-home.js"
 
 const STARTS = join(SHOP_HOME, "starts")
@@ -28,8 +30,10 @@ const answer = held => held ? { ok: false, held } : { ok: true }
 
 export const mayStart = id => alone(async () => answer(await heldBy(id, null)))
 
-// Takes the session for a process, by default the calling one, which may then become another program (execve).
+// Takes the session for a process, by default the calling one, which may then become another program (execve). moved: why it is locked.
 export const claim = (id, { pid = process.pid, kind = "panel" } = {}) => alone(async () => {
+    const moved = await movedDoubt(id)
+    if (moved) return { ok: false, moved }
     const held = await heldBy(id, pid)
     if (!held) await writeLock(id, pid, kind)
     return answer(held)
@@ -53,7 +57,8 @@ const unitArguments = (unit, folder, environment, files) => [
 // With resume it goes on with the session, otherwise the session is new. mode and wrapped must be what the session had; wrapped:
 // started by VSCodium through the wrapper program in his settings.
 export const startSession = ({ id, folder, model, effort, mode, wrapped, prompt, resume, environment = {}, settings = {}, more = [] }) => alone(async () => {
-    const held = await heldBy(id, null)
+    const moved = await movedDoubt(id), held = await heldBy(id, null)
+    if (moved) throw new Refusal(409, moved)
     if (held) return answer(held)
     const files = join(STARTS, id), unit = `agent-shop-session-${id}-${Date.now()}`
     await mkdir(STARTS, { recursive: true, mode: 0o700 })

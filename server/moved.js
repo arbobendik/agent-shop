@@ -1,0 +1,53 @@
+// A session that moves to another machine, or has moved, is locked: as long as AGENT_SHOP_HOME/moved/ID exists, nobody starts, wakes or
+// messages it on this side. Other programs need to ask no more than whether the file is there, so one that can't be read locks, too.
+// In it: {v, state: "leaving", "away" or "arriving", machine, container, since}.
+import { lstat, mkdir, readdir, rename, rm, writeFile } from "node:fs/promises"
+import { join } from "node:path"
+import { CLAUDE_HOME, SHOP_HOME } from "./config.js"
+import { readIfThere } from "./processes.js"
+import { parse } from "./tail.js"
+
+const MOVED = join(SHOP_HOME, "moved")
+const PROJECTS = join(CLAUDE_HOME, "projects")
+const fileOf = id => join(MOVED, id)
+const asideOf = id => join(MOVED, `${id}.records`)
+
+export async function movedAs(id) {
+    const text = await readIfThere(fileOf(id))
+    return text === null ? null : await parse(text).then(said => said ?? {}, () => ({}))
+}
+const WORDS = {
+    leaving: ({ machine }) => `This session is being moved to ${machine ?? "another machine"}.`,
+    away: ({ machine }) => `This session was moved to ${machine ?? "another machine"}.`,
+    arriving: () => "This session is being moved here and can't be used yet.",
+}
+// Why nothing may be done with it here, or null.
+export async function movedDoubt(id) {
+    const moved = await movedAs(id)
+    return moved && (Object.hasOwn(WORDS, moved.state ?? "") ? WORDS[moved.state](moved) : "This session is locked, because it is being moved.")
+}
+
+// Written beside and renamed: a crash leaves the old state or the new one.
+export async function setMoved(id, state, { machine = null, container = null } = {}) {
+    await mkdir(MOVED, { recursive: true, mode: 0o700 })
+    await writeFile(`${fileOf(id)}.new`, JSON.stringify({ v: 1, state, machine, container, since: Date.now() }), { mode: 0o600 })
+    await rename(`${fileOf(id)}.new`, fileOf(id))
+}
+export const clearMoved = id => rm(fileOf(id), { force: true })
+
+const namesIn = folder => readdir(folder).then(names => names, error => error.code === "ENOENT" ? [] : Promise.reject(error))
+const isThere = path => lstat(path).then(() => true, error => error.code === "ENOENT" ? false : Promise.reject(error))
+async function carry(from, to, names) {
+    for (const project of await namesIn(from)) for (const name of names) if (await isThere(join(from, project, name))) {
+        if (await isThere(join(to, project, name))) throw new Error(`${join(to, project, name)} is there already, so nothing is put over it.`)
+        await mkdir(join(to, project), { recursive: true, mode: 0o700 })
+        await rename(join(from, project, name), join(to, project, name))
+    }
+}
+// Its transcript and the folder that belongs to it, so that no program that has never heard of the lock can open the old copy either. The
+// transcript goes first and comes back last: with it the session is seen. Both can be repeated after an interruption.
+export const putAside = id => carry(PROJECTS, asideOf(id), [`${id}.jsonl`, id])
+export async function bringBack(id) {
+    await carry(asideOf(id), PROJECTS, [id, `${id}.jsonl`])
+    await rm(asideOf(id), { recursive: true, force: true })
+}

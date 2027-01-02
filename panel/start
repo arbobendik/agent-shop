@@ -29,9 +29,13 @@ if (writesSession) {
     const until = Date.now() + LONGEST_WAIT
     let answer = await claim(session)
     // A view that starts anew has just ended its earlier program, a sibling of this one: wait until that is gone.
-    while (!answer.ok && [process.ppid, undefined].includes(parentOf(answer.held.pid)) && Date.now() < until) {
+    while (answer.held && [process.ppid, undefined].includes(parentOf(answer.held.pid)) && Date.now() < until) {
         await wait(100)
         answer = await claim(session)
+    }
+    if (answer.moved) {
+        console.error(`agent-shop: session ${session} isn't started: ${answer.moved}`)
+        process.exit(1)
     }
     if (!answer.ok) {
         const { pid, kind, name } = answer.held
