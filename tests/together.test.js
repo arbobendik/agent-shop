@@ -22,3 +22,19 @@ test("what a frame says while a request is under way goes together in the next o
     say({ data: "f", typed: "f" })
     assert.deepEqual(sent.at(-1), ["f"])
 })
+
+test("whoever refuses several gets them one by one from then on, each once; without an answer nothing is sent again", async () => {
+    const sent = [], heard = [], told = new Map(), say = answer => sendTogether(async all => {
+        sent.push(all.join(""))
+        return all.length > 1 ? answer : {}
+    }, (those, answer) => heard.push([those.map(({ data }) => data).join(""), answer]))
+    for (const [name, answer] of [["old", { error: "A frame can't say this.", isRefused: true }], ["cut", { error: "x", isRefused: true, isCut: true }], ["maybe", { error: "x", isRefused: true, maybe: true }], ["away", { error: "x", isAway: true }]]) {
+        const one = say(answer)
+        for (const data of "abc") one({ data })
+        await new Promise(setImmediate)
+        for (const data of "de") one({ data })
+        await new Promise(setImmediate)
+        told.set(name, [sent.splice(0).join(" "), heard.splice(0).map(([words]) => words).join(" ")])
+    }
+    assert.deepEqual(Object.fromEntries(told), { old: ["a bc b c d e", "a b c d e"], cut: ["a bc d e", "a bc d e"], maybe: ["a bc d e", "a bc d e"], away: ["a bc d e", "a bc d e"] })
+})
