@@ -81,7 +81,7 @@ export async function ask(job, needs, more, check, wait = waitForAnswer) {
     await saveJob(job, { needs, ...more })
     return aside(job, async () => {
         const answer = await wait(job, needs, check)
-        await saveJob(job, { needs: null, draft: undefined, list: undefined })
+        await saveJob(job, { needs: null, draft: undefined, list: undefined, processes: undefined })
         return answer
     })
 }

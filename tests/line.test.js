@@ -22,7 +22,7 @@ const steps = [
     ["ending", "Ends", ending],
 ]
 const begin = job => saveJob(job, { manager: people.has(job.session) ? { id: people.get(job.session), name: "m" } : null })
-for (const kind of ["copy", "swap"]) jobKind(kind, goThrough(steps, () => "Done.", begin))
+for (const kind of ["copy", "swap", "move"]) jobKind(kind, goThrough(steps, () => "Done.", begin))
 onChange(({ type, job }) => type === "job" && ["done", "failed"].includes(job.step) && over.set(job.session, job.error ?? job.text))
 
 let people, number = 0, batchAt = 0
@@ -148,4 +148,20 @@ test("called off or buttons off, one that waits ends, whether it has begun or no
     await until(() => over.has(five))
     assert.match(over.get(five), /^Not begun, because "buttons" was switched off/)
     for (const id of [two, three]) await finish(id)
+})
+
+test("one move at a time, also of those he started alone, and none of a session that a copy or swap needs, or the other way round", async () => {
+    const [manager, worker, other, last] = await made(4)
+    below([[worker, manager]])
+    await newJob("swap", { session: worker, name: "x", step: "queued", batchAt: ++batchAt })
+    for (const session of [manager, other, last]) await newJob("move", { session, name: "x", step: "queued", batchAt: ++batchAt })
+    assert.deepEqual(await atWork(), [worker, other].sort())
+    await finish(other)
+    assert.deepEqual(await atWork(), [worker, last].sort())
+    await finish(worker)
+    assert.deepEqual(await atWork(), [last])
+    await finish(last)
+    await newJob("swap", { session: last, name: "x", step: "queued", batchAt: ++batchAt })
+    assert.deepEqual(await atWork(), [manager, last].sort())
+    await Promise.all([manager, last].map(finish))
 })
