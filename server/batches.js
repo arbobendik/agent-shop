@@ -7,7 +7,7 @@ import { amongOf, checkedIds, DONE } from "./batch-lists.js"
 import { SHOP_HOME } from "./config.js"
 import { callOffJob, isGoing, jobOf, lastJobOf, newJobs, onJobEnd, saveJob } from "./jobs.js"
 import { isAtWork } from "./line.js"
-import { deliver } from "./messages.js"
+import { notify } from "./notices.js"
 import { takerOf } from "./neighbours.js"
 import { attempt } from "./queue.js"
 import { Refusal, sendJson } from "./requests.js"
@@ -119,7 +119,7 @@ async function goOn(batch) {
     telling.set(batch, false)
     const isGone = id => batch.members.some(member => member.id === id && member.state === "done")
     for (const [id, people] of Object.entries(Object.groupBy(batch.owed, ({ manager }) => manager.id))) {
-        const { name } = people[0].manager, owed = batch.owed
+        const { manager } = people[0], { name } = manager, owed = batch.owed
         if (!owed.includes(people[0]) || isGoing(id) || !allowed.buttons && !isGone(id)) continue
         batch.owed = owed.filter(({ manager }) => manager.id !== id)
         if (isGone(id)) continue
@@ -132,7 +132,7 @@ async function goOn(batch) {
             batch.told[place] = ""
             continue
         }
-        batch.told[place] = await deliver(id, notice(people), { wanted: () => allowed.buttons }).then(({ delivered }) => `${name} ${delivered ? "is told" : "will read it after the running step"}.`, error => `${name} isn't told: ${error.message}`)
+        batch.told[place] = `${name} ${await notify(manager, notice(people))}.`
     }
     if (batch.members.every(({ state }) => state)) batch.text = [outcome(batch), ...owing(batch)].join(" ")
     await keep(batch)

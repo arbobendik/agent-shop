@@ -10,6 +10,7 @@ import { CLAUDE_HOME, SHOP_HOME } from "./config.js"
 import { HIERARCHY_FILE } from "./hierarchy.js"
 import { HISTORY, historyOf } from "./history.js"
 import { neighbours } from "./neighbours.js"
+import { managerAs } from "./notices.js"
 import { folderDoubt } from "./own-folder.js"
 import { argumentsOf, childrenOf, startOf } from "./processes.js"
 import { REGISTRY, readHolders } from "./registry.js"
@@ -151,10 +152,10 @@ export async function wipeList(id, successor = null, among = {}) {
     if (transcriptOf(id)?.fromEditor) keep.push({ path: EDITOR_STATE, reason: "VSCodium's own state may still name the session." })
     if (session.team) keep.push({ path: `Team list ${session.team}`, reason: "It belongs to the team; its line stays." })
     const jobs = holder ? await Promise.all((await childrenOf(holder.pid)).map(async pid => ({ pid, command: (await argumentsOf(pid)).join(" ").slice(0, 200) }))) : []
-    const manager = sessions.find(({ id }) => id === session.manager), people = sessions.filter(({ manager }) => manager === id)
+    const manager = session.manager && managerAs(session.manager), people = sessions.filter(({ manager }) => manager === id)
     const answer = {
         id, name: session.name, folder: session.folder, process: holder && { pid: holder.pid, startedAt: holder.startedAt, start: holder.start }, jobs,
-        manager: manager ? { id: manager.id, name: manager.name } : null, formerSessions: ended, people: people.map(({ id, name }) => ({ id, name })),
+        manager, formerSessions: ended, people: people.map(({ id, name }) => ({ id, name })),
         delete: found, keep, projects,
     }
     // Sizes change all the time while a session runs; paths, reasons and the process are what he agrees to.

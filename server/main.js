@@ -15,6 +15,7 @@ import { answerJob, startCopy, startSwap } from "./job-requests.js"
 import { callOff, hasJob, resumeJobs } from "./jobs.js"
 import { resumeKept, takeBack } from "./kept.js"
 import { sendHisText } from "./messages.js"
+import { readNotices, sendNotice } from "./notices.js"
 import { hasOutcome, sendOutcome } from "./outcomes.js"
 import { changeParent } from "./parents.js"
 import { passFrame, passOn } from "./pass-on.js"
@@ -57,6 +58,7 @@ const API = [
     ["GET", /^\/api\/sessions\/([0-9a-f-]{36})\/message\/([0-9a-f-]{36})$/, tellFixedText],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/say$/, sendHisText, { needs: "chat" }],
     ["DELETE", /^\/api\/sessions\/([0-9a-f-]{36})\/say$/, takeBack, { needs: "chat" }],
+    ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/notice$/, sendNotice, { needs: "buttons" }],
     ["GET", /^\/api\/sessions\/([0-9a-f-]{36})\/wipe$/, sendWipeList],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/wipe$/, startWipe, { needs: "buttons" }],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/copy$/, startCopy, { needs: "buttons" }],
@@ -122,6 +124,7 @@ startPanels()
 await start(() => endIfDoubtful(environment))
 onChange(({ type }) => type === "sessions" && endIfDoubtful(environment))
 await renewPanels()
+await readNotices()
 await readBatches()
 await resumeJobs(wasStarted)
 await resumeBatches()

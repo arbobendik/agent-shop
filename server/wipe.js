@@ -9,7 +9,7 @@ import { eraseHistory, HISTORY } from "./history.js"
 import { ask, calledOff } from "./job-steps.js"
 import { finishJob, isGoing, jobKind, mayGoOn, newJob, saveJob, stopIfCalledOff, Stopped } from "./jobs.js"
 import { inTurn, mayBegin } from "./line.js"
-import { deliver } from "./messages.js"
+import { notify } from "./notices.js"
 import { swapReason, whileTaken } from "./neighbours.js"
 import { folderDoubt } from "./own-folder.js"
 import { programsIn } from "./processes.js"
@@ -173,7 +173,7 @@ jobKind("wipe", async job => {
     if (!allowed.buttons) return finishJob(job, `${name} is deleted: ${amount(job.gone)}. ${manager.name} isn't told: "buttons" is switched off.${job.more}`)
     if (isGoing(manager.id)) return finishJob(job, `${name} is deleted: ${amount(job.gone)}. ${manager.name} isn't told, because it is being deleted itself.${job.more}`)
     await saveJob(job, { sending: true })
-    const told = await deliver(manager.id, notice(job), { wanted: () => allowed.buttons }).then(({ delivered }) => delivered ? "is told" : "will read it after the running step", error => `isn't told: ${error.message}`)
+    const told = await notify(manager, notice(job))
     await finishJob(job, `${name} is deleted: ${amount(job.gone)}. ${manager.name} ${told}.${job.more}`)
 })
 
