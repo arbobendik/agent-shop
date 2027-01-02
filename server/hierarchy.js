@@ -19,12 +19,14 @@ export function isAbove(id, session, managerOf) {
     return false
 }
 
+// Without the file nothing is set yet.
+const readText = () => readFile(HIERARCHY_FILE, "utf8").then(text => text, error => error.code === "ENOENT" ? "{}" : Promise.reject(error))
+
 // {teamsFolder, teams: {file: manager id}, parents: {session id: manager id or null}} becomes {teamsFolder, parents, managers, teamOf} by
 // session id; parents: set by hand, managers: by the team files.
 // unread: what couldn't be read, so that a missing team isn't taken for none.
 export async function readHierarchy() {
-    const text = await readFile(HIERARCHY_FILE, "utf8").then(text => text, error => error.code === "ENOENT" ? "{}" : Promise.reject(error))
-    const { teamsFolder = null, teams = {}, parents = {} } = await parse(text)
+    const { teamsFolder = null, teams = {}, parents = {} } = await parse(await readText())
     const managers = new Map(), teamOf = new Map(), unread = []
     const present = teamsFolder ? await attempt(`Folder of the teams ${teamsFolder}`, () => readdir(teamsFolder)) : []
     if (!present) unread.push(teamsFolder)
@@ -48,7 +50,7 @@ const change = edit => {
 }
 
 async function writeChange(edit) {
-    const hierarchy = await parse(await readFile(HIERARCHY_FILE, "utf8"))
+    const hierarchy = await parse(await readText())
     await edit(hierarchy)
     await writeFile(`${HIERARCHY_FILE}.new`, JSON.stringify(hierarchy, null, 4) + "\n")
     await rename(`${HIERARCHY_FILE}.new`, HIERARCHY_FILE)
