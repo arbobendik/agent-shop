@@ -6,9 +6,8 @@ import { carry, endCarry } from "./carry.js"
 import { finishJob, jobKind, mayGoOn, saveJob, stopIfCalledOff, stoppers } from "./jobs.js"
 import { ask } from "./job-steps.js"
 import { aside, inTurn, mayBegin } from "./line.js"
-import { askSide, Away, loadOf, sessionAt } from "./move-sides.js"
+import { askSide, Away, canAsk, Gone, loadOf, sessionAt } from "./move-sides.js"
 import { clearMoved, movedAs, putAside, setMoved } from "./moved.js"
-import { quoted } from "./quoted.js"
 import { onChange, sessionOfId } from "./sessions.js"
 import { CalledOff, held } from "./waiting.js"
 
@@ -18,19 +17,26 @@ const ASKED_AGAIN = 1000
 const LOOK_EVERY = 500
 const SPEAKS_WITHIN = 15 * 60_000
 const STOPPED_FOR = 5000
+const GONE_AFTER = 20_000
 
 const at = (job, step, text, more) => saveJob(job, { step, text, words: text, needs: null, ...more })
 const place = job => job.to ?? "this computer"
 
-// Asks a side until it can be reached; the connection can be lost at any moment.
+const pauseFor = (job, time) => held(job, {}, resolve => {
+    const timer = setTimeout(resolve, time)
+    return () => clearTimeout(timer)
+})
+
+// Asks a side until it can be reached; the connection can be lost at any moment, for as long as it takes.
 async function reached(job, side, step, body) {
-    for (let pause = PAUSES.first; ; pause = Math.min(2 * pause, PAUSES.longest)) {
+    for (let pause = PAUSES.first, goneSince = null; ; pause = Math.min(2 * pause, PAUSES.longest)) {
         const { answer, error } = await askSide(job, side, step, body).then(answer => ({ answer }), error => ({ error }))
         if (!error) return answer
         if (!(error instanceof Away)) throw error
-        await saveJob(job, { text: `Waits until ${job.machine} can be reached again` })
-        await wait(pause)
-        stopIfCalledOff(job)
+        goneSince = error instanceof Gone ? goneSince ?? Date.now() : null
+        if (goneSince && Date.now() - goneSince > GONE_AFTER) throw error
+        await saveJob(job, { text: goneSince ? `Looks for its container on ${job.machine}` : `Waits until ${job.machine} can be reached again` })
+        await pauseFor(job, goneSince ? PAUSES.first : pause)
     }
 }
 
@@ -46,16 +52,14 @@ const endOfTurn = job => held(job, {}, resolve => {
 
 // Ends it at the source and locks it there. Answers the list of what it has then.
 async function takeLeave(job) {
-    for (let busy = null; ;) {
-        const text = busy && busy !== "it" ? `Waits for the end of the turn of ${quoted(String(busy).slice(0, 100))}, which it started` : "Waits for the end of its turn"
+    for (let wasBusy = false; ;) {
+        const text = "Waits for the end of its turn"
         if (!["leaving", "carrying"].includes(job.step)) {
             await at(job, "waiting", text)
             // The others go on meanwhile: it can take long.
             await aside(job, async () => {
-                if (busy) await held(job, {}, resolve => {
-                    const timer = setTimeout(resolve, ASKED_AGAIN)
-                    return () => clearTimeout(timer)
-                })
+                // What the page sees can be a moment behind what its side says.
+                if (wasBusy) await pauseFor(job, ASKED_AGAIN)
                 await endOfTurn(job)
             })
             await at(job, "waiting", text)
@@ -64,8 +68,9 @@ async function takeLeave(job) {
             await at(job, "leaving", "Is being ended", { isLocked: true })
         }
         const left = await reached(job, "source", "leave", { machine: job.to, container: job.container, seen: job.seen })
-        if (!left.isBusy && !left.unseen) return left
-        busy = left.isBusy ?? null
+        if (left.moved?.state === "leaving") return left
+        if (!left.isBusy && !left.unseen) throw new Error(`${job.machine} didn't let it go.`)
+        wasBusy = Boolean(left.isBusy)
         job.step = "waiting"
         if (left.unseen) await saveJob(job, { seen: await ask(job, "processes", { processes: left.unseen, text: "Other processes would end with it than you have seen" }) })
     }
@@ -74,10 +79,11 @@ async function takeLeave(job) {
 async function handOver(job) {
     if (job.step === "queued") mayBegin(job)
     const left = await takeLeave(job), load = await loadOf(job, left)
-    if (job.to === null && job.hereWas === undefined) {
+    if (job.to === null) {
         const { state = null, folder = null } = await movedAs(job.session) ?? {}
-        await saveJob(job, { hereWas: state })
-        await setMoved(job.session, "arriving", { machine: job.machine, container: job.container, folder: folder ?? left.folder })
+        if (job.hereWas === undefined) await saveJob(job, { hereWas: state })
+        // Looked at anew after a restart: that one can have come between the two.
+        if (state !== "arriving") await setMoved(job.session, "arriving", { machine: job.machine, container: job.container, folder: folder ?? left.folder })
     }
     await endCarry(job.carrier)
     await at(job, "carrying", "Its files are being carried", { ended: left.moved.ended, lastActivity: left.lastActivity, folder: left.folder })
@@ -90,7 +96,8 @@ async function handOver(job) {
             if (job.calledOff) stop()
         },
         async onLine({ text, bytes, of, container }) {
-            if (typeof container === "string") job.container = container
+            // What is there from then on has to go again if this fails.
+            if (typeof container === "string" && container !== job.container) await saveJob(job, { container })
             if (Date.now() - saidAt < SAID_EVERY || job.calledOff) return
             saidAt = Date.now()
             await saveJob(job, { text: typeof text === "string" ? text.slice(0, 200) : job.text, bytes: Number(bytes) || 0, of: Number(of) || 0 })
@@ -104,7 +111,7 @@ async function handOver(job) {
 
 // Nobody has it but the source, so it goes on there.
 async function goBack(job) {
-    if (job.isLocked) await reached(job, "source", "stay")
+    const isGone = job.isLocked && await reached(job, "source", "stay").then(() => false, error => error instanceof Gone || Promise.reject(error))
     if (job.hereWas !== undefined) {
         // An interrupted program can have left its conversation here: then it stays locked, and out of sight.
         const isLeft = Boolean(sessionOfId(job.session))
@@ -114,7 +121,7 @@ async function goBack(job) {
     }
     const isSent = job.to !== null && job.container, load = { session: job.session, to: "there", container: job.container, folder: job.folder, paths: [] }
     const rest = isSent ? await carry(job.machine, "drop", load).then(() => "", ({ message }) => ` What was there already stays: ${message}`) : ""
-    const stays = `${job.name} stays ${job.to === null ? `on ${job.machine}` : "here"}.${rest}`
+    const stays = isGone ? `What was here when ${job.name} left lies in moved/${job.session}.records.` : `${job.name} stays ${job.to === null ? `on ${job.machine}` : "here"}.${rest}`
     if (job.isOff) return finishJob(job, `Called off. ${stays}`, "off")
     throw new Error(`${job.why} ${stays}`)
 }
@@ -132,6 +139,12 @@ async function surely(job, work) {
 // It is there as it left, and if it was to go on, it has answered.
 async function confirm(job) {
     for (let end = Date.now() + SPEAKS_WITHIN, stoppedAt = null; ; await wait(LOOK_EVERY)) {
+        if (!canAsk(job, "target")) {
+            await reached(job, "target", "list")
+            await saveJob(job, { text: job.words })
+            // What it says meanwhile isn't heard, so that time doesn't count.
+            end = Date.now() + SPEAKS_WITHIN
+        }
         const { lastActivity = 0, trouble } = sessionAt(job, "target") ?? {}
         if (lastActivity >= job.lastActivity && (!job.goesOn || lastActivity > (job.toldAt ?? job.lastActivity) && trouble?.kind !== "stopped")) return
         // Its process and its transcript are noticed one after the other.
@@ -151,7 +164,12 @@ async function goOnThere(job) {
         await surely(job, () => confirm(job))
         await at(job, "clearing", "Its old records are put aside")
     }
-    await surely(job, () => reached(job, "source", "away", { container: job.container }))
+    if (job.step === "clearing") {
+        // It is here and has been confirmed, so nothing has to be asked of a container that is gone.
+        await surely(job, () => reached(job, "source", "away", { container: job.container }).catch(error => error instanceof Gone ? null : Promise.reject(error)))
+        // After this its container can be gone: a service that starts again doesn't ask there any more.
+        await at(job, "dropping", job.to === null ? "Its container is removed" : "Is there")
+    }
     const load = { session: job.session, to: "here", container: job.container, folder: job.folder, paths: [] }
     const rest = job.to === null ? await carry(job.machine, "drop", load).then(() => "", ({ message }) => ` ${job.machine} keeps its container: ${message}`) : ""
     await finishJob(job, `${job.name} is ${job.to === null ? "back here" : `on ${job.to} now`}.${rest}`)
