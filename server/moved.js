@@ -29,10 +29,10 @@ export async function movedDoubt(id) {
     const moved = await movedAs(id)
     return moved && wordsOf(moved)
 }
-// All locked sessions by their ids: {state, machine, container, text: that sentence}.
+// All locked sessions by their ids: {state, machine, container, since, text: that sentence}.
 export async function readMoved() {
     const all = await Promise.all((await readdir(MOVED)).filter(name => SESSION_ID.test(name)).map(async id => [id, await movedAs(id)]))
-    return new Map(all.filter(([, moved]) => moved).map(([id, moved]) => [id, { state: moved.state, machine: moved.machine, container: moved.container, text: wordsOf(moved) }]))
+    return new Map(all.filter(([, moved]) => moved).map(([id, moved]) => [id, { state: moved.state, machine: moved.machine, container: moved.container, since: moved.since ?? null, text: wordsOf(moved) }]))
 }
 
 // Written beside and renamed: a crash leaves the old state or the new one.
@@ -75,8 +75,15 @@ export async function putLeftAside(id) {
 export const dropAside = id => Promise.all([asideOf(id), leftOf(id)].map(path => rm(path, { recursive: true, force: true })))
 export async function bringBack(id) {
     await carry(asideOf(id), PROJECTS, [id, `${id}.jsonl`])
-    await dropAside(id)
+    await rm(asideOf(id), { recursive: true, force: true })
 }
+const transcriptIn = async (folder, id) => {
+    for (const project of await namesIn(folder)) if (await isThere(join(folder, project, `${id}.jsonl`))) return join(folder, project, `${id}.jsonl`)
+    return null
+}
+// Where the conversation lies as it was when it left: aside, or in its place again after an interruption of bringBack; otherwise null.
+export const oldCopyOf = async id => await transcriptIn(asideOf(id), id) ?? transcriptIn(PROJECTS, id)
+export const leftCopyOf = id => transcriptIn(leftOf(id), id)
 
 // The message that lets it go on where it arrived, {text, from, lastActivity}: owed until it stands in its conversation.
 const owedOf = id => join(MOVED, `${id}.owed`)
