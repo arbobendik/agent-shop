@@ -6,11 +6,11 @@ import { createServer } from "node:http"
 import { join } from "node:path"
 import { after, test } from "node:test"
 import { setTimeout as wait } from "node:timers/promises"
-import { at, ID, put, there } from "./world.js"
+import { at, ID, putWhole, there } from "./world.js"
 
 const { onMachine, setMachines, statesOfMachines } = await import("../server/machines.js")
 const CONNECT = join(import.meta.dirname, "connect.js"), TIMES = { answer: 400, between: 50, pause: 50, longest: 200, end: 300 }
-const program = name => [process.execPath, CONNECT, at(name)], list = (name, containers) => put(name, JSON.stringify({ containers }))
+const program = name => [process.execPath, CONNECT, at(name)], list = (name, containers) => putWhole(name, JSON.stringify({ containers }))
 const until = async (test, ms = 5000) => {
     for (const end = Date.now() + ms; !test() && Date.now() < end;) await wait(10)
     assert.ok(test(), String(test))
@@ -25,7 +25,7 @@ after(() => {
 })
 
 test("the containers of a machine come at once and with each change, but no name or id of another form", async () => {
-    put("harbour", JSON.stringify({ containers: { a1: { port: 1, session: ID(2), starters: { [ID(2)]: ID(1), x: ID(1) } }, "../b": { port: 1 }, A: { port: 1 } }, wrong: [null, 5, { name: "a3", session: "x", starters: null }] }))
+    putWhole("harbour", JSON.stringify({ containers: { a1: { port: 1, session: ID(2), starters: { [ID(2)]: ID(1), x: ID(1) } }, "../b": { port: 1 }, A: { port: 1 } }, wrong: [null, 5, { name: "a3", session: "x", starters: null }] }))
     use("harbour")
     assert.deepEqual(state("harbour"), { name: "harbour", isThere: false, since: null, trouble: null })
     await until(() => state("harbour").isThere)

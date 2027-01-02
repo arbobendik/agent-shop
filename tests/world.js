@@ -1,7 +1,7 @@
 // A small world of its own for a test: a configuration folder, a home of the service and work folders. Import it before the server's modules.
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { after } from "node:test"
@@ -27,6 +27,11 @@ export const there = (...names) => existsSync(at(...names))
 export function put(name, text = "x") {
     mkdirSync(dirname(at(name)), { recursive: true })
     writeFileSync(at(name), text)
+}
+// For a file that another process may read in this moment: it sees the old one or the new one.
+export function putWhole(name, text) {
+    put(`${name}.new`, text)
+    renameSync(at(`${name}.new`), at(name))
 }
 // No test ever reaches the real systemd, which would start real sessions with the owner's configuration: without a stand-in of its own a
 // test gets this one, whichever part of it runs alone.

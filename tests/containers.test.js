@@ -6,7 +6,7 @@ import { createServer } from "node:http"
 import { join } from "node:path"
 import { after, test } from "node:test"
 import { setTimeout as wait } from "node:timers/promises"
-import { at, ID, put } from "./world.js"
+import { at, ID, put, putWhole } from "./world.js"
 
 const { setMachines } = await import("../server/machines.js")
 const { changeParent } = await import("../server/parents.js")
@@ -18,7 +18,7 @@ const until = async (test, ms = 5000) => {
     for (const end = Date.now() + ms; !test() && Date.now() < end;) await wait(10)
     assert.ok(test(), String(test))
 }
-const list = containers => put("harbour", JSON.stringify({ containers })), is = (number, more) => ({ id: ID(number), name: `s${number}`, state: "idle", title: null, folder: "/w", lastActivity: 1, stateSince: 1, facts: {}, show: {}, manager: "x", ...more })
+const list = containers => putWhole("harbour", JSON.stringify({ containers })), is = (number, more) => ({ id: ID(number), name: `s${number}`, state: "idle", title: null, folder: "/w", lastActivity: 1, stateSince: 1, facts: {}, show: {}, manager: "x", ...more })
 
 // An agent-shop: a page with its secret, and events for whoever knows that.
 async function shop(secret, ...sessions) {
