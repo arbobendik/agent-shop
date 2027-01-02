@@ -25,26 +25,24 @@ const folders = new Map() // project folder: its watcher
 
 const ifThere = promise => promise.then(value => value, error => ["ENOENT", "ENOTDIR"].includes(error.code) ? null : Promise.reject(error))
 
-export async function readTranscript(id, file) {
-    const entry = record(id), wasKnown = known(id)
-    if (entry.transcript?.file !== file) entry.transcript = newTranscript(file, await notedOf(id))
-    const unreadable = Math.max(0, entry.transcript.unreadable)
-    if (!await readOn(entry.transcript, (read, at) => {
+// It gets its place only once it is read: a session without one isn't known, so whatever is told meanwhile would say that it is gone, and
+// its record would go.
+export async function readTranscript(id, file, { isAnew = false } = {}) {
+    const wasKnown = known(id), before = isAnew ? null : transcriptOf(id), transcript = before?.file === file ? before : newTranscript(file, await notedOf(id))
+    const unreadable = Math.max(0, transcript.unreadable)
+    const isThere = await readOn(transcript, (read, at) => {
         noticeMessage(id, read)
         tellViewers(id, read, at)
-    })) entry.transcript = null
-    if (entry.transcript?.unreadable > unreadable) console.error(`${file}: ${entry.transcript.unreadable} lines couldn't be read`)
-    entry.subagents = (await ifThere(readdir(join(file.slice(0, -".jsonl".length), "subagents"))) ?? []).filter(name => name.endsWith(".jsonl")).length
+    })
+    if (isThere && transcript.unreadable > unreadable) console.error(`${file}: ${transcript.unreadable} lines couldn't be read`)
+    const subagents = (await ifThere(readdir(join(file.slice(0, -".jsonl".length), "subagents"))) ?? []).filter(name => name.endsWith(".jsonl")).length
+    Object.assign(record(id), { transcript: isThere ? transcript : null, subagents })
     // Others may have this one as their manager.
     known(id) === wasKnown ? publish(id) : publishAll()
 }
 
 // From its beginning, after what is noted of it has changed.
-export const readAnew = id => inTurn(() => {
-    const { file } = transcriptOf(id)
-    record(id).transcript = null
-    return readTranscript(id, file)
-})
+export const readAnew = id => inTurn(() => readTranscript(id, transcriptOf(id).file, { isAnew: true }))
 
 // What stands in the transcript now, without waiting for a notification.
 // One that was deleted meanwhile has nothing more to say.
@@ -90,11 +88,12 @@ async function readBackground(id) {
 }
 
 async function readStatus(id) {
-    record(id).status = await statusOf(id, picture => {
+    const status = await statusOf(id, picture => {
         const { status } = record(id)
         if (status) status.picture = picture
         publish(id)
     })
+    record(id).status = status
     publish(id)
 }
 
