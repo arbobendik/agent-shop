@@ -8,7 +8,7 @@ import { finishJob, jobKind, mayGoOn, saveJob, stopIfCalledOff, stoppers } from 
 import { ask } from "./job-steps.js"
 import { aside, inTurn, mayBegin } from "./line.js"
 import { askSide, Away, canAsk, Gone, loadOf, sessionAt } from "./move-sides.js"
-import { clearMoved, movedAs, putAside, setMoved } from "./moved.js"
+import { clearMoved, movedAs, putLeftAside, setMoved } from "./moved.js"
 import { onChange, sessionOfId } from "./sessions.js"
 import { CalledOff, held } from "./waiting.js"
 
@@ -117,7 +117,7 @@ async function goBack(job) {
     if (job.hereWas !== undefined) {
         // An interrupted program can have left its conversation here: then it stays locked, and out of sight.
         const isLeft = Boolean(sessionOfId(job.session))
-        if (isLeft) await putAside(job.session)
+        await putLeftAside(job.session)
         if (job.hereWas || isLeft) await setMoved(job.session, "away", { machine: job.machine, container: job.container, folder: job.folder })
         else await clearMoved(job.session)
     }

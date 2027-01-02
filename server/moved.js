@@ -12,7 +12,7 @@ export const MOVED = join(SHOP_HOME, "moved")
 const SESSION_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 const PROJECTS = join(CLAUDE_HOME, "projects")
 const fileOf = id => join(MOVED, id)
-const asideOf = id => join(MOVED, `${id}.records`)
+const asideOf = id => join(MOVED, `${id}.records`), leftOf = id => join(MOVED, `${id}.left`)
 
 export async function movedAs(id) {
     return readIfThere(fileOf(id)).then(text => text === null ? null : parse(text).then(said => said ?? {})).catch(() => ({}))
@@ -66,8 +66,13 @@ export async function projectsWith(id) {
 // Its transcript and the folder that belongs to it, so that no program that has never heard of the lock can open the old copy either. The
 // transcript goes first and comes back last: with it the session is seen. Both can be repeated after an interruption.
 export const putAside = id => carry(PROJECTS, asideOf(id), [`${id}.jsonl`, id])
+// What came of it before the carrying failed: it goes on there, so this is neither the session nor its old copy.
+export async function putLeftAside(id) {
+    await rm(leftOf(id), { recursive: true, force: true })
+    await carry(PROJECTS, leftOf(id), [`${id}.jsonl`, id])
+}
 // What came back from the other machine takes the place of the old copy.
-export const dropAside = id => rm(asideOf(id), { recursive: true, force: true })
+export const dropAside = id => Promise.all([asideOf(id), leftOf(id)].map(path => rm(path, { recursive: true, force: true })))
 export async function bringBack(id) {
     await carry(asideOf(id), PROJECTS, [id, `${id}.jsonl`])
     await dropAside(id)
