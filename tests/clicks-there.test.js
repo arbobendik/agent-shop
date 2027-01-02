@@ -12,7 +12,7 @@ const { readHierarchy, setParent } = await import("../server/hierarchy.js")
 const { setMachines } = await import("../server/machines.js")
 const { noteClick, readClicks } = await import("../server/clicks-there.js")
 const { noticeMessage, wakeInChat } = await import("../server/messages.js")
-const { ownerOf } = await import("../server/containers.js"), { movedAs, readMoved, sentWith, setMoved } = await import("../server/moved.js")
+const { ownerOf } = await import("../server/containers.js"), { movedAs, readMoved, setMoved } = await import("../server/moved.js"), { sentWith } = await import("../server/left.js")
 const { askThere } = await import("../server/pass-on.js")
 const { applySettings, managerOf, onChange, publish, record, setHierarchy, setLocks } = await import("../server/sessions.js")
 const { newTranscript, readOn } = await import("../server/transcript.js")
@@ -101,7 +101,7 @@ test("a swapped session has its place and its people, and a click that was refus
     assert.deepEqual([await parentOf(6), await parentOf(5), await parentOf(4)], [ID(9), ID(6), undefined])
     // The new one may come home into the folder that was moved there.
     await until(() => !there(`home/moved/${ID(4)}`))
-    assert.deepEqual([(await movedAs(ID(6))).state, await sentWith(ID(6), "harbour", "a1", "/w"), await sentWith(ID(6), "harbour", "a2", "/w")], ["away", ID(4), null])
+    assert.deepEqual([(await movedAs(ID(6))).state, await sentWith({ machine: "harbour", container: "a1", folder: "/w" }), await sentWith({ machine: "harbour", container: "a2", folder: "/w" })], ["away", ID(4), null])
     refuses = true
     await click(`/api/sessions/${ID(5)}/wipe`, {})
     assert.ok(!clicks().some(({ session }) => session === ID(5)))
@@ -168,8 +168,9 @@ test("what lies here stands in the list of a deletion there, and goes only when 
     const container = ownerOf(ID(30)), get = async number => (await askThere(container, "GET", `/api/sessions/${ID(number)}/wipe`)).answer, click = (number, digest) => askThere(container, "POST", `/api/sessions/${ID(number)}/wipe`, { digest })
     const list = (number, digest = "theirs") => ({ id: ID(number), digest, delete: [], keep: [] })
     lists = { ...list(30), delete: [{ path: "/there", kind: "own", bytes: 1, here: true }] }
-    const { delete: goes, keep, digest: first } = await get(30)
+    const { delete: goes, keep, goOn, digest: first } = await get(30)
     assert.deepEqual(goes.map(({ path, here }) => [path, here]), [["/there", undefined], ...[`claude/file-history/${ID(30)}`, `home/moved/${ID(30)}.records`, `home/moved/${ID(30)}`].map(path => [at(path), true])])
+    assert.deepEqual(goOn.sort(), ["s31", "s32", "s33"])
     // Others need the folder when they come home.
     assert.match(keep.find(({ path }) => path === at("w/.agent")).reason, /^s3[123] was moved to harbour and needs it/)
     // A container can name any id.

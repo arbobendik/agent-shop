@@ -1,9 +1,9 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync } from "node:fs"
 import { after, test } from "node:test"
 import { carrying, far, fileOf, here, lock, made, move, net, say, session, settled, until, untilIt } from "./move-world.js"
-import { at, ID, put, startLineOf } from "./world.js"
+import { at, ID, living, put, root, startLineOf } from "./world.js"
 
 const text = (number, where) => readFileSync(fileOf(number, where), "utf8")
 
@@ -132,6 +132,47 @@ test("one that began there comes home into the folder of the one that was moved,
     const { job } = await move(41, null)
     await untilIt(41, ({ machine, job: now }) => machine === null && !now || now?.id === job && now.step === "failed")
     assert.deepEqual([(await session(41)).machine, lock(41), lock(40), existsSync(at(file)), sent()], [null, null, "away", true, [ID(40), ID(40)]])
+})
+
+test("a copy that was made there comes home also when the one that was moved is deleted there or home already, and from nowhere else", async () => {
+    const copied = async (number, copy, folder = `w${number}`) => {
+        const file = `claude/projects/${at(folder).replace(/[^a-zA-Z0-9]/g, "-")}/${ID(copy)}.jsonl`
+        put(`far/${file}`, text(number, "far").replaceAll(ID(number), ID(copy)).replaceAll(at(`w${number}`), at(folder)))
+        await until(async () => (await session(copy))?.machine === "harbour")
+    }, home = async number => {
+        const { job } = await move(number, null)
+        await until(async () => (await session(number))?.machine === null && !(await session(number)).job || (await session(number))?.job?.id === job && (await session(number)).job.step === "failed")
+        return (await session(number)).job?.error ?? "home"
+    }, notes = () => JSON.parse(readFileSync(at("home/left.json"), "utf8")).filter(({ folder }) => [at("w50"), at("w52")].includes(folder)).map(({ sent }) => sent)
+    for (const number of [50, 52]) {
+        await made(number)
+        await move(number, "harbour")
+        await until(async () => (await session(number))?.machine === "harbour" && !await settled(number))
+        await copied(number, number + 1)
+    }
+    await copied(50, 54, "elsewhere")
+    const { digest } = await here.ask("GET", `/api/sessions/${ID(50)}/wipe`)
+    assert.ok((await here.ask("POST", `/api/sessions/${ID(50)}/wipe`, { digest })).job)
+    await until(() => lock(50) === null)
+    carrying({ keeps: true })
+    assert.equal(await home(52), "home")
+    // Also after a start of the service, which reads the locks.
+    await here.stop().then(here.start)
+    await until(async () => (await session(51))?.machine === "harbour" && (await session(54))?.machine === "harbour")
+    assert.deepEqual([notes(), lock(52)], [[ID(50), ID(52)], null])
+    // The one that is home already works there, or in a folder inside. That around it others work is no reason.
+    mkdirSync(at("w52/in"), { recursive: true })
+    const [inside, around] = [await living(55, at("w52/in")), await living(56, root)]
+    assert.match((await here.ask("GET", `/api/sessions/${ID(53)}/move`)).refusals[0], /^live-55 works in this folder now/)
+    assert.match(await home(53), /^live-55 works in this folder now, .* w52 stays on harbour\.$/)
+    assert.deepEqual([existsSync(at("w52/in")), lock(53), lock(53, "far")], [true, null, null])
+    inside.kill()
+    await until(() => inside.signalCode)
+    assert.deepEqual([await home(51), await home(53)], ["home", "home"])
+    around.kill()
+    // That folder never left from here.
+    assert.match(await home(54), /isn't one that was moved to harbour from here, so nothing is written there/)
+    carrying()
 })
 
 test("however the program that carries ends, the session goes on at one side and can be moved again", async () => {

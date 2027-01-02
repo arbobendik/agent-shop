@@ -6,7 +6,7 @@ import { dirname, join } from "node:path"
 import { setTimeout as wait } from "node:timers/promises"
 
 const [FILE, verb, session] = process.argv.slice(2)
-const { here, there, container = "a1", slow = 0, notice = [], fail, gone, late, silent } = JSON.parse(readFileSync(FILE, "utf8"))
+const { here, there, container = "a1", slow = 0, notice = [], fail, gone, keeps, late, silent } = JSON.parse(readFileSync(FILE, "utf8"))
 const fails = verb => Boolean(fail?.split(" ").includes(verb))
 const say = line => process.stdout.write(`${JSON.stringify(line)}\n`), isLocked = ({ shop }) => existsSync(join(shop, "moved", session))
 const end = (line, status) => {
@@ -46,7 +46,9 @@ if (verb === "send") copy(here, there)
 if (verb === "fetch") copy(there, here)
 if (fails(verb) && late) end({ error: `The ${verb} went wrong at its end.` }, 1)
 if (verb === "drop" && gone) end({ done: true }, 0)
-// The container goes with everything in it.
+// The container goes with everything in it, and stays while another session is there.
+const others = verb === "drop" ? readdirSync(join(there.claude, "projects")).flatMap(project => readdirSync(join(there.claude, "projects", project))).filter(name => name.endsWith(".jsonl") && name !== `${session}.jsonl`) : []
+if (keeps && others.length) end({ error: `Its container stays, because this exists only there: the session ${others[0].slice(0, 36)}` }, 1)
 if (verb === "drop") for (const path of [...[session, `${session}.records`].map(name => join(there.shop, "moved", name)), ...readdirSync(join(there.claude, "projects")).flatMap(project => [session, `${session}.jsonl`].map(name => join(there.claude, "projects", project, name)))])
     rmSync(path, { recursive: true, force: true })
 end({ done: true, ...verb === "send" && { container }, ...verb === "fetch" && { notice } }, 0)
