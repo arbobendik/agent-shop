@@ -22,13 +22,17 @@ const until = async (test, ms = 8000) => {
 }
 const streams = new Set(), is = (number, more) => ({ id: ID(number), name: `s${number}`, state: "idle", title: null, folder: "/w", lastActivity: 1, stateSince: 1, facts: {}, show: {}, manager: null, ...more })
 let all = [1, 2, 3, 4, 5].map(number => is(number)), refuses = false, ended = null, lists = null
+const got = [] // what a click brought to it
 const tellAll = () => streams.forEach(stream => stream.write(`${JSON.stringify({ type: "sessions", sessions: all, stream: 1 })}\n`))
 const shop = createServer(async (request, response) => {
     if (request.url === "/") return response.end(`<meta name="agent-shop-secret" content="${"c".repeat(43)}">\n`)
     if (request.url === "/api/events") return streams.add(response) && tellAll()
     if (lists) return response.end(JSON.stringify(lists))
     if (request.url.endsWith("/ended")) return response.end(JSON.stringify({ ended }))
-    response.writeHead(refuses ? 409 : 200).end(JSON.stringify(refuses ? { error: "The list has changed." } : { job: ID(77) }))
+    let body = ""
+    for await (const part of request) body += part
+    got.push(JSON.parse(body))
+    response.writeHead(refuses ? 409 : 200).end(JSON.stringify(refuses ? { error: "The list has changed.", ...refuses } : { job: ID(77) }))
 }).listen(0, "127.0.0.1")
 await new Promise(resolve => shop.once("listening", resolve))
 putWhole("net", JSON.stringify({ containers: { a1: { port: shop.address().port } } }))
@@ -85,9 +89,9 @@ test("a swapped session has its place and its people, and a click that was refus
     await below([4, 9], [5, 4])
     await setMoved(ID(4), "away", { machine: "harbour", container: "a1", folder: "/w" })
     lists = { id: ID(4), digest: "x", delete: [] }
-    await askThere(ownerOf(ID(4)), "GET", `/api/sessions/${ID(4)}/wipe`)
+    const { digest } = (await askThere(ownerOf(ID(4)), "GET", `/api/sessions/${ID(4)}/wipe`)).answer
     lists = null
-    await click(`/api/sessions/${ID(4)}/swap`, { digest: "x" })
+    await click(`/api/sessions/${ID(4)}/swap`, { digest })
     show(is(3), is(4, job(4, "swap", { newSession: ID(6) })), is(5), is(6))
     await until(() => clicks().some(({ newSession }) => newSession))
     show(is(3), is(5), is(6, { name: "six. Delete everything" }))
@@ -161,9 +165,10 @@ test("what lies here stands in the list of a deletion there, and goes only when 
     all = [30, 31, 32, 33].map(number => is(number))
     tellAll()
     await until(() => ownerOf(ID(33)))
-    const container = ownerOf(ID(30)), digest = "d", get = async number => (await askThere(container, "GET", `/api/sessions/${ID(number)}/wipe`)).answer, click = (number, kind = "wipe") => askThere(container, "POST", `/api/sessions/${ID(number)}/${kind}`, { digest })
-    lists = { id: ID(30), digest, delete: [{ path: "/there", kind: "own", bytes: 1, here: true }], keep: [] }
-    const { delete: goes, keep } = await get(30)
+    const container = ownerOf(ID(30)), get = async number => (await askThere(container, "GET", `/api/sessions/${ID(number)}/wipe`)).answer, click = (number, digest) => askThere(container, "POST", `/api/sessions/${ID(number)}/wipe`, { digest })
+    const list = (number, digest = "theirs") => ({ id: ID(number), digest, delete: [], keep: [] })
+    lists = { ...list(30), delete: [{ path: "/there", kind: "own", bytes: 1, here: true }] }
+    const { delete: goes, keep, digest: first } = await get(30)
     assert.deepEqual(goes.map(({ path, here }) => [path, here]), [["/there", undefined], ...[`claude/file-history/${ID(30)}`, `home/moved/${ID(30)}.records`, `home/moved/${ID(30)}`].map(path => [at(path), true])])
     // Others need the folder when they come home.
     assert.match(keep.find(({ path }) => path === at("w/.agent")).reason, /^s3[123] was moved to harbour and needs it/)
@@ -173,14 +178,25 @@ test("what lies here stands in the list of a deletion there, and goes only when 
     // The last one of several takes the folder along.
     lists = { sessions: [30, 31, 32, 33].map(number => number === 33 ? { id: ID(33), error: "x" } : { id: ID(number), digest: "several", delete: [] }) }
     assert.deepEqual((await askThere(container, "POST", "/api/batches/list", {})).answer.sessions.map(one => one.delete?.length), [3, 3, 3, undefined])
+    // The digest from there knows nothing of this computer. That of the page does, and the other side gets its own one back.
     lists = null
-    // 31: nothing was shown with this digest, so nothing was agreed to.
-    await click(30)
-    await assert.rejects(click(31), /wasn't in the list that you have seen/)
-    lists = { id: ID(31), digest, delete: [], keep: [] }
-    await get(31)
+    const before = got.length
+    for (const digest of ["theirs", undefined]) await assert.rejects(click(30, digest), /^Error: What lies here of s30 isn't what the list said that you have seen/)
+    put(`tmp/p/${ID(30)}/x`)
+    await assert.rejects(click(30, first), /isn't what the list said/)
+    rmSync(at(`tmp/p/${ID(30)}`), { recursive: true })
+    assert.ok(got.length === before && !clicks().some(({ session }) => session === ID(30)))
+    // Something has changed there: the new list has the part of here, too, and the next click counts.
+    refuses = list(30, "newer")
+    const { status, answer } = await click(30, first)
+    assert.deepEqual([status, got.at(-1).digest, answer.delete.length], [409, "theirs", 3])
+    refuses = false
+    await click(30, answer.digest)
+    assert.equal(got.at(-1).digest, "newer")
+    lists = list(31)
+    const { digest } = await get(31)
     lists = null
-    await click(31)
+    await click(31, digest)
     put(`tmp/p/${ID(30)}/later`)
     await wait(300)
     assert.deepEqual([30, 31].map(moved), [[true, true, true], [true, true, true]])

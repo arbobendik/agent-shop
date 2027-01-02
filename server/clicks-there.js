@@ -6,7 +6,7 @@ import { join } from "node:path"
 import { SHOP_HOME } from "./config.js"
 import { containerAt, needed, onLook, ownerOf } from "./containers.js"
 import { replaceManager, setParent } from "./hierarchy.js"
-import { agreedHere, deleteHere } from "./here-too.js"
+import { deleteHere } from "./here-too.js"
 import { handLockOn } from "./moved.js"
 import { wordsOf } from "./news.js"
 import { managerAs, notify } from "./notices.js"
@@ -38,15 +38,14 @@ const save = () => (last = last.then(async () => {
 }))
 
 // Before the request goes on. Answers a function that takes what was answered to it, or null when it was refused.
-export async function noteClick(container, path, body, at = Date.now()) {
+// here: what of each lies here and goes, too, see here-too.js.
+export async function noteClick(container, path, body, at = Date.now(), here = new Map()) {
     const [, id, kind] = path.match(ONE) ?? [], isSeveral = path === SEVERAL && KINDS.includes(body?.kind)
     const made = (id ? [id] : isSeveral ? body.sessions.map(({ id }) => id) : []).flatMap(session => {
         const { name, folder } = container.sessions.get(session) ?? {}
-        return name === undefined ? [] : [{ click: at, kind: kind ?? body.kind, session, name, folder, machine: container.machine.name, container: container.name }]
+        return name === undefined ? [] : [{ click: at, kind: kind ?? body.kind, session, name, folder, machine: container.machine.name, container: container.name, here: here.get(session) ?? null }]
     })
     if (!made.length) return () => {}
-    const digestOf = session => id ? body?.digest : body.sessions.find(({ id }) => id === session).digest
-    for (const one of made) if (one.kind !== "copy") one.here = await agreedHere(one.session, digestOf(one.session), one.kind)
     keep([...clicks.filter(({ session }) => !made.some(one => one.session === session)), ...made])
     made.forEach(one => stateOf(one, at))
     await save()

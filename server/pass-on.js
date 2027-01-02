@@ -2,7 +2,7 @@
 import { pipeline } from "node:stream/promises"
 import { noteClick } from "./clicks-there.js"
 import { PORT } from "./config.js"
-import { withHere } from "./here-too.js"
+import { agreedTo, withHere } from "./here-too.js"
 import { answerWithStatus } from "./outcomes.js"
 import { COMMON_HEADERS, LARGEST_BODY, readBody, Refusal } from "./requests.js"
 import { extensionFileAt, lastingFor, sendFile } from "../panel/view-files.js"
@@ -14,7 +14,7 @@ const FRAME_HEADERS = ["content-type", "content-length"]
 const NAMED = ["job", "batch", "panel", "underway"]
 // The lists of what a deletion takes, of one session and of several.
 const LIST = /^\/api\/(?:sessions\/[0-9a-f-]{36}\/wipe|batches\/list)$/
-// What he agrees to by it has to be known here, too.
+// What he agrees to by it has to be known here, too. Refused because something has changed there, it brings the new list.
 const AGREES = /^\/api\/sessions\/[0-9a-f-]{36}\/(?:wipe|swap)$/
 
 // body: that of the request, if it has been read already. Otherwise it goes on as it comes: a large one wouldn't fit into the memory twice.
@@ -35,12 +35,13 @@ export async function passOn(request, response, container, body = request) {
 
 // body: an object or a request. A click that deletes, copies or swaps is remembered here, see clicks-there.js.
 export async function askThere(container, method, path, body) {
-    const settle = method === "POST" ? await noteClick(container, path.split("?")[0], body) : () => {}
-    const { status, answer, error } = await container.askJson(method, path, body).then(said => said, error => ({ error }))
+    const click = method === "POST" ? await agreedTo(container, path.split("?")[0], body) : { body }
+    const settle = method === "POST" ? await noteClick(container, path.split("?")[0], body, Date.now(), click.here) : () => {}
+    const { status, answer, error } = await container.askJson(method, path, click.body).then(said => said, error => ({ error }))
     if (error ? !error.maybe : status >= 400) await settle(null)
     else if (!error) await settle(answer)
     if (error) throw error
-    return { status, answer: status === 200 && LIST.test(path) ? await withHere(container, answer) : answer }
+    return { status, answer: status === 200 && LIST.test(path) || status === 409 && AGREES.test(path) ? await withHere(container, answer) : answer }
 }
 
 function answerFor(container, { status, answer }) {
