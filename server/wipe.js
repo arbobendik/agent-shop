@@ -67,6 +67,16 @@ export async function wipe({ id, name, folder, process, projects, agreed, former
     // The lock of a lost one comes even after that.
     const placeIn = path => path === lockFileOf(id) ? 2 : isTranscript(path) ? 1 : 0
     const lock = join(SHOP_HOME, "locks", id), isAgent = path => path === join(folder ?? "", ".agent"), isTranscript = path => basename(path) === `${id}.jsonl` || isOldCopy(path, id)
+    // One that was moved away when he agreed: nothing of it goes unless it still is, and its container has been asked in that moment. It can
+    // come back at any time, and the lock alone keeps nobody from that.
+    const isMoved = agreed.includes(lockFileOf(id))
+    const mustStillBeLocked = async () => {
+        if (isMoved && (await movedAs(id))?.state !== "away") throw new Error("Nothing more is deleted: this session isn't on another machine any more, or is on its way.")
+    }
+    const mustBeAway = async () => {
+        await mustStillBeLocked()
+        if (isMoved) await proof()
+    }
     const now = async () => {
         const { found, keep } = await belongings({ id, folder, pid: process?.pid, projects, former, successor })
         const left = found.filter(({ path }) => agreed.includes(path)), stays = keep.filter(({ path }) => agreed.includes(path) && !isAgent(path) || surprises.has(path) || isOldCopy(path, id))
@@ -98,19 +108,20 @@ export async function wipe({ id, name, folder, process, projects, agreed, former
     }
     const work = async () => {
         mayGoOn()
-        const isAway = (await movedAs(id))?.state === "away"
-        // Its container may have come back since he saw the list.
-        if (isAway) await proof()
-        await endSession(id, process, isAway ? NO_PROCESS : null)
+        await mustBeAway()
+        await endSession(id, process, isMoved ? NO_PROCESS : null)
         for (let round = 0; round < ROUNDS; round++) {
             const before = await now()
             if (round && before.left.length) await wait(PAUSE * round)
             refused = new Map()
             for (const place of [0, 1, 2]) {
-                if (place === 2 && !agreed.includes(lockFileOf(id))) break
+                if (place === 2 && !isMoved) break
                 const { left, stays } = place ? await now() : before
                 if (place && [...left, ...stays].some(({ path }) => placeIn(path) < place)) break
-                for (const entry of left.filter(({ path }) => placeIn(path) === place)) await remove(entry)
+                for (const entry of left.filter(({ path }) => placeIn(path) === place)) {
+                    await mustBeAway()
+                    await remove(entry)
+                }
             }
         }
     }
@@ -120,7 +131,10 @@ export async function wipe({ id, name, folder, process, projects, agreed, former
     const failure = doubt ? null : await work().then(() => null, error => error)
     await rm(lock, { force: true })
     // Cut off between the transcript and the lock of a lost one.
-    if (doubt) for (const path of placesOf(id)) if (agreed.includes(path)) await sweep(path, { act: mayGoOn })
+    if (doubt && isMoved && await movedAs(id)) {
+        await mustStillBeLocked()
+        for (const path of placesOf(id)) if (agreed.includes(path)) await sweep(path, { act: mayGoOn })
+    }
     if (failure && !(failure instanceof Stopped)) throw failure
     const { left, stays, more } = await now(), rest = left.length + stays.length
     if (failure) throw new Stopped(`Stopped halfway, because "buttons" was switched off. Deleted so far: ${amount(gone)}. Nothing goes on by itself.`)

@@ -104,7 +104,7 @@ test("one that begins after the last look at what is there keeps it, and the con
     let job
     // What he agreed to is compared directly after the look.
     what.agreed = { includes: path => {
-        job ??= begins(two, "E")
+        if (path === at("E/.agent")) job ??= begins(two, "E")
         return paths.includes(path)
     } }
     await assert.rejects(wipe(what), /^Error: Not finished\. .*E\/\.agent: other is being swapped and needs it\./)

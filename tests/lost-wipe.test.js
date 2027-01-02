@@ -83,6 +83,19 @@ test("an .agent that one on another machine needs when it comes home stays", asy
     assert.deepEqual((await wipeList(ID(2))).formerSessions.map(({ id }) => id), [ID(3)])
 })
 
+test("one that isn't locked any more when its deletion begins, or in the middle of it, keeps the rest", async () => {
+    const list = await wipeList(ID(4)), what = { ...list, agreed: list.delete.map(({ path }) => path) }, lock = at(moved(4)), text = readFileSync(lock, "utf8")
+    rmSync(lock)
+    await assert.rejects(wipe(what), /isn't on another machine any more/)
+    assert.ok(there("W4/.agent/file") && there(`claude/file-history/${ID(4)}/x`))
+    writeFileSync(lock, text)
+    let asked = 0
+    // The proof is asked for before each path. After the second time the session comes back.
+    await assert.rejects(wipe({ ...what, proof: async () => void (++asked === 2 && setImmediate(() => rmSync(lock))) }), /isn't on another machine any more/)
+    writeFileSync(lock, text)
+    assert.ok(asked < 6 && there(`${moved(4, ".records")}/p/${ID(4)}.jsonl`))
+})
+
 test("the lock stays as long as the conversation does, and cut off between the two the next try takes it", async () => {
     const list = await wipeList(ID(4)), what = { ...list, agreed: list.delete.map(({ path }) => path) }, folder = at(`${moved(4, ".records")}/p`)
     chmodSync(folder, 0o555)
