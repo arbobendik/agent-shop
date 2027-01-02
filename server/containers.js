@@ -8,7 +8,7 @@ import { FRAMES_PORT } from "./config.js"
 import { linesOf } from "./lines-of.js"
 import { onMachine, statesOfMachines } from "./machines.js"
 import { Refusal, SECRET_HEADER } from "./requests.js"
-import { elsewhere, known, lockOf, onChange, onHierarchy, onLocks, placeOf, publishAll, shownJob } from "./sessions.js"
+import { awayIds, elsewhere, known, lockOf, onChange, onHierarchy, onLocks, placeOf, publishAll, shownJob } from "./sessions.js"
 import { parse } from "./tail.js"
 import { eventFrom } from "./there-events.js"
 
@@ -76,6 +76,34 @@ export function containerAt(machine, name) {
     const its = all().find(one => one.machine.name === machine && one.name === name)
     if (!its) return [...containers.keys()].some(({ name, isThere }) => name === machine && isThere) ? null : undefined
     return heardNow(its)
+}
+// Whether the list of a machine names a container; null while that machine is away.
+function isListed(machine, name) {
+    const its = [...containers.keys()].find(one => one.name === machine)
+    return its?.isThere ? its.containers.has(name) : null
+}
+const unlisted = new Map() // machine and name of a container that a session was moved to: since when that machine is there without it
+function noteUnlisted() {
+    const now = new Set()
+    for (const id of awayIds()) {
+        const { machine, container } = lockOf(id), key = `${machine} ${container}`
+        if (!machine || !container || isListed(machine, container) !== false) continue
+        now.add(key)
+        if (!unlisted.has(key)) {
+            unlisted.set(key, Date.now())
+            setTimeout(updateSoon, goneAfter(machine)).unref()
+        }
+    }
+    for (const key of unlisted.keys()) if (!now.has(key)) unlisted.delete(key)
+}
+const goneAfter = machine => [...containers.keys()].find(({ name }) => name === machine).times.gone
+// Whether a session that was moved away from here is nowhere any more, as far as the lists say: its container isn't in that of its machine
+// for a while, and no other one has it. null while its machine can't be asked.
+export function isGone(id) {
+    const { state, machine, container } = lockOf(id) ?? {}
+    if (state !== "away" || !machine || !container || elsewhere.has(id)) return false
+    const isThere = isListed(machine, container)
+    return isThere === null ? null : !isThere && Date.now() - unlisted.get(`${machine} ${container}`) >= goneAfter(machine)
 }
 const heardNow = container => container.machine.isThere && container.number !== null ? container : undefined
 // The container whose frames have this address, or null.
@@ -313,6 +341,7 @@ function update() {
     // Whoever is above or below one of them here.
     if (JSON.stringify([...elsewhere]) !== before) publishAll()
     for (const id of new Set([...shown.keys(), ...owners.keys()])) show(id)
+    noteUnlisted()
     lookers.forEach(looker => looker())
 }
 let isDue = false, last = 0

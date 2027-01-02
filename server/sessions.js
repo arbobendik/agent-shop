@@ -24,6 +24,13 @@ export const elsewhere = new Map()
 // Those that move or have moved, as moved.js reads them. The old copy of one that is away gives way as soon as its container is heard.
 let locks = new Map()
 export const lockOf = id => locks.get(id) ?? null
+export const awayIds = () => [...locks.keys()].filter(id => locks.get(id).state === "away")
+// Those whose container is gone, see lost.js: {machine, since: when it left, canAsk: whether that machine is there now}.
+const lost = new Map()
+export function setLost(id, now) {
+    now ? lost.set(id, now) : lost.delete(id)
+    if (records.has(id)) publish(id)
+}
 export const known = id => Boolean(records.get(id)?.holder || records.get(id)?.transcript?.lastActivity) && !(lockOf(id)?.state === "away" && elsewhere.has(id))
 export const exists = id => known(id) || elsewhere.has(id)
 
@@ -78,7 +85,7 @@ function describe(id) {
             errors: transcript?.errors.length ?? 0, lastError: transcript?.errors.at(-1) ?? null,
             failedTests: transcript?.failedTests.length ?? 0, lastFailedTest: transcript?.failedTests.at(-1) ?? null,
         },
-        trouble: trouble(records.get(id)), show: show(records.get(id), lockOf(id)), background: background && !background.problem ? { at: background.at } : null, job: jobs.get(id) ?? null,
+        trouble: trouble(records.get(id)), show: show(records.get(id), lockOf(id)), background: background && !background.problem ? { at: background.at } : null, job: jobs.get(id) ?? null, lost: lost.get(id) ?? null,
         // His message that waits for the end of the turn, and whether one can: only where the process ends with the turn.
         kept, canKeep: holder?.endsWithTurn === true,
     }

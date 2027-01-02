@@ -10,8 +10,8 @@ import { Refusal } from "./requests.js"
 import { parse } from "./tail.js"
 
 // How long it may take to answer a PING, when the next one follows, the first and the longest pause before it is started again, and how
-// long it may take to end.
-const TIMES = { answer: 30_000, between: 15_000, pause: 1000, longest: 60_000, end: 5000 }
+// long it may take to end. gone: a container that isn't listed for so long doesn't come any more.
+const TIMES = { answer: 30_000, between: 15_000, pause: 1000, longest: 60_000, end: 5000, gone: 60_000 }
 const WINDOW = 1 << 20
 const WHOLE_WINDOW = 16 << 20
 const MEMORY = 256 // MB; with the 10 of Node a large file beside some small answers breaks the connection
