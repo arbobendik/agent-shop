@@ -87,16 +87,19 @@ export const startSession = ({ id, folder, model, effort, mode, wrapped, prompt,
 const GOES_WITHIN = 5000
 
 // Ends exactly this process of a session and takes the session for the service, so that nobody starts on it any more.
-// Refuses when another process, or the same number with another start time, holds it now.
-export const endSession = (id, expected) => alone(async () => {
+// Refuses when another process, or the same number with another start time, holds it now. move: {begin, take}, called before and after the
+// end by a move, which locks the session in its own way; for everybody else a locked one is out of reach.
+export const endSession = (id, expected, move = null) => alone(async () => {
     // A job can have been open already when it was locked.
-    const moved = await movedDoubt(id)
+    const moved = move ? null : await movedDoubt(id)
+    if (move && (await readLock(id))?.kind === "wipe") throw new Refusal(409, "This session is being deleted.")
     if (moved) throw new Refusal(409, `Nothing is ended or deleted: ${moved}`)
     const holders = (await readHolders()).filter(holder => holder.id === id)
     const others = [...holders, ...await startedOn(id)].filter(({ pid }) => pid !== expected?.pid)
     if (others.length) throw new Error(`Process ${others[0].pid} holds the session now.`)
     const [unread] = await unreadHolders()
     if (unread) throw new Error(`The registry entry of process ${unread} can't be read, so it could hold this session.`)
+    await move?.begin()
     if (expected && await startOf(expected.pid) === expected.start) {
         const { over } = waitForEnd(expected.pid)
         await signal(expected.pid, "SIGTERM")
@@ -104,5 +107,5 @@ export const endSession = (id, expected) => alone(async () => {
         await over
         clearTimeout(late)
     }
-    await writeLock(id, process.pid, "wipe")
+    await (move ? move.take() : writeLock(id, process.pid, "wipe"))
 })

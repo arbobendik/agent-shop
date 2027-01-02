@@ -24,7 +24,7 @@ test("nobody starts, wakes or messages a locked session, and no job begins with 
     await known(1)
     await setMoved(ID(1), "away", { machine: "harbour", container: "a1" })
     const { since, ...rest } = await movedAs(ID(1))
-    assert.deepEqual([rest, Date.now() - since < 5000], [{ v: 1, state: "away", machine: "harbour", container: "a1" }, true])
+    assert.deepEqual([rest, Date.now() - since < 5000], [{ v: 1, state: "away", machine: "harbour", container: "a1", folder: null, ended: [], toEnd: [] }, true])
     assert.deepEqual(await claim(ID(1)), { ok: false, moved: refused.message })
     await assert.rejects(startSession({ id: ID(1), folder: at("w1"), model: "m", effort: "low", mode: "default", wrapped: false, prompt: "x", resume: true }), refused)
     await assert.rejects(deliver(ID(1), "hello", { his: true, wanted: () => true }), refused)

@@ -1,6 +1,7 @@
 // A session that moves to another machine, or has moved, is locked: as long as AGENT_SHOP_HOME/moved/ID exists, nobody starts, wakes or
 // messages it on this side. Other programs need to ask no more than whether the file is there, so one that can't be read locks, too.
-// In it: {v, state: "leaving", "away" or "arriving", machine, container, since}.
+// In it: {v, state: "ending", "leaving", "away" or "arriving", machine, container, folder, since, ended: the commands of the processes that
+// ended with it, toEnd: those still to be ended, {pid, start}}.
 import { lstat, mkdir, readdir, rename, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { CLAUDE_HOME, SHOP_HOME } from "./config.js"
@@ -17,6 +18,7 @@ export async function movedAs(id) {
     return readIfThere(fileOf(id)).then(text => text === null ? null : parse(text).then(said => said ?? {})).catch(() => ({}))
 }
 const WORDS = {
+    ending: ({ machine }) => `This session is being moved to ${machine ?? "another machine"}.`,
     leaving: ({ machine }) => `This session is being moved to ${machine ?? "another machine"}.`,
     away: ({ machine }) => `This session was moved to ${machine ?? "another machine"}.`,
     arriving: () => "This session is being moved here and can't be used yet.",
@@ -34,9 +36,9 @@ export async function readMoved() {
 }
 
 // Written beside and renamed: a crash leaves the old state or the new one.
-export async function setMoved(id, state, { machine = null, container = null } = {}) {
+export async function setMoved(id, state, { machine = null, container = null, folder = null, ended = [], toEnd = [] } = {}) {
     await mkdir(MOVED, { recursive: true, mode: 0o700 })
-    await writeFile(`${fileOf(id)}.new`, JSON.stringify({ v: 1, state, machine, container, since: Date.now() }), { mode: 0o600 })
+    await writeFile(`${fileOf(id)}.new`, JSON.stringify({ v: 1, state, machine, container, folder, ended, toEnd, since: Date.now() }), { mode: 0o600 })
     await rename(`${fileOf(id)}.new`, fileOf(id))
 }
 export const clearMoved = id => rm(fileOf(id), { force: true })
@@ -53,7 +55,21 @@ async function carry(from, to, names) {
 // Its transcript and the folder that belongs to it, so that no program that has never heard of the lock can open the old copy either. The
 // transcript goes first and comes back last: with it the session is seen. Both can be repeated after an interruption.
 export const putAside = id => carry(PROJECTS, asideOf(id), [`${id}.jsonl`, id])
+// What came back from the other machine takes the place of the old copy.
+export const dropAside = id => rm(asideOf(id), { recursive: true, force: true })
 export async function bringBack(id) {
     await carry(asideOf(id), PROJECTS, [id, `${id}.jsonl`])
-    await rm(asideOf(id), { recursive: true, force: true })
+    await dropAside(id)
 }
+
+// The message that lets it go on where it arrived, {text, from, lastActivity}: owed until it stands in its conversation.
+const owedOf = id => join(MOVED, `${id}.owed`)
+export async function oweWords(id, owed) {
+    await writeFile(`${owedOf(id)}.new`, JSON.stringify(owed), { mode: 0o600 })
+    await rename(`${owedOf(id)}.new`, owedOf(id))
+}
+export async function owedWords(id) {
+    const text = await readIfThere(owedOf(id))
+    return text === null ? null : parse(text)
+}
+export const forgetOwed = id => rm(owedOf(id), { force: true })
