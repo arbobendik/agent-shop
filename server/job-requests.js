@@ -36,6 +36,8 @@ const ANSWERS = {
     confirm: () => true,
     list: ({ digest, sharedAgentFolder }) => typeof digest === "string" ? { digest, sharedAgentFolder } : null,
     missing: ({ choice, text }) => ["again", "as-me", "write"].includes(choice) ? { choice, text } : null,
+    processes: ({ seen }) => Array.isArray(seen) && seen.every(command => typeof command === "string") ? seen : null,
+    again: () => true,
     resend: ({ send }) => typeof send === "boolean" ? { send } : null,
 }
 
