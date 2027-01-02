@@ -214,6 +214,6 @@ test("while it is away a request is refused with a sentence, and one that was un
     const { underway } = await ask("POST", `/api/sessions/${ID(1)}/message?/hang`, {})
     process.kill(Number(readFileSync(at("net.pid"), "utf8")), "SIGKILL")
     await until(() => told.some(({ key }) => key === underway))
-    assert.deepEqual(told.find(({ key }) => key === underway).answer, { error: "harbour didn't answer.", maybe: true })
+    assert.deepEqual(told.find(({ key }) => key === underway).answer, { error: "harbour didn't answer.", maybe: true, isCut: true })
     assert.match((await ask("GET", `/api/sessions/${ID(1)}/transcript`)).error, /^(harbour can't be reached now|The agent-shop of a1 on harbour doesn't answer now)\.$/)
 })

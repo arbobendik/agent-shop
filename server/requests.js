@@ -13,10 +13,13 @@ export class Refusal extends Error {
     }
 }
 
-// What the page hears of an error. Why the service itself failed stands in its log only.
+// What the page hears of an error. Why the service itself failed stands in its log only. isCut: another machine, or the agent-shop there,
+// didn't answer.
+const NO_ANSWER = 502
+export const cutBy = status => status === NO_ANSWER ? { isCut: true } : {}
 export function failureOf(error) {
     if (!(error instanceof Refusal)) console.error(error)
-    return { error: error instanceof Refusal ? error.message : "The service failed; its log says why.", ...error.maybe && { maybe: true } }
+    return { error: error instanceof Refusal ? error.message : "The service failed; its log says why.", ...error.maybe && { maybe: true }, ...cutBy(error.status) }
 }
 
 export const rightHost = (request, port) => request.headers.host === `127.0.0.1:${port}`

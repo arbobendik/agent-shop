@@ -2,7 +2,7 @@
 // service, and with all of them waiting no chat opens and no button works. The page gets a key, and what became of it on its stream.
 import { randomUUID } from "node:crypto"
 import { setTimeout as wait } from "node:timers/promises"
-import { failureOf, Refusal, sendJson } from "./requests.js"
+import { cutBy, failureOf, Refusal, sendJson } from "./requests.js"
 import { tell } from "./sessions.js"
 
 const A_MOMENT = 200
@@ -16,12 +16,12 @@ export const answerInTime = (response, work) => answerWithStatus(response, async
 export async function answerWithStatus(response, work, isRead = Promise.resolve()) {
     const done = work().then(found => found, error => ({ error })), first = await Promise.race([done, isRead.then(() => wait(A_MOMENT, null))])
     if (first?.error) throw first.error
-    if (first) return sendJson(response, first.status, first.answer)
+    if (first) return sendJson(response, first.status, { ...first.answer, ...cutBy(first.status) })
     const key = randomUUID()
     outcomes.set(key, null)
     if (outcomes.size > MOST) outcomes.delete(outcomes.keys().next().value)
     done.then(({ status, answer, error }) => {
-        const said = error ? failureOf(error) : status < 400 ? answer : { ...answer, isRefused: true }
+        const said = error ? failureOf(error) : status < 400 ? answer : { ...answer, isRefused: true, ...cutBy(status) }
         if (outcomes.has(key)) outcomes.set(key, said)
         forgetOldest()
         tell({ type: "outcome", key, answer: said })
