@@ -68,7 +68,7 @@ const API = [
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/swap$/, startSwap, { needs: "buttons" }],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/parent$/, changeParent, { needs: "buttons", isOurs: true }],
     ["GET", /^\/api\/sessions\/([0-9a-f-]{36})\/leave$/, sendLeaveList],
-    ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/(leave|away|stay)$/, takeStep, { needs: "buttons" }],
+    ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/(leave|away|stay|arrive)$/, takeStep, { needs: "buttons" }],
     ["POST", /^\/api\/batches\/list$/, sendLists, { ids: ({ ids }) => [ids].flat() }],
     ["POST", /^\/api\/batches$/, startBatch, { needs: "buttons", ids: ({ sessions }) => [sessions].flat().map(session => session?.id) }],
     ["POST", /^\/api\/batches\/([0-9a-f-]{36})\/cancel$/, callOffBatch, { needs: "buttons" }],
