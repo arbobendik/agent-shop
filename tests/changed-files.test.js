@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { linkSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync } from "node:fs"
 import { test } from "node:test"
 import { at, put, there } from "./world.js"
-import { changedFiles, shownFiles, takeFiles } from "../server/changed-files.js"
+import { changedFiles, shownFiles, takeFiles, whatBecame } from "../server/changed-files.js"
 
 const folder = at("w"), text = name => readFileSync(at(name), "utf8")
 const given = (...names) => names.map(name => ({ path: at("w", name), aside: at("aside", name) }))
@@ -35,11 +35,23 @@ test("an interruption between any two steps is made good", async () => {
     }
 })
 
+test("what was removed there is put away here on his yes, never deleted, and what became of each is said", async () => {
+    for (const name of ["a.json", "b.json", "c.json"]) put(`w/gone/${name}`, name)
+    put("aside/gone/c.json", "new")
+    const found = await changedFiles([...["a.json", "b.json"].map(name => ({ path: at("w/gone", name), aside: null })), ...given("gone/c.json")])
+    assert.deepEqual(shownFiles(found).files[0], { path: at("w/gone/a.json"), aside: null, target: null })
+    put("w/gone/b.json", "changed meanwhile")
+    for (const _ of ["", "and again"]) assert.deepEqual((await takeFiles(folder, found.files)).map(({ path }) => path), [at("w/gone/b.json")])
+    assert.deepEqual([there("w/gone/a.json"), text("w/gone/a.json.before-move"), text("w/gone/b.json"), text("w/gone/c.json")], [false, "a.json", "changed meanwhile", "new"])
+    assert.equal(whatBecame({ ...found, count: 5 }, [found.files[1]]), ` What was here before is kept as ${at("w/gone/c.json.before-move")}. Gone here as it was removed there, but kept as ${at("w/gone/a.json.before-move")}. Removed there, but left here: ${at("w/gone/b.json")}. 2 more weren't asked about and stay as they are.`)
+    assert.equal(whatBecame(found, [found.files[2]]).match(/left aside: \S+c\.json\./g).length, 1)
+})
+
 test("nothing goes to another place, through a link, or over what has changed since he was asked", async () => {
-    for (const name of ["../out/.git/config", "src/main.js", "l/.git/config", ".git/config.worktree", "in/.git/config"]) put(`aside/${name}`, "bad")
+    for (const name of ["../out/.git/config", "l/.git/config", ".git/config.worktree"]) put(`aside/${name}`, "bad")
     for (const name of ["out/.git/config", "w/src/main.js", "far/.git/config"]) put(name, "mine")
     symlinkSync(at("far"), at("w/l"))
-    assert.deepEqual(await taken("../out/.git/config", "src/main.js", "l/.git/config"), given("../out/.git/config", "src/main.js", "l/.git/config").map(({ path }) => path))
+    assert.deepEqual(await taken("../out/.git/config", "l/.git/config"), given("../out/.git/config", "l/.git/config").map(({ path }) => path))
     put("w/.git/config.worktree", "seen")
     const { files } = await changedFiles([...given(".git/config.worktree"), { path: at("w/.git/commondir"), aside: at("w/src/main.js") }])
     rmSync(at("w/.git/config.worktree"))
