@@ -1,0 +1,75 @@
+import assert from "node:assert/strict"
+import { spawn } from "node:child_process"
+import { existsSync, readFileSync } from "node:fs"
+import { after, test } from "node:test"
+import { carrying, far, fileOf, here, lock, made, move, say, session, settled, until } from "./move-world.js"
+import { at, ID, put, startLineOf } from "./world.js"
+
+const text = (number, where) => readFileSync(fileOf(number, where), "utf8")
+
+test("a session moves to another machine and back, with what it did there, and is locked wherever it doesn't run", async () => {
+    await made(1)
+    const list = await here.ask("GET", `/api/sessions/${ID(1)}/move?to=harbour`)
+    assert.deepEqual([list.status, list.machine, list.to, list.folder, list.bytes, list.refusals, list.jobs], [200, "harbour", "harbour", at("w1"), 2000, [], []])
+    const before = text(1)
+    assert.equal((await move(1, "harbour")).status, 200)
+    assert.match((await move(1, "harbour")).error, /A move of this session is running already/)
+    await until(async () => (await session(1))?.machine === "harbour" && !await settled(1))
+    assert.deepEqual([lock(1), lock(1, "far"), existsSync(fileOf(1)), text(1, "far")], ["away", null, false, before])
+    say(1, "done there", "far")
+    await until(async () => (await session(1)).show.text === "done there")
+    assert.match((await move(1, "harbour")).error, /is on harbour\. Move it here first/)
+    assert.equal((await move(1, null)).status, 200)
+    await until(async () => (await session(1))?.machine === null && !await settled(1))
+    assert.deepEqual([lock(1), existsSync(at(`home/moved/${ID(1)}.records`)), text(1).includes("done there")], [null, false, true])
+})
+
+test("one that was at work goes on there with one message, and the move is over when it has answered", async () => {
+    await made(2)
+    await move(2, "harbour", { goesOn: true })
+    const job = await settled(2)
+    assert.equal(job, null, JSON.stringify(job))
+    assert.equal(text(2, "far").match(/you have been moved/g).length, 1)
+    assert.match(text(2, "far"), /going on/)
+})
+
+test("before the other side has it, a failure or his calling off leaves it here, unlocked", async () => {
+    await made(3)
+    carrying({ fail: "check" })
+    assert.deepEqual((await here.ask("GET", `/api/sessions/${ID(3)}/move?to=harbour`)).refusals, ["There isn't enough free space."])
+    carrying({ fail: "send" })
+    await move(3, "harbour")
+    const job = await settled(3)
+    assert.deepEqual([job.step, lock(3), lock(3, "far"), existsSync(fileOf(3))], ["failed", null, null, true])
+    assert.match(job.error, /^The send went wrong\. w3 stays here\.$/)
+    carrying({ slow: 9000 })
+    const { job: id } = await move(3, "harbour")
+    await until(async () => (await session(3)).job?.bytes === 1000)
+    assert.equal(lock(3), "leaving")
+    assert.equal((await here.ask("POST", `/api/jobs/${id}/cancel`, {})).status, 200)
+    carrying()
+    await until(async () => !await settled(3))
+    assert.deepEqual([lock(3), (await session(3)).machine], [null, null])
+    assert.match((await move(3, "lake")).error, /lake can't be reached now/)
+    assert.equal(far.child.exitCode, null)
+})
+
+test("it waits for the end of the turn, and asks about a process that he hasn't seen before it ends one", async () => {
+    await made(4)
+    const child = spawn("sh", ["-c", "sleep 312 & wait", "x"], { argv0: "claude", cwd: at("w4"), stdio: "ignore", detached: true })
+    after(() => child.exitCode === null && child.signalCode === null && process.kill(-child.pid, "SIGKILL"))
+    await new Promise(resolve => child.once("spawn", resolve))
+    await startLineOf(child.pid, "x")
+    const start = readFileSync(`/proc/${child.pid}/stat`, "utf8").split(") ").at(-1).split(" ")[19]
+    const is = status => put(`claude/sessions/${child.pid}.json`, JSON.stringify({ pid: child.pid, procStart: start, sessionId: ID(4), cwd: at("w4"), startedAt: 1, name: "w4", status }))
+    is("busy")
+    await until(async () => (await session(4)).state === "busy")
+    const { job } = await move(4, "harbour", { seen: ["another one"] })
+    await until(async () => (await session(4)).job?.step === "waiting")
+    is("idle")
+    const { needs, processes } = await settled(4)
+    assert.deepEqual([needs, processes, lock(4), child.signalCode], ["processes", ["sleep 312"], null, null])
+    assert.equal((await here.ask("POST", `/api/jobs/${job}/processes`, { seen: processes })).status, 200)
+    await until(async () => (await session(4))?.machine === "harbour" && !await settled(4))
+    assert.deepEqual([child.signalCode, lock(4)], ["SIGTERM", "away"])
+})
