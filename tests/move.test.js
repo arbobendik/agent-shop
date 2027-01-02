@@ -141,8 +141,12 @@ test("a copy that was made there comes home also when the one that was moved is 
         await until(async () => (await session(copy))?.machine === "harbour")
     }, home = async number => {
         const { job } = await move(number, null)
-        await until(async () => (await session(number))?.machine === null && !(await session(number)).job || (await session(number))?.job?.id === job && (await session(number)).job.step === "failed")
-        return (await session(number)).job?.error ?? "home"
+        let error
+        await untilIt(number, ({ machine, job: its }) => {
+            error = its?.id === job && its.step === "failed" ? its.error : null
+            return error || machine === null && !its
+        })
+        return error ?? "home"
     }, notes = () => JSON.parse(readFileSync(at("home/left.json"), "utf8")).filter(({ folder }) => [at("w50"), at("w52")].includes(folder)).map(({ sent }) => sent)
     for (const number of [50, 52]) {
         await made(number)
