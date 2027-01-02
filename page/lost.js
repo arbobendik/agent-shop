@@ -19,10 +19,10 @@ function askAgain(session, copy) {
   dialog.fill(element("p", {}, `${copy.machine} says that its container doesn't exist any more. Once it is back, ${session.name} can run here again. If its container came back, for example out of a backup, it would run twice.`));
 }
 
-async function bringBack(session) {
+export async function bringBack(session, machine) {
   let copy = null;
   const dialog = openDialog(`Bring back ${session.name} as it was?`, "Bring this copy back", async () => void askAgain(session, copy), { tone: "calm" });
-  dialog.show(element("p", {}, `${session.lost.machine} is asked whether its container still exists. That takes a moment.`));
+  dialog.show(element("p", {}, `${machine} is asked whether its container still exists. That takes a moment.`));
   copy = await call("GET", pathOf(session));
   if (copy.error) return dialog.fail(copy.error);
   dialog.fill(element("ul", { class: "facts-list" }, ...missing(copy).map((text) => element("li", {}, text))));
@@ -33,5 +33,5 @@ async function bringBack(session) {
 export function lostJob(session) {
   if (!session.lost || (session.job && session.job.step !== "failed")) return null;
   const words = `${lostWords(session)}${session.lost.canAsk ? "" : ` ${session.lost.machine} can't be reached now.`}`;
-  return { id: session.id, step: "lost", text: words, words, needs: session.lost.canAsk, buttons: session.lost.canAsk ? [{ label: "Bring this copy back", press: () => void bringBack(session) }] : [] };
+  return { id: session.id, step: "lost", text: words, words, needs: session.lost.canAsk, buttons: session.lost.canAsk ? [{ label: "Bring this copy back", press: () => void bringBack(session, session.lost.machine) }] : [] };
 }
