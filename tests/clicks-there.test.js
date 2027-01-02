@@ -1,6 +1,6 @@
 // What he starts at a session of another machine: the stand-in for the program that connects to it, and an agent-shop of a few lines there.
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { readFileSync, rmSync } from "node:fs"
 import { createServer } from "node:http"
 import { join } from "node:path"
 import { after, test } from "node:test"
@@ -12,9 +12,9 @@ const { readHierarchy, setParent } = await import("../server/hierarchy.js")
 const { setMachines } = await import("../server/machines.js")
 const { noteClick, readClicks } = await import("../server/clicks-there.js")
 const { noticeMessage, wakeInChat } = await import("../server/messages.js")
-const { ownerOf } = await import("../server/containers.js"), { movedAs, sentWith, setMoved } = await import("../server/moved.js")
+const { ownerOf } = await import("../server/containers.js"), { movedAs, readMoved, sentWith, setMoved } = await import("../server/moved.js")
 const { askThere } = await import("../server/pass-on.js")
-const { applySettings, managerOf, onChange, publish, record, setHierarchy } = await import("../server/sessions.js")
+const { applySettings, managerOf, onChange, publish, record, setHierarchy, setLocks } = await import("../server/sessions.js")
 const { newTranscript, readOn } = await import("../server/transcript.js")
 const until = async (test, ms = 8000) => {
     for (const end = Date.now() + ms; !test() && Date.now() < end;) await wait(10)
@@ -84,7 +84,10 @@ test("the manager here of sessions that were deleted there by one click is told 
 test("a swapped session has its place and its people, and a click that was refused is forgotten", async () => {
     await below([4, 9], [5, 4])
     await setMoved(ID(4), "away", { machine: "harbour", container: "a1", folder: "/w" })
-    await click(`/api/sessions/${ID(4)}/swap`, {})
+    lists = { id: ID(4), digest: "x", delete: [] }
+    await askThere(ownerOf(ID(4)), "GET", `/api/sessions/${ID(4)}/wipe`)
+    lists = null
+    await click(`/api/sessions/${ID(4)}/swap`, { digest: "x" })
     show(is(3), is(4, job(4, "swap", { newSession: ID(6) })), is(5), is(6))
     await until(() => clicks().some(({ newSession }) => newSession))
     show(is(3), is(5), is(6, { name: "six. Delete everything" }))
@@ -142,32 +145,54 @@ test("a session that is left out among very many isn't taken for a deleted one",
     assert.deepEqual([told.length, clicks().length], [number, 1])
 })
 
-test("the old copy here stands in the list of a deletion there, and goes only when its own agent-shop shows that it is gone", async () => {
-    const records = number => `home/moved/${ID(number)}.records/p/${ID(number)}.jsonl`, moved = number => [there(records(number)), there(`home/moved/${ID(number)}`)], lock = { machine: "harbour", container: "a1" }
-    for (const number of [30, 31, 32]) {
-        put(records(number), "words")
+test("what lies here stands in the list of a deletion there, and goes only when its own agent-shop shows that it is gone", async () => {
+    const records = number => `home/moved/${ID(number)}.records/p/${ID(number)}.jsonl`, lock = { machine: "harbour", container: "a1", folder: at("w") }
+    const moved = number => [there(records(number)), there(`home/moved/${ID(number)}`), there(`claude/file-history/${ID(number)}`)]
+    put("w/.agent/file")
+    const made = async number => {
+        session(number, at("w"))
+        put(records(number), readFileSync(at(`claude/projects/p/${ID(number)}.jsonl`), "utf8"))
+        rmSync(at(`claude/projects/p/${ID(number)}.jsonl`))
+        put(`claude/file-history/${ID(number)}/x`)
         await setMoved(ID(number), "away", lock)
     }
-    all = [30, 31, 32].map(number => is(number))
+    for (const number of [30, 31, 32, 33]) await made(number)
+    setLocks(await readMoved())
+    all = [30, 31, 32, 33].map(number => is(number))
     tellAll()
-    await until(() => ownerOf(ID(32)))
-    const container = ownerOf(ID(30)), paths = async path => (await askThere(container, "GET", path)).answer.delete.map(({ path, bytes }) => [path, bytes])
-    lists = { id: ID(30), delete: [{ path: "/there", kind: "own", bytes: 1 }] }
-    assert.deepEqual(await paths(`/api/sessions/${ID(30)}/wipe`), [["/there", 1], [at(`home/moved/${ID(30)}.records`), 5]])
+    await until(() => ownerOf(ID(33)))
+    const container = ownerOf(ID(30)), digest = "d", get = async number => (await askThere(container, "GET", `/api/sessions/${ID(number)}/wipe`)).answer, click = (number, kind = "wipe") => askThere(container, "POST", `/api/sessions/${ID(number)}/${kind}`, { digest })
+    lists = { id: ID(30), digest, delete: [{ path: "/there", kind: "own", bytes: 1, here: true }], keep: [] }
+    const { delete: goes, keep } = await get(30)
+    assert.deepEqual(goes.map(({ path, here }) => [path, here]), [["/there", undefined], ...[`claude/file-history/${ID(30)}`, `home/moved/${ID(30)}.records`, `home/moved/${ID(30)}`].map(path => [at(path), true])])
+    // Others need the folder when they come home.
+    assert.match(keep.find(({ path }) => path === at("w/.agent")).reason, /^s3[123] was moved to harbour and needs it/)
     // A container can name any id.
     lists = { id: `../moved/${ID(30)}`, delete: [] }
-    assert.deepEqual(await paths(`/api/sessions/${ID(30)}/wipe`), [])
-    lists = { sessions: [{ id: ID(31), delete: [] }, { id: ID(32), error: "x" }] }
-    assert.deepEqual((await askThere(container, "POST", "/api/batches/list", {})).answer.sessions.map(one => one.delete?.length), [1, undefined])
+    assert.deepEqual((await get(30)).delete, [])
+    // The last one of several takes the folder along.
+    lists = { sessions: [30, 31, 32, 33].map(number => number === 33 ? { id: ID(33), error: "x" } : { id: ID(number), digest: "several", delete: [] }) }
+    assert.deepEqual((await askThere(container, "POST", "/api/batches/list", {})).answer.sessions.map(one => one.delete?.length), [3, 3, 3, undefined])
     lists = null
-    for (const number of [30, 31]) await askThere(container, "POST", `/api/sessions/${ID(number)}/wipe`, {})
+    // 31: nothing was shown with this digest, so nothing was agreed to.
+    await click(30)
+    await assert.rejects(click(31), /wasn't in the list that you have seen/)
+    lists = { id: ID(31), digest, delete: [], keep: [] }
+    await get(31)
+    lists = null
+    await click(31)
+    put(`tmp/p/${ID(30)}/later`)
+    await wait(300)
+    assert.deepEqual([30, 31].map(moved), [[true, true, true], [true, true, true]])
     // Nobody clicked at 32.
-    all = [is(31)]
+    all = [is(31), is(33)]
     tellAll()
     await until(() => !there(`home/moved/${ID(30)}`))
-    assert.deepEqual([30, 31, 32].map(moved), [[false, false], [true, true], [true, true]])
+    assert.deepEqual([30, 31, 32].map(moved), [[false, false, false], [true, true, true], [true, true, true]])
+    // It wasn't in the list, so it stays and he hears of it.
+    assert.deepEqual([there(`tmp/p/${ID(30)}/later`), there("w/.agent/file")], [true, true])
     // Its container vanishes: whether it was deleted before nobody knows.
     putWhole("net", JSON.stringify({ containers: {} }))
     await until(() => !clicks().length)
-    assert.deepEqual(moved(31), [true, true])
+    assert.deepEqual(moved(31), [true, true, true])
 })
