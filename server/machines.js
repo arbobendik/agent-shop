@@ -1,0 +1,88 @@
+// Other machines whose sessions this page shows, too. The owner names a program for each (settings.json) that carries HTTP/2 over its
+// standard input and output to a relay there; behind that, every container has an agent-shop of its own. Started once and kept.
+import { spawn } from "node:child_process"
+import { connect } from "node:http2"
+import { createInterface } from "node:readline"
+import { setTimeout as wait } from "node:timers/promises"
+import { lineTo } from "./line-to.js"
+
+// How long it may take to answer a PING, when the next one follows, the first and the longest pause before it is started again, and how
+// long it may take to end.
+const TIMES = { answer: 30_000, between: 15_000, pause: 1000, longest: 60_000, end: 5000 }
+const WINDOW = 1 << 20
+const WHOLE_WINDOW = 16 << 20
+const MEMORY = 256 // MB; with the 10 of Node a large file beside some small answers breaks the connection
+const LONGEST_SAID = 300
+const SAID_WITHIN = 100
+
+const machines = new Map() // name: Machine
+const listeners = new Set()
+const tell = machine => listeners.forEach(listener => listener(machine))
+// Called with the machine whenever it comes, goes or has other news.
+export const onMachine = listener => listeners.add(listener)
+// As the page sees them. since: when one that is away was heard last, or null. Without a trouble it is being connected for the first time.
+export const statesOfMachines = () => [...machines.values()].map(({ name, isThere, since, trouble }) => ({ name, isThere, since, trouble }))
+
+const late = (time, value) => wait(time, value, { ref: false })
+const isCommand = command => Array.isArray(command) && command.length > 0 && command.every(word => typeof word === "string")
+
+class Machine {
+    isThere = false
+    since = null
+    constructor(name, command, times) {
+        Object.assign(this, { name, command, times })
+        this.ended = new Promise(resolve => { this.end = resolve })
+        this.keep()
+    }
+    get trouble() {
+        return this.isThere ? null : [this.reason, this.said].filter(Boolean).join(" ") || null
+    }
+    async keep() {
+        if (!isCommand(this.command)) return this.leave('settings.json must name the program that connects to it as a list of words, "connect".')
+        let isOver = false, pause = this.times.pause
+        this.ended.then(() => { isOver = true })
+        while (!isOver) {
+            await this.run().catch(({ message }) => this.leave(`${this.command[0]} can't be started: ${message}.`))
+            // One that held for a while may be back at once.
+            if (this.isSteady) pause = this.times.pause
+            await Promise.race([late(pause), this.ended])
+            pause = Math.min(2 * pause, this.times.longest)
+        }
+    }
+    leave(reason) {
+        Object.assign(this, { isThere: false, reason, ...this.isThere && { since: Date.now() } })
+        tell(this)
+    }
+
+    // One life of the program. Each of these ends only with the reason why it is over.
+    async run() {
+        this.isSteady = false
+        const [program, ...given] = this.command, child = spawn(program, given)
+        const over = new Promise(resolve => {
+            child.on("error", ({ message }) => resolve(`${program} can't be started: ${message}.`))
+            child.on("exit", (status, signal) => resolve(`The program that connects to it has ended (${signal ?? status}).`))
+        })
+        createInterface({ input: child.stderr }).on("line", line => this.hear(line))
+        const line = lineTo(child), connection = connect("http://127.0.0.1", { createConnection: () => line, maxSessionMemory: MEMORY, settings: { enablePush: false, initialWindowSize: WINDOW } })
+        connection.once("connect", () => connection.setLocalWindowSize(WHOLE_WINDOW))
+        const broken = new Promise(resolve => {
+            connection.on("error", ({ message }) => resolve(`The connection broke: ${message}.`))
+            connection.on("close", () => resolve("The connection was closed."))
+        })
+        this.connection = connection
+        const reason = await Promise.race([this.ended, over, broken])
+        this.connection = null
+        // That the program has ended by itself says more than what broke with it.
+        const end = await Promise.race([over, late(SAID_WITHIN, null)])
+        line.destroy()
+        reason ? this.leave(end ?? reason) : this.isThere = false
+        const timer = setTimeout(() => child.kill("SIGKILL"), this.times.end)
+        await over
+        clearTimeout(timer)
+    }
+    hear(line) {
+        console.error(`${this.name}: ${line}`)
+        this.said = line.replace(/\p{Cc}/gu, " ").trim().slice(0, LONGEST_SAID) || this.said
+        if (!this.isThere) tell(this)
+    }
+}
