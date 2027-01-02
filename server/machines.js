@@ -7,6 +7,7 @@ import { PassThrough, pipeline } from "node:stream"
 import { setTimeout as wait } from "node:timers/promises"
 import { lineTo } from "./line-to.js"
 import { Refusal } from "./requests.js"
+import { parse } from "./tail.js"
 
 // How long it may take to answer a PING, when the next one follows, the first and the longest pause before it is started again, and how
 // long it may take to end.
@@ -14,13 +15,15 @@ const TIMES = { answer: 30_000, between: 15_000, pause: 1000, longest: 60_000, e
 const WINDOW = 1 << 20
 const WHOLE_WINDOW = 16 << 20
 const MEMORY = 256 // MB; with the 10 of Node a large file beside some small answers breaks the connection
+const CONTAINER = /^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/
+const SESSION = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 const LONGEST_SAID = 300
 const SAID_WITHIN = 100
 
 const machines = new Map() // name: Machine
 const listeners = new Set()
 const tell = machine => listeners.forEach(listener => listener(machine))
-// Called with the machine whenever it comes, goes or has other news.
+// Called with the machine whenever it comes, goes or has other containers.
 export const onMachine = listener => listeners.add(listener)
 // As the page sees them. since: when one that is away was heard last, or null. Without a trouble it is being connected for the first time.
 export const statesOfMachines = () => [...machines.values()].map(({ name, isThere, since, trouble }) => ({ name, isThere, since, trouble }))
@@ -31,6 +34,7 @@ const isCommand = command => Array.isArray(command) && command.length > 0 && com
 class Machine {
     isThere = false
     since = null
+    containers = new Map() // name: {starters: session: who started it}, as last heard, also while the machine is away
     constructor(name, command, times) {
         Object.assign(this, { name, command, times })
         this.ended = new Promise(resolve => { this.end = resolve })
@@ -56,11 +60,6 @@ class Machine {
         tell(this)
     }
 
-    arrive() {
-        Object.assign(this, { isThere: true, since: null, reason: null, said: null })
-        tell(this)
-    }
-
     // One life of the program. Each of these ends only with the reason why it is over.
     async run() {
         this.isSteady = false
@@ -77,7 +76,7 @@ class Machine {
             connection.on("close", () => resolve("The connection was closed."))
         })
         this.connection = connection
-        const reason = await Promise.race([this.ended, over, broken, this.ping(connection)])
+        const reason = await Promise.race([this.ended, over, broken, this.ping(connection), this.follow(connection).then(() => "Its list of containers ended.", ({ message }) => `Its list of containers can't be read: ${message}.`)])
         this.connection = null
         // That the program has ended by itself says more than what broke with it.
         const end = await Promise.race([over, late(SAID_WITHIN, null)])
@@ -97,11 +96,24 @@ class Machine {
             const answer = new Promise(resolve => connection.ping(error => resolve(error ? "The connection was closed." : null)))
             const reason = await Promise.race([answer, late(this.times.answer, `It hasn't answered for ${this.times.answer / 1000} s.`)])
             if (reason) return reason
-            if (connection === this.connection) this.arrive()
             await late(this.times.between)
             if (!connection.destroyed) this.isSteady = true
         }
         return "The connection was closed."
+    }
+    async follow(connection) {
+        const { head, body } = this.ask({ ":path": "/containers" }), { ":status": status } = await head ?? {}
+        if (status !== 200) throw new Error(`the answer was ${status ?? "none"}`)
+        for await (const line of createInterface({ input: body })) {
+            const { containers } = await parse(line)
+            if (connection !== this.connection) return
+            if (!Array.isArray(containers)) throw new Error("it isn't a list")
+            this.containers = new Map(containers.filter(({ name }) => CONTAINER.test(name)).map(({ name, starters = {} }) => [name, {
+                starters: Object.fromEntries(Object.entries(starters).filter(pair => pair.every(id => SESSION.test(id)))),
+            }]))
+            Object.assign(this, { isThere: true, since: null, reason: null, said: null })
+            tell(this)
+        }
     }
     // A request: {stream: where its body goes, head: the headers of the answer or null, body: that of the answer}. An error ends them, and
     // whoever reads the body sees that.
