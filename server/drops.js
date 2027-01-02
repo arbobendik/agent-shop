@@ -33,7 +33,7 @@ async function drop(one) {
     const why = await carry(machine, "drop", { session, to: "here", container, folder, paths: [] }).then(() => forgetLeft(machine, container)).then(() => null, ({ message }) => message)
     drops = drops.filter(other => other !== one)
     await save()
-    tellEnd(one, why === null ? `${name} is deleted, and its container on ${machine} is gone, too.` : `${name} is deleted, but its container on ${machine} stays. ${why}`)
+    tellEnd(one, why === null ? `${name} is deleted, and its container on ${machine} is gone, too.` : `${name} is deleted, but not its container on ${machine}: ${why}`)
 }
 // Nobody waits for it: a move can be on its way, and only one is carried at a time.
 const begin = one => void attempt(`The container of ${one.name}`, () => drop(one))
@@ -47,7 +47,8 @@ export async function dropWith({ click, kind, session, name, folder, machine, co
     begin(one)
 }
 
-export async function readDrops() {
+// What can't be read costs only these containers, not the start of the service.
+export const readDrops = () => attempt("drops.json", async () => {
     drops = await parse(await readFile(FILE, "utf8").then(text => text, error => error.code === "ENOENT" ? "[]" : Promise.reject(error)))
     drops.forEach(begin)
-}
+})
