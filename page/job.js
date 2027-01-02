@@ -55,7 +55,7 @@ const cancel = (job) => call("POST", `/api/jobs/${job.id}/cancel`, {}).then(({ e
 
 // The words for the present step of a job and its buttons: {label, press}; press answers what went wrong, if anything.
 export function present(session, job) {
-  const question = NEEDS[job.needs];
+  const question = Object.hasOwn(NEEDS, job.needs ?? "") ? NEEDS[job.needs] : null;
   const firm = job.step !== "queued" && (job.kind === "wipe" || (FIRM.includes(job.step) && !question));
   return {
     words: question?.words(job) ?? job.error ?? job.text,

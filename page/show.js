@@ -1,4 +1,4 @@
-import { element, framesOf } from "/box.js";
+import { element, pictureOf } from "/box.js";
 import { smallPicture } from "/pictures.js";
 
 const MINUTE = 60_000;
@@ -50,7 +50,7 @@ export function createShow() {
     if (next === address) return;
     address = next;
     if (!next) return picture.replaceChildren();
-    smallPicture(picture, framesOf(session) + next, () => next === address).then((canvases) => next === address && picture.replaceChildren(...canvases));
+    smallPicture(picture, pictureOf(session, next), () => next === address).then((canvases) => next === address && picture.replaceChildren(...canvases));
   }
 
   function update(session) {

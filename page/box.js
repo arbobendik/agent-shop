@@ -3,6 +3,8 @@ import { createShow, isOld } from "/show.js";
 const FRAMES_PORT = Number(location.port) + 1;
 // What comes from another machine has an origin of its own, one for each container, so that none reaches into another one's frames.
 export const framesOf = ({ frames }) => `http://${frames ? `${frames}.localhost` : "127.0.0.1"}:${FRAMES_PORT}`;
+// Where a picture of it lies. Only a path counts: anything else could name another host.
+export const pictureOf = (session, address) => (String(address).startsWith("/") ? framesOf(session) + address : "");
 const STALE_MS = 15 * 60_000;
 
 export const STATES = { busy: "Working", idle: "Idle", waiting: "Needs answer", stopped: "Stopped", ended: "Ended" };

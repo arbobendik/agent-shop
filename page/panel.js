@@ -1,4 +1,4 @@
-import { element } from "/box.js";
+import { element, framesOf } from "/box.js";
 import { showAside } from "/asides.js";
 import { call } from "/stream.js";
 
@@ -21,9 +21,12 @@ function hisWords({ type, message }) {
 // chat(): the name under which the page knows the chat.
 // The full view of a session in a frame of the other origin. It has no secret: what it says goes through this page.
 export function createPanel({ panel, url }, { chat, place, onReady, onLoaded, onLost, onLeave }) {
-  const frame = element("iframe", { src: url, title: "Conversation", allow: "clipboard-write; microphone", class: "waiting" });
   // One container's frame can't speak for another one: each is heard, and spoken to, under its own origin only.
   const { origin } = new URL(url);
+  const isHere = origin === framesOf({});
+  // A container can put a script of its own into its frame: that gets no microphone and can't lead this page away.
+  const rights = isHere ? { allow: "clipboard-write; microphone" } : { allow: "clipboard-write", sandbox: "allow-scripts allow-same-origin" };
+  const frame = element("iframe", { src: url, title: "Conversation", class: "waiting", ...rights });
   const asides = element("div", { class: "asides" });
   let sending = Promise.resolve();
   let receiving = Promise.resolve();
@@ -72,7 +75,11 @@ export function createPanel({ panel, url }, { chat, place, onReady, onLoaded, on
     show: () => frame.classList.remove("waiting"),
     receive: (event) => (receiving = receiving.then(() => pass(event))),
     tile: (tile) => showAside(asides, tile, answer),
-    clipboard: (text) => navigator.clipboard.writeText(text).then(() => {}, () => showAside(asides, { kind: "copy", text })),
+    // From a container he gets it with a click only: otherwise it could put a command there at any moment.
+    async clipboard(text) {
+      const isDone = isHere && await navigator.clipboard.writeText(text).then(() => true, () => false);
+      if (!isDone) showAside(asides, { kind: "copy", text });
+    },
     reveal: () => frame.animate({ opacity: [0.3, 1] }, 600),
     close() {
       sessionStorage.removeItem(placeOf(chat()));
