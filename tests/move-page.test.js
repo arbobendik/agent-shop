@@ -9,7 +9,7 @@ globalThis.document = { querySelector: () => ({ content: "" }), addEventListener
 globalThis.addEventListener = () => {}
 const { changedRows, present } = await import("../page/job.js"), { movesOf } = await import("../page/move.js"), { lostJob, missing } = await import("../page/lost.js")
 
-const machine = (name, more) => ({ name, isThere: true, canCarry: true, ...more }), labels = (session, ...machines) => Object.keys(movesOf({ machine: null, job: null, ...session }, machines))
+const machine = (name, more) => ({ name, isThere: true, canCarry: true, ...more }), labels = (session, ...machines) => movesOf({ machine: null, job: null, ...session }, machines).map(({ words }) => words)
 const shown = more => {
     const { words, buttons } = present({ name: "one" }, { kind: "move", step: "carrying", text: "Copying", to: "harbour", needs: null, error: null, ...more })
     return [words, ...buttons.map(({ label }) => label)]
@@ -44,6 +44,6 @@ test("one whose container is gone offers its copy, only while that machine can b
     assert.deepEqual([labels(lost), labels({ ...lost, job: { step: "failed" } }), labels({ ...lost, job: { step: "waiting" } }), labels({ ...lost, lost: null })], [["Bring this copy back"], ["Bring this copy back"], null, null])
     const away = { ...lost, lost: { ...lost.lost, canAsk: false } }
     assert.deepEqual([labels(away), lostJob(away).words.endsWith("harbour can't be reached now.")], [[], true])
-    assert.deepEqual(movesOf({ machine: null, ...lost }, [machine("harbour")]), {})
+    assert.deepEqual(movesOf({ machine: null, ...lost }, [machine("harbour")]), [])
     assert.deepEqual([null, "/left"].map(newer => missing({ machine: "harbour", folder: "/w", at: 1, since: 2, newer }).length), [2, 3])
 })
