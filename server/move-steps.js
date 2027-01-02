@@ -88,7 +88,10 @@ async function leave(id, { machine = null, container = null, seen = [] }) {
     }
     // Written down before the first of them is ended: afterwards nobody could say any more which ones were its own.
     const toEnd = moved?.toEnd ?? jobs.map(({ pid, start }) => ({ pid, start })), what = { machine, container, folder: found.folder, ended: jobs.map(({ command }) => command), ...moved, toEnd }
-    await endSession(id, holder, { begin: () => setMoved(id, "ending", what), take: async () => {
+    // Asked to end, Claude Code ends its background commands first, and another session can run in one. So it isn't asked then: its turn is
+    // over, and its conversation is written.
+    const how = async () => (await below(id, holder.pid, found.folder)).others.length ? "SIGKILL" : "SIGTERM"
+    await endSession(id, holder, { begin: () => setMoved(id, "ending", what), how, take: async () => {
         await endJobs(id, toEnd)
         await setMoved(id, "leaving", { ...what, toEnd: [] })
     } })

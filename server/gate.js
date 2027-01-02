@@ -88,7 +88,7 @@ const GOES_WITHIN = 5000
 
 // Ends exactly this process of a session and takes the session for the service, so that nobody starts on it any more.
 // Refuses when another process, or the same number with another start time, holds it now. move: {begin, take}, called before and after the
-// end by a move, which locks the session in its own way; for everybody else a locked one is out of reach.
+// end by a move, which locks the session in its own way, and how: the signal for it; for everybody else a locked one is out of reach.
 export const endSession = (id, expected, move = null) => alone(async () => {
     // A job can have been open already when it was locked.
     const moved = move ? null : await movedDoubt(id)
@@ -102,7 +102,7 @@ export const endSession = (id, expected, move = null) => alone(async () => {
     await move?.begin()
     if (expected && await startOf(expected.pid) === expected.start) {
         const { over } = waitForEnd(expected.pid)
-        await signal(expected.pid, "SIGTERM")
+        await signal(expected.pid, await move?.how() ?? "SIGTERM")
         const late = setTimeout(async () => await startOf(expected.pid) === expected.start && signal(expected.pid, "SIGKILL"), GOES_WITHIN)
         await over
         clearTimeout(late)

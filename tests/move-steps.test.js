@@ -122,11 +122,11 @@ test("it doesn't leave while another job has it", async () => {
     await finishJob(jobOf(ID(5)), "")
 })
 
-// Below the session of this number: a program that starts another session and waits for it. Answers their processes, {starter, other, its}.
+// Below the session of this number, which ends all it started when it is asked to end: a program that starts another session. Answers their processes, {starter, other, its}.
 async function withOther(number) {
     put("other", "#!/bin/bash\nexec -a claude sh -c 'sleep 313 & wait' other\n")
     chmodSync(at("other"), 0o755)
-    const { pid } = await living(number, "idle", `sh -c '${at("other")} & wait' starter &`), childOf = async (above, word) => (await until(async () => (await childrenOf(above)).filter(pid => readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").includes(word))))[0]
+    const { pid } = await living(number, "idle", `trap 'kill -9 -- -$$' TERM; sh -c '${at("other")} & wait' starter &`), childOf = async (above, word) => (await until(async () => (await childrenOf(above)).filter(pid => readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").includes(word))))[0]
     const other = await childOf(pid, "other")
     return { pid, starter: await childOf(pid, "starter"), other, its: await childOf(other, "313") }
 }
