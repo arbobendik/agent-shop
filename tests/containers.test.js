@@ -154,6 +154,10 @@ test("one that moves is the one here until it is away, then the one of its conta
     await until(() => open.of(30).session?.name === "there")
     assert.deepEqual([open.of(30).session.machine, sessionOfId(ID(30)), places()], ["harbour", null, [ID(31), ID(30)]])
     assert.ok(!open.told.slice(before).some(({ type, session, id }) => type === "gone" && id === ID(30) || session?.name === "false"))
+    // Nobody else takes its place while that container isn't listed.
+    await lock("away", { machine: "harbour", container: "a9" })
+    await until(() => open.of(30).session.machine === null)
+    assert.equal(open.of(30).session.show.problem, "This session was moved to harbour.")
     // It comes home, or its container is removed.
     await lock()
     await until(() => open.of(30).session.machine === null)

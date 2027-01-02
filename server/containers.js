@@ -293,16 +293,16 @@ class Container {
     }
 }
 
-// The container that a session was moved to from here.
-function movedTo(id) {
-    const { state, machine, container } = lockOf(id) ?? {}
-    return state === "away" ? all().find(one => one.machine.name === machine && one.name === container) : undefined
+// A session that was moved away from here can only be in the container that its lock names, also while that one isn't listed.
+function canHave({ machine, name }, id) {
+    const lock = lockOf(id)
+    return lock?.state !== "away" || (lock.machine ?? machine.name) === machine.name && (lock.container ?? name) === name
 }
 // One that is known here is the one here, whatever a container says: in the middle of a move both sides have it. And one that the list of
 // the machine names for a container, or that was moved to it from here, belongs to that one, whoever else claims it.
 function update() {
     const listed = new Map(all().flatMap(container => container.named().map(id => [id, container])))
-    const isIts = (id, container) => (listed.get(id) ?? movedTo(id) ?? container) === container
+    const isIts = (id, container) => listed.has(id) ? listed.get(id) === container : canHave(container, id)
     for (const container of all()) container.trim()
     for (const [id, owner] of owners) if (owner.isOver || !owner.sessions.has(id) || !isIts(id, owner)) owners.delete(id)
     for (const container of all()) for (const id of container.sessions.keys()) if (!owners.has(id) && isIts(id, container)) owners.set(id, container)
