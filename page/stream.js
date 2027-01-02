@@ -30,12 +30,16 @@ async function find(key) {
 // The service's answer as an object; one with `error`, a plain sentence, when it refused (then with `isRefused`, too) or didn't
 // answer (`isAway`).
 export async function call(method, path, body) {
-  const answer = await ask(method, path, body);
-  if (!answer.underway) return answer;
-  return new Promise((resolve) => {
-    awaited.set(answer.underway, resolve);
-    find(answer.underway);
-  });
+  let answer = await ask(method, path, body);
+  // That of another machine can be under way there, too.
+  while (answer.underway) {
+    const key = answer.underway;
+    answer = await new Promise((resolve) => {
+      awaited.set(key, resolve);
+      find(key);
+    });
+  }
+  return answer;
 }
 
 async function readLines(body, onEvent) {

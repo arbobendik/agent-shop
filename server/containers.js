@@ -26,6 +26,12 @@ const PACE = 2 << 20
 const LEAST_COST = 1 << 10
 const AHEAD = 4000
 const MOST_IDS = 5000
+// A browser has few connections to this service: one that says nothing for a while is given up, and none is kept for ever.
+const PATIENCE = 30_000
+const LONGEST_ANSWER = 300_000
+// Chats and files that it may open on the page within a minute; he opens them with clicks.
+const MOST_OPENED = 30
+const OPENS_NOTHING = ["change", "select", "close"]
 const SECRET = /<meta name="agent-shop-secret" content="([\w-]{43})">/
 const SESSION = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 // A container isn't trusted: a session without these would stop the whole page.
@@ -108,18 +114,25 @@ class Container {
         return body
     }
     // A request to its agent-shop, as machines.js gives it.
-    request(headers) {
+    request(headers, patience = PATIENCE) {
         if (this.machine.isThere && !this.secret) throw new Refusal(502, `The agent-shop of ${this.name} on ${this.machine.name} doesn't answer now.`)
-        return this.machine.ask({ "x-container": this.name, "x-port": "9000", [SECRET_HEADER]: this.secret, ...headers })
+        const asked = this.machine.ask({ "x-container": this.name, "x-port": "9000", [SECRET_HEADER]: this.secret, ...headers }), giveUp = () => asked.stream.close()
+        asked.stream.setTimeout(patience, giveUp)
+        const timer = setTimeout(giveUp, Math.max(patience, LONGEST_ANSWER)).unref()
+        asked.stream.once("close", () => clearTimeout(timer))
+        return asked
     }
     // body: an object, or the request of a page whose body goes on as it comes. Answers {status, answer}.
-    async askJson(method, path, body = {}) {
-        const { stream, head, body: answer } = this.request({ ":method": method, ":path": path, "content-type": "application/json" })
+    async askJson(method, path, body = {}, patience = PATIENCE) {
+        const { stream, head, body: answer } = this.request({ ":method": method, ":path": path, "content-type": "application/json" }, patience)
         pipeline(body instanceof Readable ? body : [JSON.stringify(body)], stream).catch(() => stream.close())
-        const { ":status": status } = await head ?? this.fails("went away before it answered", true)
+        const { ":status": status } = await head ?? this.fails("didn't answer", true)
         let text = ""
-        for await (const chunk of answer.setEncoding("utf8")) if ((text += chunk).length > LONGEST_LINE) this.fails("gave an answer that is too long", true)
-        const said = await parse(text).then(said => said, () => null)
+        const isWhole = await (async () => {
+            for await (const chunk of answer.setEncoding("utf8")) if ((text += chunk).length > LONGEST_LINE) return false
+            return true
+        })().then(isWhole => isWhole, () => false)
+        const said = isWhole ? await parse(text).then(said => said, () => null) : null
         return said && typeof said === "object" ? { status, answer: said } : this.fails("gave an answer that can't be read", true)
     }
     // maybe: what was asked for can have been done.
@@ -154,17 +167,25 @@ class Container {
         const { type, id, session, sessions, batch } = event
         if (type === "batch") this.hearBatch(batch)
         if (type === "sessions") this.hearBatches(Array.isArray(event.batches) ? event.batches : [])
-        if (type === "sessions" && Array.isArray(sessions)) this.sessions = new Map(sessions.filter(isSession).map(session => [session.id, session]))
-        else if (type === "session" && isSession(session)) this.sessions.set(session.id, session)
+        if (type === "sessions" && Array.isArray(sessions)) this.sessions = new Map(sessions.filter(isSession).map(session => [session.id, this.withJob(session)]))
+        else if (type === "session" && isSession(session)) this.sessions.set(session.id, this.withJob(session))
         else if (type === "gone") this.sessions.delete(id)
         else {
             const told = eventFrom(event, this)
-            return told && tell(told)
+            return told && this.mayTell(told) && tell(told)
         }
         this.heard += length
         // Not with each change: this looks through all of them.
         if (this.heard > 2 * MOST_TEXT || this.sessions.size > 2 * MOST_SESSIONS) this.trim()
         updateSoon()
+    }
+    // Its job counts only as one of its own, which he can answer.
+    withJob = session => session.job && !this.claims(session.job.id) ? { ...session, job: null } : session
+    opened = [] // when
+    mayTell({ type, tile }) {
+        if (type !== "opened" && (type !== "tile" || OPENS_NOTHING.includes(tile?.kind))) return true
+        this.opened = this.opened.filter(at => Date.now() - at < 60_000)
+        return this.opened.length < MOST_OPENED && this.opened.push(Date.now())
     }
     hearBatches(batches) {
         for (const id of this.batches.keys()) if (!batches.some(batch => batch?.id === id)) this.hearBatch({ id, isGone: true })
