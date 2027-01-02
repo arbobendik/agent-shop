@@ -7,7 +7,9 @@ import { wipe } from "/wipe.js";
 
 const OUTCOME_MS = 8000;
 // While one of these goes on, no further click counts.
-const OCCUPIED = { busy: "Another message to it is on its way.", job: "A copy, swap, move or deletion of it is going on." };
+const OCCUPIED = { busy: "Another message to it is on its way.", job: "A copy, swap, move or deletion of it is going on.", lost: "Its container is gone." };
+// One whose container is gone can only be brought back, or deleted.
+export const isFree = (state, name) => !(state in OCCUPIED) || (state === "lost" && name === "wipe");
 
 const send = (kind, key) => async (session, show) => {
   show("Sending", "busy");
@@ -46,7 +48,7 @@ export function createActions() {
     line.className = `line squircle ${next}`;
     line.hidden = !text;
     if (next === "waits") awaits = true;
-    for (const button of buttons) button.setAttribute("aria-disabled", String(next in OCCUPIED));
+    buttons.forEach((button, index) => button.setAttribute("aria-disabled", String(!isFree(next, ACTIONS[index].name))));
     if (next === "done") fading = setTimeout(show, OUTCOME_MS, "", "");
   }
   const buttons = ACTIONS.map(({ name, symbol, label, run }, place) => {
@@ -54,7 +56,7 @@ export function createActions() {
     face.classList.add("face", "squircle");
     const button = element("button", { class: `${name} squircle`, tabindex: "-1", title: label }, face);
     button.style.setProperty("--place", place);
-    button.addEventListener("click", () => !(state in OCCUPIED) && run(session, show, manager));
+    button.addEventListener("click", () => isFree(state, name) && run(session, show, manager));
     return button;
   });
   // A longer work on this session: its present step with what he can do, until it is done or he has read that it failed.
@@ -64,16 +66,15 @@ export function createActions() {
     const news = job ? JSON.stringify([job.id, job.step, job.text, job.needs, job.error, job.bytes]) : "";
     if (news === told) return;
     told = news;
-    if (!job) return state === "job" && show("", "");
+    if (!job) return ["job", "lost"].includes(state) && show("", "");
     const { words: text, buttons: choices } = job.buttons ? job : present(session, job);
     // While files are carried only the words change, every second: the buttons stay, so that a click on one isn't lost.
     const kind = JSON.stringify([job.id, job.step, job.needs]);
     const old = kind === standing && job.step === "carrying" && state === "job" && words.querySelector(".words");
     standing = kind;
     if (old) return (old.textContent = line.title = text);
-    show(text, job.step === "failed" ? "failed" : "job");
+    show(text, ["failed", "lost"].includes(job.step) ? job.step : "job");
     line.classList.toggle("asks", Boolean(job.needs));
-    line.classList.toggle("lost", job.step === "lost");
     if (choices.length) words.replaceChildren(element("span", { class: "words" }, text), element("span", { class: "choices" }, ...choices.map(({ label, press }) => {
       const button = element("button", { class: "squircle", tabindex: buttons[0].getAttribute("tabindex") }, label);
       button.addEventListener("click", async () => {

@@ -86,4 +86,7 @@ export async function confirmWithList(session, { title, doIt, path, heir = false
   else take(answer);
 }
 
-export const wipe = (session) => confirmWithList(session, { title: `Delete ${session.name} for good?`, doIt: "Delete for good", path: `/api/sessions/${session.id}/wipe` });
+// Of one whose container is gone nothing else is left.
+const lastOf = ({ name, lost }) => (lost ? [element("p", {}, `The container of ${name} on ${lost.machine} is gone, so this is all that is left of it. Afterwards it can't be brought back.`)] : []);
+
+export const wipe = (session) => confirmWithList(session, { title: `Delete ${session.name} for good?`, doIt: "Delete for good", path: `/api/sessions/${session.id}/wipe`, intro: lastOf(session) });
