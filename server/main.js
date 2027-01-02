@@ -6,6 +6,7 @@ import { extname, join } from "node:path"
 import { sendBackground } from "./backgrounds.js"
 import { isBatch, readBatches, resumeBatches, wasStarted } from "./batches.js"
 import { readClicks } from "./clicks-there.js"
+import { readDrops } from "./drops.js"
 import { frameOwner, ownerOf, setHere } from "./containers.js"
 import { sendConversation } from "./conversation.js"
 import { FRAMES_PORT, PORT } from "./config.js"
@@ -139,6 +140,7 @@ onChange(({ type }) => type === "sessions" && endIfDoubtful(environment))
 await renewPanels()
 await readNotices()
 await readClicks()
+await readDrops()
 await readBatches()
 await readJoint()
 await resumeJobs(wasStarted)

@@ -3,6 +3,7 @@
 // show stays.
 import { createHash } from "node:crypto"
 import { containerAt, ownerOf } from "./containers.js"
+import { isLastIn } from "./drops.js"
 import { lockFileOf, movedAs } from "./moved.js"
 import { managerAs } from "./notices.js"
 import { folderDoubt } from "./own-folder.js"
@@ -29,8 +30,9 @@ async function lyingHere(id, among = {}) {
     return { delete: all.found.filter(entry => !stays.length || !isAgent(entry)), keep: [...keep, ...all.keep, ...stays] }
 }
 
-// What he agrees to is both sides, what goes as well as what stays: so the page gets a digest over both, and the other side its own one back.
-const digestOf = (theirs, { delete: goes, keep }) => createHash("sha256").update(JSON.stringify([theirs, goes.map(({ path, kind }) => [path, kind]).sort(), keep.map(({ path, reason }) => [path, reason]).sort()])).digest("hex")
+// What he agrees to is both sides, what goes as well as what stays, and whether the container goes, too: so the page gets a digest over all of
+// that, and the other side its own one back.
+const digestOf = (theirs, { delete: goes, keep } = { delete: [], keep: [] }, isLast) => createHash("sha256").update(JSON.stringify([theirs, isLast, goes.map(({ path, kind }) => [path, kind]).sort(), keep.map(({ path, reason }) => [path, reason]).sort()])).digest("hex")
 // The names of the other sessions in its container.
 const goOnIn = (container, ids) => [...container.sessions.values()].filter(({ id }) => !ids.includes(id) && ownerOf(id) === container).map(({ name }) => name)
 const amongOf = (ids, index) => ({ gone: ids.slice(0, index), later: ids.slice(index + 1) })
@@ -44,8 +46,11 @@ export async function withHere(container, answer) {
     for (const one of all) {
         const isIts = isList(one) && ids.includes(one.id), here = isIts ? await lyingHere(one.id, amongOf(ids, ids.indexOf(one.id))) : null
         const whole = isList(one) ? { ...one, delete: both(one.delete, here?.delete), keep: both(one.keep, here?.keep), ...isIts && { manager: managerAs(managerOf(one.id)), goOn: goOnIn(container, ids) } } : one
-        if (here) {
-            whole.digest = digestOf(one.digest, here)
+        // With the last of several that he deletes.
+        const isLast = isIts && one.id === ids.at(-1) && isLastIn(container, ids)
+        if (isLast) whole.isLast = true
+        if (here || isLast) {
+            whole.digest = digestOf(one.digest, here ?? undefined, isLast)
             shown.set(`${one.id} ${whole.digest}`, one.digest)
         }
         if (shown.size > MOST) shown.delete(shown.keys().next().value)
@@ -54,19 +59,19 @@ export async function withHere(container, answer) {
     return Array.isArray(answer.sessions) ? { ...answer, sessions: lists } : lists[0]
 }
 
-// What he has agreed to by a click: {body: as the other side gets it, here: a session's {agreed, kept: paths}}. Refuses when something lies
+// What he has agreed to by a click: {body: as the other side gets it, here: a session's {agreed, kept: paths, isLast}}. Refuses when something lies
 // here by now that wasn't in the list that he has seen, or the other way round.
 export async function agreedTo(container, path, body) {
     const [, one, kind = body?.kind] = path.match(ONE) ?? [], isSeveral = path === SEVERAL && ["wipe", "swap"].includes(kind), here = new Map()
     if (!one && !isSeveral) return { body, here }
     const sessions = (one ? [{ ...body, id: one }] : body.sessions).filter(({ id }) => ownerOf(id) === container), ids = sessions.map(({ id }) => id), theirs = new Map()
     for (const [index, { id, digest }] of sessions.entries()) {
-        const now = await lyingHere(id, amongOf(ids, index)), its = shown.get(`${id} ${digest}`)
-        if (!now && !its) continue
-        if (!now || !its || digestOf(its, now) !== digest) throw new Refusal(409, `What lies here of ${container.sessions.get(id)?.name ?? id} isn't what the list said that you have seen. Look at it again.`)
+        const now = await lyingHere(id, amongOf(ids, index)), its = shown.get(`${id} ${digest}`), isLast = id === ids.at(-1) && isLastIn(container, ids)
+        if (!now && !isLast && !its) continue
+        if (!its || digestOf(its, now ?? undefined, isLast) !== digest) throw new Refusal(409, `What goes with ${container.sessions.get(id)?.name ?? id} isn't what the list said that you have seen. Look at it again.`)
         theirs.set(id, its)
         // After a swap somebody goes on in its folder.
-        here.set(id, { agreed: now.delete.filter(entry => kind === "wipe" || !isAgent(entry)).map(({ path }) => path), kept: now.keep.map(({ path }) => path) })
+        here.set(id, { agreed: (now?.delete ?? []).filter(entry => kind === "wipe" || !isAgent(entry)).map(({ path }) => path), kept: (now?.keep ?? []).map(({ path }) => path), isLast: isLast && kind === "wipe" })
     }
     const withTheirs = (said, id) => theirs.has(id) ? { ...said, digest: theirs.get(id) } : said
     return { body: one ? withTheirs(body, one) : { ...body, sessions: body.sessions.map(said => withTheirs(said, said.id)) }, here }
