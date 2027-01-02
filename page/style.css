@@ -183,6 +183,11 @@ dialog :is(code, .paths) { font: 12px/1.5 ui-monospace, monospace; overflow-wrap
 .paths { max-height: 30vh; overflow: auto; padding: 8px 12px; background: var(--page); }
 .paths li { display: flex; justify-content: space-between; gap: 16px; }
 .paths span { flex: none; color: var(--soft); }
+.paths .removed { color: var(--stopped); }
+.paths.changed { display: grid; gap: 6px; }
+.paths.changed div { display: grid; }
+.paths small { color: var(--soft); font-size: inherit; }
+.paths small:empty { display: none; }
 .choice { display: flex; gap: 10px; padding: 10px 12px; background: light-dark(#fff3da, #3a2d14); cursor: pointer; }
 .ways { display: grid; gap: 6px; }
 .ways .choice { background: var(--page); }
