@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { SHOP_HOME } from "./config.js"
+import { movedDoubt } from "./moved.js"
 import { attempt } from "./queue.js"
 import { Refusal, sendJson } from "./requests.js"
 import { allowed, setJob, tell } from "./sessions.js"
@@ -130,6 +131,8 @@ export const openTakers = () => [...open.values()].filter(job => isDeleting(job)
 
 // One job per session at a time. A failed one gives way. All of them begin or none: commit is what makes them count.
 export async function newJobs(kind, all, commit = async () => {}) {
+    const moved = kind === "move" ? null : (await Promise.all(all.map(({ session }) => movedDoubt(session)))).find(Boolean)
+    if (moved) throw new Refusal(409, all.length > 1 ? `Nothing was started: ${moved}` : moved)
     const busy = all.map(({ session }) => jobOf(session)).find(Boolean)
     if (busy) throw new Refusal(409, all.length > 1 ? `Nothing was started: a ${busy.kind} of ${busy.name} is running already.` : `A ${busy.kind} of this session is running already.`)
     const jobs = all.map(more => ({ id: randomUUID(), kind, step: "new", text: "", ...more })), before = jobs.map(({ session }) => open.get(session))

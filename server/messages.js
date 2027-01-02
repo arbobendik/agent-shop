@@ -4,6 +4,7 @@ import { rm } from "node:fs/promises"
 import { isWrapped, startSession } from "./gate.js"
 import { keepText } from "./kept.js"
 import { sendThroughMessenger } from "./messenger.js"
+import { movedDoubt } from "./moved.js"
 import { answerInTime } from "./outcomes.js"
 import { startOf, waitForEnd } from "./processes.js"
 import { readHolders } from "./registry.js"
@@ -146,7 +147,8 @@ export async function deliverAndFollow(id, given, { wanted, his = false, onlyEnd
 
 // repeat: what to do when the process ended before it read the message; null when nothing can be done.
 async function deliverOnce(id, given, { his, onlyEnded, words }, repeat) {
-    const text = checkedText(given)
+    const text = checkedText(given), moved = await movedDoubt(id)
+    if (moved) throw new Refusal(409, moved)
     if (underway.has(id)) throw new Refusal(409, "The message before this one hasn't been read yet.")
     const message = { text }, taken = new Promise(resolve => { message.taken = () => resolve(true) }), read = new Promise(resolve => { message.read = resolve })
     underway.set(id, message)
