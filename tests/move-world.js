@@ -77,6 +77,8 @@ await until(async () => (await here.seen()).machines[0].isThere, "the machine is
 export const fileOf = (number, where = "") => at(where, `claude/projects/p/${ID(number)}.jsonl`)
 export const say = (number, text, where = "") => appendFileSync(fileOf(number, where), ["user", "assistant"].map(type => `${JSON.stringify({ type, sessionId: ID(number), cwd: at(`w${number}`), timestamp: new Date().toISOString(), entrypoint: "sdk-cli", permissionMode: "bypassPermissions", effort: "low", message: { role: type, model: "m", stop_reason: "end_turn", content: [{ type: "text", text }] } })}\n`).join(""))
 export const session = async number => (await here.seen()).sessions.find(({ id }) => id === ID(number))
+// With one look each time: between two of them its job can end.
+export const untilIt = (number, test) => until(async () => test(await session(number) ?? {}), `${number}: ${test}`)
 export async function made(number) {
     put(`w${number}/file`)
     say(number, "first")

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { after, test } from "node:test"
-import { carrying, far, fileOf, here, lock, made, move, net, say, session, settled, until } from "./move-world.js"
+import { carrying, far, fileOf, here, lock, made, move, net, say, session, settled, until, untilIt } from "./move-world.js"
 import { at, ID, put, startLineOf } from "./world.js"
 
 const text = (number, where) => readFileSync(fileOf(number, where), "utf8")
@@ -89,7 +89,7 @@ test("what programs here run and came home changed waits for his word, while the
         }
         assert.equal((await here.ask("POST", `/api/jobs/${job}/notice`, {})).status, 400)
         assert.equal((await here.ask("POST", `/api/jobs/${job}/notice`, body)).status, 200)
-        await until(async () => (await session(5))?.machine === null && !(await session(5)).job)
+        await untilIt(5, ({ machine, job }) => machine === null && !job)
         assert.equal(lock(5), null)
         carrying()
         return [readFileSync(config, "utf8"), existsSync(aside)]
@@ -106,7 +106,7 @@ test("when the way home breaks off after all files are here, it goes on there, a
     carrying({ fail: "fetch", late: true })
     for (const _ of [1, 2]) {
         const { job } = await move(6, null)
-        await until(async () => (await session(6))?.job?.id === job && (await session(6)).job.step === "failed")
+        await untilIt(6, ({ job: now }) => now?.id === job && now.step === "failed")
         assert.match((await session(6)).job.error, /^The fetch went wrong at its end\. w6 stays on harbour\.$/)
         assert.deepEqual([(await session(6)).machine, lock(6), lock(6, "far"), existsSync(fileOf(6))], ["harbour", "away", null, false])
     }
@@ -130,7 +130,7 @@ test("one that began there comes home into the folder of the one that was moved,
     await until(async () => (await session(41)).job?.step === "failed")
     carrying()
     const { job } = await move(41, null)
-    await until(async () => (await session(41))?.machine === null && !(await session(41)).job || (await session(41))?.job?.id === job && (await session(41)).job.step === "failed")
+    await untilIt(41, ({ machine, job: now }) => machine === null && !now || now?.id === job && now.step === "failed")
     assert.deepEqual([(await session(41)).machine, lock(41), lock(40), existsSync(at(file)), sent()], [null, null, "away", true, [ID(40), ID(40)]])
 })
 
@@ -150,11 +150,11 @@ test("however the program that carries ends, the session goes on at one side and
     assert.deepEqual(await ended("harbour", { fail: "send drop" }), [null, null, "arriving", `The send went wrong. w7 stays here.${left}`])
     carrying()
     await move(7, "harbour")
-    await until(async () => (await session(7))?.machine === "harbour" && !(await session(7)).job)
+    await untilIt(7, ({ machine, job }) => machine === "harbour" && !job)
     for (const how of [{ fail: "fetch" }, { silent: "fetch" }, { slow: 9000 }]) assert.deepEqual((await ended(null, how)).slice(0, 3), ["harbour", "away", null])
     carrying({ fail: "drop" })
     await move(7, null)
-    await until(async () => (await session(7))?.machine === null && !(await session(7)).job)
+    await untilIt(7, ({ machine, job }) => machine === null && !job)
     assert.deepEqual([lock(7), lock(7, "far")], [null, "away"])
     carrying()
 })
@@ -163,7 +163,7 @@ test("between two versions of agent-shop nothing is moved, and nothing is ended 
     const reason = /^agent-shop on harbour is another version than here, so no session can be moved\./, others = [[['"commit":null', '"commit":"0a1b"']], [['"commit":null,', ""]]], list = async () => (await here.ask("GET", `/api/sessions/${ID(9)}/move`)).error
     const failed = async to => {
         const { job } = await move(9, to)
-        await until(async () => (await session(9))?.job?.id === job && (await session(9)).job.step === "failed")
+        await untilIt(9, ({ job: now }) => now?.id === job && now.step === "failed")
         return [(await session(9)).job.error.match(reason) !== null, (await session(9)).machine, lock(9), lock(9, "far")]
     }
     await made(9)
@@ -172,7 +172,7 @@ test("between two versions of agent-shop nothing is moved, and nothing is ended 
     assert.deepEqual(await failed("harbour"), [true, null, null, null])
     net()
     await move(9, "harbour")
-    await until(async () => (await session(9))?.machine === "harbour" && !(await session(9)).job)
+    await untilIt(9, ({ machine, job }) => machine === "harbour" && !job)
     for (const given of others) {
         net(...given)
         await until(async () => reason.test(await list()))
@@ -184,7 +184,7 @@ test("between two versions of agent-shop nothing is moved, and nothing is ended 
     net()
     await until(async () => await list() === undefined)
     await move(9, null)
-    await until(async () => (await session(9))?.machine === null && !(await session(9)).job)
+    await untilIt(9, ({ machine, job }) => machine === null && !job)
 })
 
 test("several are moved with one click, one after the other, and a line says what became of them", async () => {
