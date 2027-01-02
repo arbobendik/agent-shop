@@ -9,15 +9,22 @@ import { parse } from "./tail.js"
 
 const PAUSE = 1000
 const LONGEST_PAUSE = 15_000
-const LONGEST_LINE = 16 << 20
-const MOST_SESSIONS = 1000
-const BUNDLED = 50 // ms; one that says much must keep neither this service nor the pages busy
+const LONGEST_LINE = 4 << 20
+// Of each container: what is beyond it is left out, the ended and oldest sessions first.
+const MOST_SESSIONS = 200
+const MOST_TEXT = 2 << 20
+// ms; one that says much must keep neither this service nor the pages busy.
+const BUNDLED = 50
+const BETWEEN = 500
 const SECRET = /<meta name="agent-shop-secret" content="([\w-]{43})">/
 const SESSION = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 // A container isn't trusted: a session without these would stop the whole page.
 const isSession = session => typeof session?.id === "string" && SESSION.test(session.id) && ["name", "state"].every(name => typeof session[name] === "string")
     && [session.title, session.folder].every(text => text === null || typeof text === "string")
     && [session.lastActivity, session.stateSince].every(Number.isFinite) && [session.facts, session.show].every(part => part && typeof part === "object")
+
+const isEnded = ({ state }) => state === "ended"
+const byWeight = (a, b) => isEnded(a) - isEnded(b) || b.lastActivity - a.lastActivity
 
 const containers = new Map() // machine: its containers by name
 const owners = new Map() // session: the container it belongs to. Whoever named it first keeps it.
@@ -35,6 +42,7 @@ export function onThere(listener) {
 
 class Container {
     sessions = new Map() // as last heard, also while the machine is away
+    heard = 0 // how much text these are at most
     constructor(machine, name) {
         Object.assign(this, { machine, name })
         this.keep()
@@ -75,35 +83,46 @@ class Container {
     async follow() {
         this.stream = await this.ask("/api/events", { [SECRET_HEADER]: await this.secret() })
         if (this.isOver) return this.stream.destroy()
-        for await (const line of linesOf(this.stream, LONGEST_LINE)) this.hear(await parse(line) ?? {})
+        for await (const line of linesOf(this.stream, LONGEST_LINE)) this.hear(await parse(line) ?? {}, line.length)
     }
-    hear({ type, id, session, sessions }) {
+    hear({ type, id, session, sessions }, length) {
         if (type === "sessions" && Array.isArray(sessions)) this.sessions = new Map(sessions.filter(isSession).map(session => [session.id, session]))
         else if (type === "session" && isSession(session)) this.sessions.set(session.id, session)
         else if (type === "gone") this.sessions.delete(id)
         else return
-        if (this.sessions.size > MOST_SESSIONS) throw new Error("it names too many sessions")
+        this.heard += length
+        // Not with each change: this looks through all of them.
+        if (this.heard > 2 * MOST_TEXT || this.sessions.size > 2 * MOST_SESSIONS) this.trim()
         updateSoon()
+    }
+    trim() {
+        if (this.heard <= MOST_TEXT && this.sessions.size <= MOST_SESSIONS) return
+        this.heard = 0
+        const fits = session => {
+            const { length } = JSON.stringify(session), isIn = this.heard + length <= MOST_TEXT
+            if (isIn) this.heard += length
+            return isIn
+        }
+        this.sessions = new Map([...this.sessions.values()].sort(byWeight).slice(0, MOST_SESSIONS).filter(fits).map(session => [session.id, session]))
     }
 }
 
 // One that is known here is the one here, whatever a container says: in the middle of a move both sides have it. And one that the list of
 // the machine names for a container belongs to that one, whoever else claims it.
 function update() {
-    const now = JSON.stringify(statesOfMachines())
-    if (now !== states) tell({ type: "machines", machines: statesOfMachines() })
-    states = now
     const all = [...containers.values()].flatMap(its => [...its.values()]), listed = new Map(all.flatMap(container => container.named().map(id => [id, container])))
+    for (const container of all) container.trim()
     for (const [id, owner] of owners) if (owner.isOver || !owner.sessions.has(id) || (listed.get(id) ?? owner) !== owner) owners.delete(id)
     for (const container of all) for (const id of container.sessions.keys()) if (!owners.has(id) && (listed.get(id) ?? container) === container) owners.set(id, container)
     for (const id of new Set([...shown.keys(), ...owners.keys()])) show(id)
 }
-let isDue = false
+let isDue = false, last = 0
 function updateSoon() {
     if (!isDue) setTimeout(() => {
         isDue = false
+        last = Date.now()
         update()
-    }, BUNDLED)
+    }, Math.max(BUNDLED, last + BETWEEN - Date.now()))
     isDue = true
 }
 function show(id) {
@@ -123,6 +142,9 @@ onMachine(machine => {
     for (const name of wanted.keys()) if (!its.has(name)) its.set(name, new Container(machine, name))
     machine.isKept ? containers.set(machine, its) : containers.delete(machine)
     if (machine.isThere) for (const container of its.values()) container.wake?.()
+    const now = JSON.stringify(statesOfMachines())
+    if (now !== states) tell({ type: "machines", machines: statesOfMachines() })
+    states = now
     updateSoon()
 })
 // One that went here can be there.
