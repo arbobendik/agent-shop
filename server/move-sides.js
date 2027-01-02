@@ -54,7 +54,7 @@ export async function askSide(job, side, step, body = {}) {
     if (side === "source" && step === "leave") mustBeSame(job.machine, await askThere(job, "list"))
     const answer = await askThere(job, step, body)
     if (side === "source" && step === "list") mustBeSame(job.machine, answer)
-    if (side === "source" && ["list", "leave"].includes(step) && !isList(answer)) throw new Error(`${job.machine} gave a list that can't be read.`)
+    if (side === "source" && ["list", "leave"].includes(step) && !isList(answer)) throw new Refusal(502, `${job.machine} gave a list that can't be read.`)
     return answer
 }
 export const canAsk = (job, side) => isHere(job, side) || !doubtThere(job)

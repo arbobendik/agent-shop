@@ -133,7 +133,7 @@ async function goBack(job) {
     const isSent = job.to !== null && job.container, load = { session: job.session, to: "there", container: job.container, folder: job.folder, paths: [] }
     const rest = isSent ? await carry(job.machine, "drop", load).then(() => "", ({ message }) => ` What was there already stays: ${message}`) : ""
     const stays = isGone ? `What was here when ${job.name} left lies in moved/${job.session}.records.` : `${job.name} stays ${job.to === null ? `on ${job.machine}` : "here"}.${rest}`
-    if (job.isBack) return finishJob(job, `${job.name} is here as it was when it left.${rest}`)
+    if (job.isBack) return finishJob(job, `${job.name} is here as it was when it left.${rest}`, "off")
     if (job.isOff) return finishJob(job, `Called off. ${stays}`, "off")
     throw new Error(`${job.why} ${stays}`)
 }
