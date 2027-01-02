@@ -135,8 +135,8 @@ async function arrive(id, { goesOn = false, from = null, ended = [], since = 0 }
     }
     const owed = await owedWords(id)
     if (!owed) return { lastActivity, toldAt: null }
-    const isTold = await wasGiven(id, owed.from, text => text.trim() === owed.text.trim())
-    const { at = Date.now() } = isTold ? {} : await deliver(id, owed.text, { wanted: () => allowed.buttons })
+    const readAt = await wasGiven(id, owed.from, text => text.trim() === owed.text.trim())
+    const { at = Date.now() } = readAt ? { at: readAt } : await deliver(id, owed.text, { wanted: () => allowed.buttons })
     await forgetOwed(id)
     return { lastActivity: owed.lastActivity, toldAt: at }
 }

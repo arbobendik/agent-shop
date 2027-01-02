@@ -11,7 +11,7 @@ put("bin/systemd-run", `#!/bin/sh\nprintf '%s\\n' "$@" > ${at("line")}\n`)
 put("bin/systemctl", `#!/bin/sh\ncat ${at("pid")}\n`)
 for (const name of ["systemd-run", "systemctl"]) chmodSync(at("bin", name), 0o755)
 for (const [name, text] of [["hierarchy.json", "{}"], ["locks/gate"]]) put(`home/${name}`, text)
-const { finishJob, jobOf, newJob } = await import("../server/jobs.js"), { STEPS } = await import("../server/move-steps.js"), { notedOf } = await import("../server/noted.js"), { ownOf } = await import("../panel/own.js"), { movedAs, owedWords, setMoved } = await import("../server/moved.js")
+const { finishJob, jobOf, newJob } = await import("../server/jobs.js"), { STEPS } = await import("../server/move-steps.js"), { notedOf } = await import("../server/noted.js"), { ownOf } = await import("../panel/own.js"), { movedAs, owedWords, oweWords, setMoved } = await import("../server/moved.js")
 const { childrenOf } = await import("../server/processes.js"), { endSession } = await import("../server/gate.js"), { newTranscript, readOn } = await import("../server/transcript.js"), { applySettings, record, setHierarchy, transcriptOf } = await import("../server/sessions.js"), { noticeMessage } = await import("../server/messages.js")
 applySettings({ buttons: true, environment: ENVIRONMENT })
 setHierarchy({ parents: new Map(), managers: new Map(), teamOf: new Map(), unread: [] })
@@ -223,4 +223,14 @@ test("a container that brings two transcripts, or one to another place, gets not
     assert.equal((await ownOf(ID(30))).mode, "default")
     put(file(30, "q"), foreign)
     assert.match((await ask("leave", 30)).error, /two transcripts/)
+})
+
+test("a message that stands in the conversation already isn't sent again, and was read when its line says", async () => {
+    await known(31)
+    const lines = conversation(31, {}, {}), text = "Go on with your work.", message = { role: "user", content: text }
+    await oweWords(ID(31), { text, from: lines.length, lastActivity: 5 })
+    put(file(31), lines + [{ timestamp: "2026-12-24T10:00:00.000Z", message }, { timestamp: "2026-12-24T11:00:00.000Z", message: { role: "user", content: "else" } }].map(entry => `${JSON.stringify({ type: "user", ...entry })}\n`).join(""))
+    put("line", "")
+    assert.deepEqual(await ask("arrive", 31, { goesOn: true }), { status: 200, lastActivity: 5, toldAt: Date.parse("2026-12-24T10:00:00.000Z") })
+    assert.deepEqual([readFileSync(at("line"), "utf8"), await owedWords(ID(31))], ["", null])
 })

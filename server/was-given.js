@@ -42,13 +42,13 @@ export const findSince = (id, text, since) => withTranscript(id, async (handle, 
     return found
 })
 
-// Whether a text for which isIt says yes stands behind the position from.
+// When a text for which isIt says yes was read, if it stands behind the position from; otherwise null.
 export const wasGiven = (id, from, isIt) => withTranscript(id, async (handle, size) => {
-    let found = false
+    let found = null
     await eachLine(handle, from, size, async line => {
         const entry = await parse(line).then(value => value, () => null)
         const isRead = entry?.type === "user" || entry?.type === "attachment" && entry.attachment.type === "queued_command"
-        if (isRead && isIt(broughtText(entry))) found = true
+        if (isRead && isIt(broughtText(entry))) found ??= Date.parse(entry.timestamp) || Date.now()
     })
     return found
 })
