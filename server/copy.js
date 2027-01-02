@@ -13,6 +13,8 @@ import { mayBegin } from "./line.js"
 import { waitOrAsk } from "./missing.js"
 import { folderOf, jobKind, keepsAgent, saveJob, stopIfCalledOff } from "./jobs.js"
 import { isTaken, takerOf } from "./neighbours.js"
+import { wordsOf } from "./news.js"
+import { managerAs, notify } from "./notices.js"
 import { Refusal } from "./requests.js"
 import { environment, holderOf, sessionOfId, setHierarchy, transcriptOf } from "./sessions.js"
 import { replaceStarter } from "./starters.js"
@@ -111,7 +113,8 @@ async function start(job) {
         if (!started.ok) throw new Error(`Process ${started.held.pid} holds the new session.`)
         await saveJob(job, { started: true })
     }
-    if (job.manager) await setParent(job.newSession, job.manager.id)
+    const above = job.manager ?? job.distant
+    if (above) await setParent(job.newSession, above.id)
     await waitForFirstAnswer(job, job.newSession)
     await saveJob(job, { newTranscript: transcriptOf(job.newSession).file })
 }
@@ -179,6 +182,14 @@ async function confirm(job) {
     if (!his) await decided(job, "confirmed", file, "confirm", {}, () => true, () => foresee(job))
 }
 
+// One on another machine only hears of it: it can't vet a text or confirm here, so he does that himself.
+const TO_DISTANT = ["informing", "Its manager on the other machine is told", async job => {
+    const isCutOff = job.sending
+    await saveJob(job, { sending: true })
+    const how = isCutOff ? "may not have heard of it" : await notify(job.distant, wordsOf(job))
+    await saveJob(job, { sending: false, untold: ` ${job.distant.name} ${how}.` })
+}, "distant", true]
+
 const COPY = [
     ["preparing", "Reading its original goal prompt", prepare],
     ["asking", "Is asked for an updated goal prompt", job => send(job, job.session, () => texts.askForUpdate(job))],
@@ -187,6 +198,7 @@ const COPY = [
     ["approving", "The checked text is awaited", takeText],
     ["starting", "The new session starts", start],
     ["telling", "Its manager is told of the new session", job => send(job, job.manager.id, () => texts.tellManager(job, holderOf(job.newSession))), true, true],
+    TO_DISTANT,
 ]
 const SWAP = [
     COPY[0],
@@ -200,15 +212,16 @@ const SWAP = [
     ["confirming", "Is to be confirmed that the new session works", confirm],
     ["deleting", "The old session is being deleted", deleteOld],
     ["telling", "Its manager is told of the deletion", job => send(job, job.manager.id, () => notice(job)), true, true],
+    TO_DISTANT,
 ]
 
 // What a copy or swap begins with, or why there can be none.
 export function sourceOf(id) {
-    const session = sessionOfId(id), manager = session?.manager && sessionOfId(session.manager)
+    const session = sessionOfId(id), manager = session?.manager && managerAs(session.manager)
     if (!session) throw new Refusal(404, "This session isn't known.")
     const { model, effort } = transcriptOf(id) ?? {}
     if (!model || !effort || !session.folder) throw new Refusal(409, "The folder, model or effort of this session isn't known, so no other can be started like it.")
-    return { session: id, name: session.name, folder: session.folder, manager: manager ? { id: manager.id, name: manager.name } : null }
+    return { session: id, name: session.name, folder: session.folder, manager: manager?.machine ? null : manager, distant: manager?.machine ? manager : null }
 }
 
 // Its successor will work in the folder, so .agent goes only if he said so. If the text names another folder, he is asked about it.

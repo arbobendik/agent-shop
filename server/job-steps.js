@@ -111,7 +111,7 @@ function off(job) {
 export const calledOff = job => finishJob(job, `Called off. Nothing is deleted.${goesOn(job)}${off(job)}`, "off")
 
 // steps: [name, what the box says, what is done, whether it belongs to jobs with a manager only (true) or without one only
-// (false), whether it only tells the news: then all is done already, and a failure is no more than a part of the outcome].
+// (false) or with one on another machine ("distant"), whether it only tells the news: then all is done already, and a failure is no more than a part of the outcome].
 // After a restart a job goes on with the step it was in. begin: what one of several does when its turn comes.
 export const goThrough = (steps, result, begin) => job => inTurn(job, async () => {
     const missed = job.step === "queued" ? await begin(job).then(() => null, error => error) : null
@@ -123,13 +123,13 @@ export const goThrough = (steps, result, begin) => job => inTurn(job, async () =
     throw new Error(`${error.message}${goesOn(job)}${off(job)}`)
 })
 async function goSteps(job, steps, result) {
-    const mine = steps.filter(([, , , withManager]) => withManager === undefined || withManager === Boolean(job.manager))
+    const mine = steps.filter(([, , , withManager]) => withManager === undefined || (withManager === "distant" ? Boolean(job.distant) : withManager === Boolean(job.manager)))
     for (const [step, text, run, , isNews] of mine.slice(Math.max(0, mine.findIndex(([step]) => step === job.step)))) {
         if (job.calledOff && !isNews) return calledOff(job)
         if (!allowed.buttons && !isNews) throw new Stopped(`Stopped halfway, because "buttons" was switched off. Not done: ${text}. Nothing goes on by itself.${goesOn(job)}${off(job)}`)
         if (job.step !== step) await saveJob(job, { step, text, words: text, needs: null, asMe: false, sending: false, sent: false })
         const failure = allowed.buttons ? await Promise.resolve(job).then(run).then(() => null, error => error) : new Error('"buttons" is switched off.')
-        if (failure && isNews) await saveJob(job, { needs: null, untold: ` ${job.manager.name} isn't told: ${failure.message}` })
+        if (failure && isNews) await saveJob(job, { needs: null, untold: ` ${(job.manager ?? job.distant).name} isn't told: ${failure.message}` })
         if (isNews) continue
         if (failure instanceof CalledOff || failure && job.calledOff) return calledOff(job)
         if (failure) throw new Error(`${failure.message}${goesOn(job)}${off(job)}`)
