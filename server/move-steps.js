@@ -5,14 +5,17 @@ import { setTimeout as wait } from "node:timers/promises"
 import { endSession } from "./gate.js"
 import { jobOf } from "./jobs.js"
 import { deliver } from "./messages.js"
-import { clearMoved, dropAside, forgetOwed, movedAs, oweWords, owedWords, putAside, setMoved } from "./moved.js"
+import { clearMoved, dropAside, forgetOwed, MOVED, movedAs, oweWords, owedWords, putAside, setMoved } from "./moved.js"
+import { noteArrival, noteLeaving } from "./noted.js"
 import { argumentsOf, childrenOf, signal, startOf } from "./processes.js"
 import { quoted } from "./quoted.js"
 import { readHolders, REGISTRY } from "./registry.js"
 import { Refusal, sendJson } from "./requests.js"
-import { allowed, sessionOfId } from "./sessions.js"
+import { allowed, sessionOfId, transcriptOf } from "./sessions.js"
 import { endOf, wasGiven } from "./was-given.js"
+import { readAnew } from "./watch.js"
 import { wipeList } from "./wipe-list.js"
+import { ownOf } from "../panel/own.js"
 
 const GOES_WITHIN = 5000
 const SEEN_WITHIN = 5000
@@ -37,7 +40,7 @@ async function list(id) {
     if (!moved && !(found && session)) throw new Refusal(404, "This session isn't known.")
     if (!found || !session) return { moved }
     const { name, folder, process, keep } = found, { state, lastActivity, trouble } = session
-    const paths = found.delete.filter(({ path, kind }) => kind === "own" && !path.startsWith(`${REGISTRY}/`)).map(({ path, kind, bytes }) => ({ path, kind, bytes }))
+    const paths = found.delete.filter(({ path, kind }) => kind === "own" && ![REGISTRY, MOVED].some(place => path.startsWith(`${place}/`))).map(({ path, kind, bytes }) => ({ path, kind, bytes }))
     return { moved, id, name, folder, state, lastActivity, trouble, process, jobs: process ? (await jobsBelow(process.pid)).map(({ pid, command, session }) => ({ pid, command, session })) : [], paths, keep: keep.map(({ path, reason }) => ({ path, reason })) }
 }
 
@@ -64,7 +67,10 @@ async function leave(id, { machine = null, container = null, seen = [] }) {
     }
     // Written down before the first of them is ended: afterwards nobody could say any more which ones were its own.
     const toEnd = moved?.toEnd ?? jobs.map(({ pid, start }) => ({ pid, start })), what = { machine, container, folder: found.folder, ended: jobs.map(({ command }) => command), ...moved, toEnd }
-    await endSession(id, holder, { begin: () => setMoved(id, "ending", what), take: async () => {
+    await endSession(id, holder, { begin: async () => {
+        if (!moved) await noteLeaving(id, await ownOf(id), transcriptOf(id))
+        await setMoved(id, "ending", what)
+    }, take: async () => {
         await endJobs(toEnd)
         await setMoved(id, "leaving", { ...what, toEnd: [] })
     } })
@@ -104,6 +110,11 @@ async function arrive(id, { goesOn = false, from = null, ended = [], since = 0 }
     if (moved) {
         // One from an earlier move isn't said any more.
         await (goesOn === true ? oweWords(id, { text: arrivalText(from, ended), from: await endOf(id), lastActivity }) : forgetOwed(id))
+        // It comes from a container: what that wrote about the mode and the folder doesn't count.
+        if (from !== null) {
+            await noteArrival(id, transcriptOf(id).file, moved.folder)
+            await readAnew(id)
+        }
         await dropAside(id)
         await clearMoved(id)
     }
