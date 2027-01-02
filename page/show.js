@@ -1,4 +1,4 @@
-import { element, FRAMES } from "/box.js";
+import { element, framesOf } from "/box.js";
 import { smallPicture } from "/pictures.js";
 
 const MINUTE = 60_000;
@@ -46,11 +46,11 @@ export function createShow() {
   let address = null;
 
   // The old picture stays until the new one is there.
-  function showPicture(next) {
+  function showPicture(next, session) {
     if (next === address) return;
     address = next;
     if (!next) return picture.replaceChildren();
-    smallPicture(picture, FRAMES + next, () => next === address).then((canvases) => next === address && picture.replaceChildren(...canvases));
+    smallPicture(picture, framesOf(session) + next, () => next === address).then((canvases) => next === address && picture.replaceChildren(...canvases));
   }
 
   function update(session) {
@@ -71,7 +71,7 @@ export function createShow() {
     picture.classList.toggle("old", Boolean(shown) && isOld(shown));
     words.classList.toggle("over-picture", Boolean(shown) || (Boolean(background) && Boolean(eta.large || text.textContent)));
     words.classList.toggle("alone", !shown && !background);
-    showPicture(shown?.address ?? null);
+    showPicture(shown?.address ?? null, session);
     return [eta.large, eta.small, speaks && line].filter(Boolean).join(" ");
   }
   return { picture, words, update };

@@ -1,4 +1,4 @@
-import { element, FRAMES } from "/box.js";
+import { element, framesOf } from "/box.js";
 import { sizeOf } from "/dialog.js";
 import { pdfView } from "/pdf.js";
 import { pictureView } from "/picture.js";
@@ -55,7 +55,7 @@ export function openedView({ title, line }, edit, button) {
       node.replaceChildren(view.node);
       lines.replaceChildren(...view.below);
     }
-    view.show({ ...told, url: `${FRAMES}/file/${id}?${told.version}` });
+    view.show({ ...told, url: `${framesOf(told)}/file/${id}?${told.version}` });
   }
   return { node, below: [place, lines, trouble, program, editor], show, focus: () => (view?.focus ?? (() => view?.node.focus()))() };
 }

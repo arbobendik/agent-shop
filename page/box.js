@@ -1,6 +1,8 @@
 import { createShow, isOld } from "/show.js";
 
-export const FRAMES = `http://127.0.0.1:${Number(location.port) + 1}`;
+const FRAMES_PORT = Number(location.port) + 1;
+// What comes from another machine has an origin of its own, one for each container, so that none reaches into another one's frames.
+export const framesOf = ({ frames }) => `http://${frames ? `${frames}.localhost` : "127.0.0.1"}:${FRAMES_PORT}`;
 const STALE_MS = 15 * 60_000;
 
 export const STATES = { busy: "Working", idle: "Idle", waiting: "Needs answer", stopped: "Stopped", ended: "Ended" };
@@ -105,11 +107,11 @@ export function createBox() {
 }
 
 // The old background stays, on top, until the new one is there.
-function showBackground(box, { id, background }) {
+function showBackground(box, { id, background, frames }) {
   box.backgroundAt = background?.at ?? null;
   const old = [...box.frames.children];
   if (!background) return box.frames.replaceChildren();
-  const frame = element("iframe", { sandbox: "", title: "", src: `${FRAMES}/background/${id}?at=${background.at}` });
+  const frame = element("iframe", { sandbox: "", title: "", src: `${framesOf({ frames })}/background/${id}?at=${background.at}` });
   frame.onload = () => old.forEach((previous) => previous.remove());
   box.frames.prepend(frame);
 }

@@ -201,7 +201,7 @@ onMenu((id, x, y) => {
   openMenu(session.name, {
     "Open the chat": () => openChat(id),
     ...(session.show.picture && { "Open its picture": () => openPicture(id) }),
-    ...(chat && session.folder && { "New conversation in its folder": () => openNew(session.folder).then((error) => error && showNews(error)) }),
+    ...(chat && session.folder && { [`New conversation in its folder${session.machine ? ` on ${session.machine}` : ""}`]: () => openNew(session).then((error) => error && showNews(error)) }),
     ...(buttons && { "Choose its manager": () => chooseManager(session, shownSessions().filter((other) => other !== session)) }),
   }, x, y);
 });

@@ -179,11 +179,11 @@ function endPanel(view) {
   follow();
 }
 
-// An empty chat in this folder. No session is there before his first message. Answers what went wrong, if anything.
-export async function openNew(folder) {
-  const { panel, url, error } = await call("POST", "/api/panels", { folder });
+// An empty chat in the folder of this session, on its machine. No session is there before his first message. Answers what went wrong, if anything.
+export async function openNew({ id, folder, machine }) {
+  const { panel, url, error } = await call("POST", "/api/panels", { folder, ...(machine && { near: id }) });
   if (error) return error;
-  PANEL_EVENTS.opened({ panel, url, title: "New conversation", folder });
+  PANEL_EVENTS.opened({ panel, url, title: "New conversation", folder: machine ? `${machine}: ${folder}` : folder });
 }
 
 const viewOf = (panel) => [...views].find(([, view]) => view.panel?.panel === panel) ?? [];

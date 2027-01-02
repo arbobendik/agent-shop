@@ -1,4 +1,4 @@
-import { element, FRAMES } from "/box.js";
+import { element } from "/box.js";
 import { showAside } from "/asides.js";
 import { call } from "/stream.js";
 
@@ -22,6 +22,8 @@ function hisWords({ type, message }) {
 // The full view of a session in a frame of the other origin. It has no secret: what it says goes through this page.
 export function createPanel({ panel, url }, { chat, place, onReady, onLoaded, onLost, onLeave }) {
   const frame = element("iframe", { src: url, title: "Conversation", allow: "clipboard-write; microphone", class: "waiting" });
+  // One container's frame can't speak for another one: each is heard, and spoken to, under its own origin only.
+  const { origin } = new URL(url);
   const asides = element("div", { class: "asides" });
   let sending = Promise.resolve();
   let receiving = Promise.resolve();
@@ -33,7 +35,7 @@ export function createPanel({ panel, url }, { chat, place, onReady, onLoaded, on
     const words = error && hisWords(data);
     if (!words) return;
     sessionStorage.setItem(typed, [words, sessionStorage.getItem(typed)].filter(Boolean).join("\n\n"));
-    frame.contentWindow?.postMessage({ type: "panel", view, restore: words }, FRAMES);
+    frame.contentWindow?.postMessage({ type: "panel", view, restore: words }, origin);
   }
   function heard(data) {
     const typed = typedOf(chat());
@@ -43,7 +45,7 @@ export function createPanel({ panel, url }, { chat, place, onReady, onLoaded, on
     view = data.view ?? view;
     if (data.type === "frameReady") {
       const place = JSON.parse(sessionStorage.getItem(placeOf(chat())));
-      frame.contentWindow.postMessage({ type: "place", view, place, typed: sessionStorage.getItem(typed) }, FRAMES);
+      frame.contentWindow.postMessage({ type: "place", view, place, typed: sessionStorage.getItem(typed) }, origin);
       onReady();
     }
     if (data.type === "place") sessionStorage.setItem(placeOf(chat()), JSON.stringify(data.place));
@@ -62,11 +64,11 @@ export function createPanel({ panel, url }, { chat, place, onReady, onLoaded, on
     const whole = event.parcel ? await call("GET", `/api/parcels/${event.parcel}`) : event;
     if (panels.get(panel) !== self) return;
     if (whole.error) return onLost();
-    frame.contentWindow.postMessage(whole, FRAMES);
+    frame.contentWindow.postMessage(whole, origin);
   }
   const answer = (said) => call("POST", `/api/panels/${panel}/tile`, said);
   const self = {
-    panel, url, frame, heard, isThere: false, remove, answer,
+    panel, url, origin, frame, heard, isThere: false, remove, answer,
     show: () => frame.classList.remove("waiting"),
     receive: (event) => (receiving = receiving.then(() => pass(event))),
     tile: (tile) => showAside(asides, tile, answer),
@@ -85,5 +87,5 @@ export function createPanel({ panel, url }, { chat, place, onReady, onLoaded, on
 export const panelOf = (panel) => panels.get(panel);
 
 addEventListener("message", ({ origin, source, data }) => {
-  if (origin === FRAMES) [...panels.values()].find(({ frame }) => frame.contentWindow === source)?.heard(data);
+  [...panels.values()].find((panel) => panel.frame.contentWindow === source && panel.origin === origin)?.heard(data);
 });
