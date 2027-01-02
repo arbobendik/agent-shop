@@ -1,8 +1,12 @@
 // Passes a request of the page on to the agent-shop of a container, after everything that this service checks itself.
 import { pipeline } from "node:stream/promises"
+import { PORT } from "./config.js"
 import { answerWithStatus } from "./outcomes.js"
+import { COMMON_HEADERS, Refusal } from "./requests.js"
 
 const JSON_TYPE = { "content-type": "application/json" }
+// These come from the container; it could do more with others, such as setting cookies for all of them.
+const FRAME_HEADERS = ["content-type", "content-length"]
 // What an answer can name that later requests are about.
 const NAMED = ["job", "batch", "panel", "underway"]
 
@@ -23,4 +27,20 @@ export async function passOn(request, response, container, body = request) {
 function answerFor(container, { status, answer }) {
     if (NAMED.some(name => answer[name] !== undefined && !container.claims(answer[name]))) container.fails("gave an answer that can't be right")
     return { status, answer: answer.panel ? { ...answer, url: container.urlOf(answer.panel) } : answer }
+}
+
+// Whatever belongs to a frame: its page, its files, a background, a picture. All of it comes from the container and has an origin of its
+// own, NAME.localhost, which can't reach into this page or into other frames.
+export async function passFrame(request, response, container) {
+    // A worker would stay in his browser, also when the container is gone.
+    if (request.method !== "GET" || request.headers["service-worker"]) throw new Refusal(403, "This isn't given to a frame.")
+    const { stream, head, body } = container.request({ ":method": "GET", ":path": request.url, "x-port": "9001", "sec-fetch-dest": request.headers["sec-fetch-dest"] ?? "empty" })
+    stream.end()
+    const headers = await head ?? container.fails("didn't answer")
+    const rules = (headers["content-security-policy"] ?? "").split(";").filter(rule => rule.trim() && !/^\s*frame-ancestors\b/i.test(rule))
+    response.writeHead(headers[":status"], {
+        ...COMMON_HEADERS, ...Object.fromEntries(FRAME_HEADERS.filter(name => headers[name]).map(name => [name, headers[name]])),
+        "content-security-policy": [...rules, `frame-ancestors http://127.0.0.1:${PORT}`].join(";"),
+    })
+    await pipeline(body, response).catch(() => response.destroy())
 }

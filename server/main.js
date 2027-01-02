@@ -6,7 +6,7 @@ import { extname, join } from "node:path"
 import { sendBackground } from "./backgrounds.js"
 import { sendLists } from "./batch-lists.js"
 import { callOffBatch, closeBatch, hasBatch, readBatches, resumeBatches, startBatch, wasStarted } from "./batches.js"
-import { ownerOf, setHere } from "./containers.js"
+import { frameOwner, ownerOf, setHere } from "./containers.js"
 import { sendConversation } from "./conversation.js"
 import { FRAMES_PORT, PORT } from "./config.js"
 import "./copy.js"
@@ -17,7 +17,7 @@ import { resumeKept, takeBack } from "./kept.js"
 import { sendHisText } from "./messages.js"
 import { hasOutcome, sendOutcome } from "./outcomes.js"
 import { changeParent } from "./parents.js"
-import { passOn } from "./pass-on.js"
+import { passFrame, passOn } from "./pass-on.js"
 import { apiRefusal, COMMON_HEADERS, failureOf, LARGEST_BODY, readBody, Refusal, rightHost, sendJson } from "./requests.js"
 import { sendSeenPicture } from "./seen.js"
 import { allowed, environment, everything, known, onChange } from "./sessions.js"
@@ -37,10 +37,12 @@ const TYPES = {
     ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
     ".svg": "image/svg+xml", ".woff2": "font/woff2", ".png": "image/png",
 }
+// What comes from a container has a name of its own there; one that no container has is refused (answer).
+const FRAME_ORIGINS = `http://127.0.0.1:${FRAMES_PORT} http://*.localhost:${FRAMES_PORT}`
 const PAGE_HEADERS = {
     ...COMMON_HEADERS, "cross-origin-resource-policy": "same-origin", "cross-origin-opener-policy": "same-origin",
-    "content-security-policy": `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: http://127.0.0.1:${FRAMES_PORT}; font-src 'self'; `
-        + `connect-src 'self'; frame-src http://127.0.0.1:${FRAMES_PORT}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+    "content-security-policy": `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: ${FRAME_ORIGINS}; font-src 'self'; `
+        + `connect-src 'self'; frame-src ${FRAME_ORIGINS}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
 }
 const readIfThere = file => readFile(file).then(content => content, error => ["ENOENT", "EISDIR", "ENOTDIR"].includes(error.code) ? null : Promise.reject(error))
 
@@ -87,6 +89,8 @@ async function sendPageFile(request, response) {
 }
 
 async function answer(request, response, port) {
+    const container = port === FRAMES_PORT ? frameOwner(request.headers.host) : null
+    if (container) return passFrame(request, response, container)
     if (!rightHost(request, port)) throw new Refusal(403, "This address isn't served.")
     const isApi = port === PORT && request.url.startsWith("/api/")
     if (port === PORT && !isApi) return sendPageFile(request, response)

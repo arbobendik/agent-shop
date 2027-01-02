@@ -56,6 +56,8 @@ let isHere = known
 export const setHere = test => isHere = test
 // The container that an id belongs to, of a session or of whatever it has named; null for everything else.
 export const ownerOf = id => isHere(id) ? null : owners.get(id) ?? all().find(({ ids }) => ids.has(id)) ?? null
+// The container whose frames have this address, or null.
+export const frameOwner = host => all().find(({ frames }) => host === `${frames}.localhost:${FRAMES_PORT}`) ?? null
 // Called with every batch of a container, as it changes, and the container.
 const batchListeners = new Set()
 export const onBatchThere = listener => batchListeners.add(listener)
