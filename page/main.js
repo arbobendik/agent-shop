@@ -10,6 +10,7 @@ import { fit, focusBox, markFound, markSelected, onMenu, onOpen, settleAction, s
 import { allMachines, locate, setMachines, showMachines } from "/machines.js";
 import { chooseManager, openMenu } from "/menu.js";
 import { move, movesOf } from "/move.js";
+import { toldApart } from "/names.js";
 import { addEntry, compareHeard, missedIn, noteHeard, openAwaited, openNew, openSession, PANEL_EVENTS, reconnect, settleMessage, showOpen } from "/open.js";
 import { allSelected, keepSelected, onSelected, select } from "/selection.js";
 import { hasNewSecret, listen } from "/stream.js";
@@ -79,6 +80,7 @@ function showHeader() {
   }
   showAsks([...sessions.values()], showBox);
   showMachines(shownSessions());
+  nameInNews();
   NOTICE.textContent = NOTICE.title = CONNECTION[connection] ?? OFF[`${chat} ${buttons}`];
   const ended = [...sessions.values()].filter((session) => !belongs(session)).length;
   SHOW_ENDED.hidden = !ended;
@@ -105,15 +107,31 @@ const byOrder = (a, b) => isEnded(a) - isEnded(b)
   || (isEnded(a) ? b.lastActivity - a.lastActivity : a.name.localeCompare(b.name, "en", { numeric: true }));
 
 // How a longer work ended; it stands there until he closes it. A click on it leads to the new session, if there is one.
-let newSession = null;
-function showNews(text, id) {
-  newSession = id;
-  const session = sessions.get(id);
+let news = { text: "", id: null };
+// Named as its box is now: a session can be seen only after the news of it, and has another name once it has ended.
+function nameInNews() {
+  const { text, id } = news;
+  const session = id && toldApart([...sessions.values()]).find((one) => one.id === id);
+  const words = session ? text.replaceAll(id, session.name) : text;
+  const [line] = NEWS.children;
   NEWS.hidden = !text;
-  NEWS.firstElementChild.replaceChildren(session ? element("button", {}, text.replaceAll(id, session.name)) : text);
+  if (line.textContent !== words || Boolean(line.firstElementChild) !== Boolean(session)) line.replaceChildren(session ? element("button", {}, words) : words);
 }
-NEWS.firstElementChild.addEventListener("click", ({ target }) => target.matches("button") && shown.has(newSession) && showBox(newSession));
-NEWS.lastElementChild.addEventListener("click", () => showNews("", null));
+function showNews(text, id = null) {
+  news = { text, id };
+  nameInNews();
+}
+NEWS.firstElementChild.addEventListener("click", ({ target }) => {
+  const { id } = news;
+  if (!target.matches("button") || !sessions.has(id)) return;
+  // It can have ended, and ended ones are mostly hidden.
+  if (!shown.has(id)) {
+    shown.add(id);
+    showEverything();
+  }
+  showBox(id);
+});
+NEWS.lastElementChild.addEventListener("click", () => showNews(""));
 
 function settle(event) {
   settleMessage(event);

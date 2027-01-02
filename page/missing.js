@@ -31,6 +31,6 @@ export function askWhatNow(session, job, send) {
     ...(confirms ? [newChatButton(job, dialog.close)] : []),
     node,
     fields,
-    ...(confirms ? whatGoes(job) : []),
+    ...(confirms ? whatGoes(job, session) : []),
   );
 }

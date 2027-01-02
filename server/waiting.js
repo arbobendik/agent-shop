@@ -54,12 +54,15 @@ async function readSettled(file) {
     return text
 }
 
+const stateOf = id => sessionOfId(id)?.state ?? "ended"
+export const waits = id => stateOf(id) === "waiting"
+// How whoever was asked for a file stands now, in words. late: what is said while it is still at work, after the longest wait.
+export const standing = ({ id, name }, late = `${name} is at work and can still write it`) =>
+    waits(id) ? `${name} waits for an answer itself` : stateOf(id) === "busy" ? late : `${name} ended its turn without writing it`
+export const hasTaken = ({ name }) => `${name} hasn't written it for ${LONGEST_WAIT / 60_000} minutes`
+
 // Why a file doesn't come any more, or null while somebody who could write it is at work.
-function whyMissing([{ id, name }, ...others]) {
-    const stateOf = id => sessionOfId(id)?.state ?? "ended"
-    if ([id, ...others.map(({ id }) => id)].some(id => stateOf(id) === "busy")) return null
-    return stateOf(id) === "waiting" ? `${name} waits for an answer itself` : `${name} ended its turn without writing it`
-}
+const whyMissing = writers => writers.some(({ id }) => stateOf(id) === "busy") ? null : standing(writers[0])
 
 // {path, text} of a file in the job's folder that a session is to write, or {missing: why not}. writers: {id, name}, the one
 // who was asked first; without them nobody is waited for but the file and an answer of his to needs, checked by check.
@@ -81,7 +84,7 @@ export const waitForFile = (job, isIt, { writers = [], needs, check: checkAnswer
         if (writers.length && whyMissing(writers)) over ??= setTimeout(() => orMissing(whyMissing(writers)), OVER_FOR)
         else over = clearTimeout(over) ?? null
     }
-    const late = writers.length ? setTimeout(() => orMissing(`${writers[0].name} hasn't written it for ${LONGEST_WAIT / 60_000} minutes`), LONGEST_WAIT) : null
+    const late = writers.length ? setTimeout(() => orMissing(hasTaken(writers[0])), LONGEST_WAIT) : null
     const stop = onChange(check)
     look()
     check()

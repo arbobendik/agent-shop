@@ -16,7 +16,7 @@ const line = ({ name, state, machine }, manager) => [element("b", {}, name), ` $
 function oneOf(entry, how, changed) {
   const size = element("span", { class: "size" });
   const showSize = () => (size.textContent = sizeOf(bytes()));
-  const { facts, choice, goes, stays, bytes, sharedAgentFolder } = describe(entry, how, () => {
+  const { facts, choice, goes, stays, bytes, sharedAgentFolder } = describe(entry, { ...how, machine: entry.machine }, () => {
     showSize();
     changed();
   });
