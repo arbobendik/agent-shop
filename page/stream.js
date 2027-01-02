@@ -4,6 +4,14 @@ const REFUSED = 403;
 const LONGEST_SAID = 300;
 const SECRET = document.querySelector("meta[name=agent-shop-secret]").content;
 
+// Whether the service gives its page with another secret than this one has. Not while it is away: a page loaded then would be the browser's
+// own, which never comes back by itself. And not with the same secret: then loading it again doesn't help.
+export async function hasNewSecret() {
+  const text = await fetch("/").then((answer) => answer.text()).then((text) => text, () => "");
+  const secret = text.match(/<meta name="agent-shop-secret" content="([^"]+)">/)?.[1];
+  return secret !== undefined && secret !== SECRET;
+}
+
 const request = (path, options) => fetch(path, { ...options, headers: { "X-Agent-Shop-Secret": SECRET, "Content-Type": "application/json" } });
 
 async function ask(method, path, body) {

@@ -12,10 +12,9 @@ import { chooseManager, openMenu } from "/menu.js";
 import { movesOf } from "/move.js";
 import { addEntry, compareHeard, missedIn, noteHeard, openAwaited, openNew, openSession, PANEL_EVENTS, reconnect, settleMessage, showOpen } from "/open.js";
 import { allSelected, keepSelected, onSelected, select } from "/selection.js";
-import { listen } from "/stream.js";
+import { hasNewSecret, listen } from "/stream.js";
 
 const CLOCK_MS = 15_000;
-const RELOADED = "reloaded";
 const SHOWS_ENDED = "shows-ended";
 const OFF = {
   "false false": "Read-only for now: messages and the buttons are not switched on yet",
@@ -252,9 +251,6 @@ listen((event) => {
   connection = state;
   document.body.classList.toggle("lost", state !== "open");
   showHeader();
-  // A service started anew has a new secret, which comes with the page: load it again, but only once.
-  if (state === "open") sessionStorage.removeItem(RELOADED);
-  if (state !== "refused" || sessionStorage.getItem(RELOADED)) return;
-  sessionStorage.setItem(RELOADED, "yes");
-  location.reload();
+  // A service started anew has a new secret, which comes with the page: load it again, as often as that happens.
+  if (state === "refused") hasNewSecret().then((is) => is && location.reload());
 });
