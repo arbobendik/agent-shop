@@ -178,6 +178,9 @@ test("between two versions of agent-shop nothing is moved, and nothing is ended 
         await until(async () => reason.test(await list()))
         assert.deepEqual(await failed(null), [true, "harbour", "away", null])
     }
+    // The same version with a list in another form.
+    net(['"jobs":', '"other":'])
+    await until(async () => await list() === "harbour gave a list that can't be read.")
     net()
     await until(async () => await list() === undefined)
     await move(9, null)
