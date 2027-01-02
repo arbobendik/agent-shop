@@ -15,7 +15,7 @@ const ANSWERS = { "POST /api/panels": { panel: PANEL, url: "http://evil.example/
 const shop = createServer(async (request, response) => {
     const { method, url, headers } = request
     if (url === "/") return response.end(`<meta name="agent-shop-secret" content="${SECRET}">\n`)
-    if (url === "/api/events") return streams.add(response) && response.write(`${JSON.stringify({ type: "sessions", sessions: [is(1, { job: { id: JOB, needs: "text" } }), is(2, { job: { id: ID(9), needs: "text" } })] })}\n`)
+    if (url === "/api/events") return streams.add(response) && response.write(`${JSON.stringify({ type: "sessions", sessions: [is(1, { job: { id: JOB, needs: "text" } }), is(2, { job: { id: ID(9), needs: "text" } })], stream: 7 })}\n`)
     let body = ""
     for await (const chunk of request) body += chunk
     asked.push({ what: `${method} ${url}`, body, headers })
@@ -53,16 +53,21 @@ const ask = async (method, path, body) => {
     const answer = await fetch(HERE + path, { method, headers: { "x-agent-shop-secret": secret, origin: HERE }, body: body && JSON.stringify(body) })
     return { status: answer.status, headers: answer.headers, ...await answer.json() }
 }
-const told = []
-const events = await fetch(`${HERE}/api/events`, { headers: { "x-agent-shop-secret": secret } })
-;(async () => {
-    let rest = ""
-    for await (const part of events.body.pipeThrough(new TextDecoderStream())) {
-        const lines = (rest + part).split("\n")
-        rest = lines.pop()
-        told.push(...lines.map(line => JSON.parse(line)))
-    }
-})().catch(() => {})
+// What a page hears that opens now.
+async function page() {
+    const told = [], ending = new AbortController(), events = await fetch(`${HERE}/api/events`, { headers: { "x-agent-shop-secret": secret }, signal: ending.signal })
+    ;(async () => {
+        let rest = ""
+        for await (const part of events.body.pipeThrough(new TextDecoderStream())) {
+            const lines = (rest + part).split("\n")
+            rest = lines.pop()
+            told.push(...lines.map(line => JSON.parse(line)))
+        }
+    })().catch(() => {})
+    await until(() => told.length)
+    return { told, close: () => ending.abort(), show: views => ask("POST", `/api/streams/${told[0].stream}/views`, views) }
+}
+const first = await page(), { told } = first
 await until(() => told.some(event => (event.session ?? event.sessions?.find(({ machine }) => machine))?.machine))
 
 test("a request goes to the container whose session it names, with that one's secret, and only the answer comes back", async () => {
@@ -116,6 +121,35 @@ test("the frames of a container have a name of their own, and no other name is s
     assert.equal((await frame(name, "/extension/a.css")).rules, only)
     assert.equal((await frame(name, "/sw.js", { "service-worker": "script" })).status, 403)
     for (const host of [`a2-000000.localhost:${PORT + 1}`, `localhost:${PORT + 1}`, `x.${name}`, `${frames}.localhost:${PORT}`]) assert.equal((await frame(host, "/panel/x")).status, 403)
+})
+
+test("a container hears once what all pages show of it, and each page hears only of what it shows", async () => {
+    const say = event => streams.forEach(stream => stream.write(`${JSON.stringify(event)}\n`)), views = () => asked.filter(({ what }) => what === "POST /api/streams/7/views").map(({ body }) => JSON.parse(body))
+    const second = await page(), name = path => `${ID(1)}:${path}`, FILE = "33333333-0000-4000-8000-000000000003", of = ({ told }, type) => told.filter(event => event.type === type)
+    await first.show({ sessions: [ID(1), ID(9)], files: [name("/w/a.png"), at("net")] })
+    await until(() => views().length === 1)
+    say({ type: "file", path: "/w/a.png", id: FILE, edits: true, program: "GIMP", frames: "evil" })
+    await until(() => of(first, "file").some(({ id }) => id === FILE))
+    await second.show({ sessions: [], files: [name("/w/a.png"), name("~/b.txt"), `${ID(98)}:/x`] })
+    await until(() => views().length === 2 && of(second, "file").length === 2)
+    assert.deepEqual(views(), [{ sessions: [ID(1)], files: ["/w/a.png"] }, { sessions: [ID(1)], files: ["/w/a.png", "~/b.txt"] }])
+    for (const { told } of [first, second]) assert.deepEqual(of({ told }, "file").find(({ id }) => id === FILE), { type: "file", path: name("/w/a.png"), id: FILE, edits: false, frames: told.flatMap(event => event.sessions ?? []).find(({ id }) => id === ID(1))?.frames ?? told.find(({ session }) => session?.id === ID(1)).session.frames })
+    assert.match(of(second, "file").find(({ path }) => path === `${ID(98)}:/x`).error, /isn't known now/)
+    assert.equal((await ask("GET", `/api/files/${FILE}/text`)).from, "there")
+    assert.match((await ask("POST", `/api/files/${FILE}/open`, { version: 1 })).error, /No program is opened for a file on another machine/)
+    say({ type: "entry", id: ID(1), entry: { text: "news" } })
+    say({ type: "entry", id: ID(9), entry: { text: "false" } })
+    say({ type: "title", panel: PANEL, title: "end" })
+    await until(() => [first, second].every(({ told }) => told.at(-1).title === "end"))
+    assert.deepEqual([of(first, "entry").map(({ entry }) => entry.text), of(second, "entry")], [["news"], []])
+    second.close()
+    await until(() => views().length === 3)
+    assert.deepEqual(views()[2], { sessions: [ID(1)], files: ["/w/a.png"] })
+    // Its agent-shop starts again and knows nothing of it.
+    streams.forEach(stream => stream.destroy())
+    streams.clear()
+    await until(() => views().length === 4)
+    assert.deepEqual(views()[3], views()[2])
 })
 
 test("its manager is set here, several at once must be of one place, and the switches of this service count", async () => {
