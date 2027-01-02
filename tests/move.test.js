@@ -73,3 +73,28 @@ test("it waits for the end of the turn, and asks about a process that he hasn't 
     await until(async () => (await session(4))?.machine === "harbour" && !await settled(4))
     assert.deepEqual([child.signalCode, lock(4)], ["SIGTERM", "away"])
 })
+
+test("what programs here run and came home changed waits for his word, while the session is still locked on both sides", async () => {
+    const config = at("w5/.git/config"), aside = at("aside/.git/config"), back = async (words, body) => {
+        put("w5/.git/config", "old")
+        put("aside/.git/config", words)
+        await move(5, "harbour")
+        await until(async () => (await session(5))?.machine === "harbour" && !await settled(5))
+        carrying({ notice: [{ path: config, aside, reason: "x" }] })
+        const { job } = await move(5, null)
+        for (const isFirst of [true, false]) {
+            await until(async () => (await session(5))?.job?.needs === "notice")
+            assert.deepEqual([(await session(5)).job.notice, lock(5), lock(5, "far"), readFileSync(config, "utf8")], [{ count: 1, files: [{ path: config, aside, target: null }] }, "arriving", "leaving", "old"])
+            if (isFirst) await here.stop().then(here.start)
+        }
+        assert.equal((await here.ask("POST", `/api/jobs/${job}/notice`, {})).status, 400)
+        assert.equal((await here.ask("POST", `/api/jobs/${job}/notice`, body)).status, 200)
+        await until(async () => (await session(5))?.machine === null && !(await session(5)).job)
+        assert.equal(lock(5), null)
+        carrying()
+        return [readFileSync(config, "utf8"), existsSync(aside)]
+    }
+    await made(5)
+    assert.deepEqual(await back("no", { take: false }), ["old", true])
+    assert.deepEqual([await back("yes", { take: true }), readFileSync(`${config}.before-move`, "utf8")], [["yes", false], "old"])
+})
