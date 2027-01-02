@@ -192,7 +192,8 @@ class Container {
     // body: an object, or the request of a page whose body goes on as it comes. Answers {status, answer}.
     async askJson(method, path, body = {}, patience = PATIENCE) {
         const { stream, head, body: answer } = this.request({ ":method": method, ":path": path, "content-type": "application/json" }, patience)
-        if (method === "GET") stream.end()
+        // Node ends a request of these kinds at once, and a body would break it off.
+        if (["GET", "DELETE"].includes(method)) stream.end()
         else pipeline(body instanceof Readable ? body : [JSON.stringify(body)], stream).catch(() => stream.close())
         const { ":status": status } = await head ?? this.fails("didn't answer", true)
         let text = ""
