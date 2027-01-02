@@ -6,7 +6,7 @@ import { createPanel, panelOf } from "/panel.js";
 import { createReader } from "/reader.js";
 import { createNotice } from "/slow.js";
 import { call } from "/stream.js";
-import { goOn, openTile, removeTile, tilesInOrder } from "/tiles.js";
+import { goOn, markTile, openTile, removeTile, tilesInOrder } from "/tiles.js";
 
 const OPEN_KEY = "open-sessions";
 const MOST_AWAITED = 20;
@@ -215,7 +215,8 @@ export const PANEL_EVENTS = {
     if (views.has(key)) return focusView(views.get(key));
     const view = { reader: null, panel: null, machine: event.machine };
     view.tile = openTile({ name: event.title, beside: viewOf(event.beside)[1]?.tile, focus: () => focusView(view), close: () => close(key) });
-    view.tile.about.textContent = view.tile.about.title = [event.machine, event.folder].filter(Boolean).join(" · ");
+    view.tile.about.textContent = view.tile.about.title = event.folder ?? "";
+    markTile(view.tile, event.machine);
     views.set(key, view);
     addNotice(view);
     expect(view);
@@ -284,7 +285,8 @@ export function showOpen(sessions, chat) {
     Object.assign(view, { known: true, machine: session.machine });
     tile.title.replaceChildren(...nameParts(session.name, sessions.get(session.manager)?.name ?? ""));
     tile.title.title = session.name;
-    tile.about.textContent = tile.about.title = [session.machine, session.title].filter(Boolean).join(" · ");
+    tile.about.textContent = tile.about.title = session.title ?? "";
+    markTile(tile, session.machine);
     tile.symbols.replaceChildren(...symbols(session));
     tile.facts.replaceChildren(...factItems(session));
     reader.show(session, chat);

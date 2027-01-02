@@ -309,6 +309,7 @@ dialog option { padding: 5px 8px; border-radius: 4px; }
 .tile .about { flex: 1 1 0; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile .facts { flex: none; gap: 10px; margin: 0; }
 .tile .symbols { flex: none; }
+.mark { flex: 0 1 auto; max-width: 40cqw; padding: 0 .55em; border-radius: .5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--elsewhere); color: var(--page); font-size: 12px; font-weight: 600; }
 /* The name and the cross always stay: first the title gives way, then the age, the facts, the part of the name that its manager has, too. */
 @container (width < 560px) { .tile .about { display: none; } .tile h2 { flex: 1 1 0; } .tile :is(.word, .facts li:nth-child(4)) { display: none; } }
 @container (width < 440px) { .tile .facts { display: none; } }

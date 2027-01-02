@@ -48,13 +48,14 @@ export const tilesInOrder = () => [...order];
 
 export function openTile({ name, beside, focus, close }) {
   const title = element("h2", {}, name);
+  const mark = element("span", { class: "mark", hidden: "" });
   const symbols = element("span", { class: "symbols" });
   const about = element("p", { class: "about" });
   const facts = element("ul", { class: "facts" });
   const cross = element("button", { class: "close sign squircle", "aria-label": `Close ${name}`, title: "Close" }, icon("close"));
   const body = element("div", { class: "body" });
-  const node = element("section", { class: "tile squircle", "aria-label": name }, element("header", {}, symbols, title, about, facts, cross), body);
-  const tile = { node, title, symbols, about, facts, cross, body, focus };
+  const node = element("section", { class: "tile squircle", "aria-label": name }, element("header", {}, mark, symbols, title, about, facts, cross), body);
+  const tile = { node, mark, title, symbols, about, facts, cross, body, focus };
   cross.addEventListener("click", () => {
     const next = order[order.indexOf(tile) + 1] ?? order[order.indexOf(tile) - 1];
     close();
@@ -64,6 +65,12 @@ export function openTile({ name, beside, focus, close }) {
   TILES.append(node);
   arrange();
   return tile;
+}
+
+// On which machine it lies, if not on this one. It always stands there, apart from the name, which that machine chooses.
+export function markTile({ mark }, machine) {
+  mark.hidden = !machine;
+  mark.textContent = mark.title = machine ?? "";
 }
 
 export function removeTile(tile) {

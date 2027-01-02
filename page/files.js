@@ -1,7 +1,7 @@
 import { element } from "/box.js";
 import { compare } from "/compare.js";
 import { openedView, placeLine, showPlace } from "/opened.js";
-import { openTile, removeTile } from "/tiles.js";
+import { markTile, openTile, removeTile } from "/tiles.js";
 import { textView } from "/whole-text.js";
 
 const KEPT = 3;
@@ -38,8 +38,7 @@ const VIEWS = { text: textView, changes: changesView, file: openedView };
 const followed = () => [...files].filter(({ told }) => told.kind === "file");
 // One of another machine is asked for as SESSION:/path, which he needn't see.
 const plainPath = (path) => path.replace(/^[0-9a-f-]{36}:(?=[/~])/, "");
-// Beside its name stands on which machine it lies, if not on this one.
-const showAbout = ({ tile, machine }, path) => (tile.about.textContent = tile.about.title = [machine, plainPath(path)].filter(Boolean).join(" · "));
+const showAbout = ({ tile }, path) => (tile.about.textContent = tile.about.title = plainPath(path));
 export const pathsShown = () => [...new Set(followed().map(({ told }) => told.path))];
 
 export function fileTold(event) {
@@ -90,6 +89,7 @@ export function showFile(panel, tile, beside, answer, machine = null) {
   const same = followed().find(({ told }) => told.path === path);
   shown.show(tile);
   files.add(shown);
+  markTile(shown.tile, machine);
   showAbout(shown, tile.real ?? path);
   if (tile.selection) shown.view.select(tile.selection);
   // Opened from both views of a chat, or from two chats: the service tells of each file only once.
