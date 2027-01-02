@@ -8,7 +8,7 @@ import { FRAMES_PORT } from "./config.js"
 import { linesOf } from "./lines-of.js"
 import { onMachine, statesOfMachines } from "./machines.js"
 import { Refusal, SECRET_HEADER } from "./requests.js"
-import { elsewhere, known, lockOf, onChange, onHierarchy, onLocks, placeOf, publishAll } from "./sessions.js"
+import { elsewhere, known, lockOf, onChange, onHierarchy, onLocks, placeOf, publishAll, shownJob } from "./sessions.js"
 import { parse } from "./tail.js"
 import { eventFrom } from "./there-events.js"
 
@@ -45,9 +45,10 @@ const isSession = session => isId(session?.id) && ["name", "state"].every(name =
     && [session.lastActivity, session.stateSince].every(Number.isFinite) && [session.facts, session.show].every(part => part && typeof part === "object")
 
 const isEnded = ({ state }) => state === "ended"
-// Sessions that something here waits for; they are never left out.
+// Sessions that something here waits for; they and those that are being moved are never left out.
 export const needed = new Set()
-const byWeight = (a, b) => needed.has(b.id) - needed.has(a.id) || isEnded(a) - isEnded(b) || b.lastActivity - a.lastActivity
+const isNeeded = ({ id }) => needed.has(id) || shownJob(id) !== null
+const byWeight = (a, b) => isNeeded(b) - isNeeded(a) || isEnded(a) - isEnded(b) || b.lastActivity - a.lastActivity
 
 const containers = new Map() // machine: its containers by name
 const owners = new Map() // session: the container it belongs to. Whoever named it first keeps it.
@@ -324,7 +325,7 @@ function updateSoon() {
     isDue = true
 }
 function show(id) {
-    const owner = known(id) ? null : owners.get(id), session = owner && { ...owner.sessions.get(id), machine: owner.machine.name, frames: owner.frames, ...placeOf(id) }, text = JSON.stringify(session)
+    const owner = known(id) ? null : owners.get(id), session = owner && { ...owner.sessions.get(id), machine: owner.machine.name, frames: owner.frames, ...placeOf(id), ...shownJob(id) && { job: shownJob(id) } }, text = JSON.stringify(session)
     if (!owner) return shown.delete(id) && !known(id) && tell({ type: "gone", id })
     if (text === shown.get(id)?.text) return
     shown.set(id, { session, text })
@@ -347,6 +348,6 @@ onMachine(machine => {
 })
 onHierarchy(updateSoon)
 // One that went here can be there.
-onChange(({ type }) => ["session", "gone"].includes(type) && updateSoon())
+onChange(({ type }) => ["session", "gone", "job"].includes(type) && updateSoon())
 // Not soon: until then the pages would have neither this one nor the one there.
 onLocks(update)

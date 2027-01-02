@@ -3,7 +3,9 @@ import { basename } from "node:path"
 import { isAbove } from "./hierarchy.js"
 import { starterOf } from "./starters.js"
 
-const records = new Map() // id: {transcript, subagents, holder, background, status, job, kept, published}
+const records = new Map() // id: {transcript, subagents, holder, background, status, kept, published}
+const jobs = new Map() // session: what this service does with it, also with one on another machine
+export const shownJob = id => jobs.get(id) ?? null
 const listeners = new Set()
 const batches = new Map() // id: several jobs that he started with one click, as the page sees them
 let hierarchy = { parents: new Map(), managers: new Map(), teamOf: new Map(), unread: ["hierarchy.json"] }
@@ -13,7 +15,7 @@ export const allowed = { chat: false, buttons: false }
 export let environment = {}
 
 export const record = id => {
-    if (!records.has(id)) records.set(id, { transcript: null, subagents: 0, holder: null, background: null, status: null, job: null, kept: null, published: null })
+    if (!records.has(id)) records.set(id, { transcript: null, subagents: 0, holder: null, background: null, status: null, kept: null, published: null })
     return records.get(id)
 }
 
@@ -63,7 +65,7 @@ function show({ transcript, holder, status, background }, lock) {
 }
 
 function describe(id) {
-    const { transcript, subagents, holder, background, job, kept } = records.get(id)
+    const { transcript, subagents, holder, background, kept } = records.get(id)
     const folder = transcript?.folder ?? holder?.folder ?? null
     return {
         id, name: holder?.name || (folder ? basename(folder) : id.slice(0, 8)), title: transcript?.title ?? transcript?.prompt ?? null, folder, machine: null, frames: null,
@@ -76,7 +78,7 @@ function describe(id) {
             errors: transcript?.errors.length ?? 0, lastError: transcript?.errors.at(-1) ?? null,
             failedTests: transcript?.failedTests.length ?? 0, lastFailedTest: transcript?.failedTests.at(-1) ?? null,
         },
-        trouble: trouble(records.get(id)), show: show(records.get(id), lockOf(id)), background: background && !background.problem ? { at: background.at } : null, job,
+        trouble: trouble(records.get(id)), show: show(records.get(id), lockOf(id)), background: background && !background.problem ? { at: background.at } : null, job: jobs.get(id) ?? null,
         // His message that waits for the end of the turn, and whether one can: only where the process ends with the turn.
         kept, canKeep: holder?.endsWithTurn === true,
     }
@@ -122,8 +124,8 @@ export function setLocks(read) {
 }
 
 export function setJob(id, job) {
-    record(id).job = job
-    publish(id)
+    job ? jobs.set(id, job) : jobs.delete(id)
+    if (records.has(id)) publish(id)
 }
 
 export function setBatch(batch) {
