@@ -53,11 +53,15 @@ function askToLookAgain(session, job) {
   dialog.fill(element("p", {}, job.text), element("p", {}, "The other side has all of it, so it can't go back by itself. Nothing is lost, and it never runs on both."));
 }
 
-// What each is now: {path, aside: where the new one lies, null when it was removed there, target: where it leads when it is a link}.
-export const changedLines = ({ count, files }) => [
-  ...files.flatMap(({ path, aside, target }) => (aside === null ? [`REMOVED THERE: ${path}`] : [`${target === null ? "Changed or new" : `Now a link to ${target}`}: ${path}`, `    the new one: ${aside}`])),
-  ...(count > files.length ? [`and ${count - files.length} more, which stay as they are whatever you choose`] : []),
+const REMOVED = "removed there";
+// What each is now: {path, aside: where the new one lies, null when it was removed there, target: where it leads when it is a link}. The names
+// come from there, so what this page says of each stands apart from them: [path, in a word, what else].
+export const changedRows = ({ count, files }) => [
+  ...files.map(({ path, aside, target }) => (aside === null ? [path, REMOVED, ""] : [path, target === null ? "changed or new" : "now a link", `${target === null ? "" : `to ${target}, `}the new one: ${aside}`])),
+  ...(count > files.length ? [[`and ${count - files.length} more, which stay as they are whatever you choose`, "", ""]] : []),
 ];
+const changedList = (notice) => element("ul", { class: "paths changed squircle" }, ...changedRows(notice).map(([path, word, more]) =>
+  element("li", {}, element("div", {}, element("code", {}, path), element("small", {}, more)), element("span", word === REMOVED ? { class: "removed" } : {}, word))));
 function showChanged(session, job) {
   const ways = {
     keep: { label: "All stays here as it is, and the new ones are left aside", doIt: "Leave them aside", tone: "calm" },
@@ -66,7 +70,7 @@ function showChanged(session, job) {
   const { node, chosen } = waysToGoOn(ways, (way) => dialog.offer(ways[way]));
   const dialog = openDialog("These came back changed", ways.keep.doIt, () => answer(job, "notice", { take: chosen() === "take" }), { tone: "calm", leave: "Later", job });
   dialog.fill(element("p", {}, `Programs on this computer do by themselves what these files say, git its hooks for example, and they aren't the same as before ${session.name} left. A removed one can have forbidden something. Look at them before it goes on here. Until you choose, it runs nowhere.`),
-    codeList(changedLines(job.notice)), node);
+    changedList(job.notice), node);
 }
 
 // What a job asks him: the words in the box, and the button below them with the popup it opens.
