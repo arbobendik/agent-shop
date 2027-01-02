@@ -12,7 +12,7 @@ put("bin/systemctl", `#!/bin/sh\ncat ${at("pid")}\n`)
 for (const name of ["systemd-run", "systemctl"]) chmodSync(at("bin", name), 0o755)
 for (const [name, text] of [["hierarchy.json", "{}"], ["locks/gate"]]) put(`home/${name}`, text)
 const { finishJob, jobOf, newJob } = await import("../server/jobs.js"), { STEPS } = await import("../server/move-steps.js"), { movedAs, owedWords, setMoved } = await import("../server/moved.js")
-const { childrenOf } = await import("../server/processes.js"), { newTranscript, readOn } = await import("../server/transcript.js"), { applySettings, record, setHierarchy } = await import("../server/sessions.js"), { noticeMessage } = await import("../server/messages.js")
+const { childrenOf } = await import("../server/processes.js"), { endSession } = await import("../server/gate.js"), { newTranscript, readOn } = await import("../server/transcript.js"), { applySettings, record, setHierarchy } = await import("../server/sessions.js"), { noticeMessage } = await import("../server/messages.js")
 applySettings({ buttons: true, environment: ENVIRONMENT })
 setHierarchy({ parents: new Map(), managers: new Map(), teamOf: new Map(), unread: [] })
 const children = []
@@ -152,6 +152,14 @@ test("what has become another session since it was written down isn't ended, als
     await until(() => isOver(pid) && [1])
     assert.equal((await ask("leave", 13)).moved.state, "leaving")
     assert.deepEqual([job.pid, starter, other, its].map(isOver), [true, false, false, false])
+})
+
+test("whatever ends a session leaves another one below it alone, also in the middle of a turn", async () => {
+    await known(14)
+    const { pid, starter, other, its } = await withOther(14)
+    register(pid, 14, at("w14"), "one", "busy")
+    await endSession(ID(14), { pid, start: startOf(pid) })
+    assert.deepEqual([pid, starter, other, its].map(isOver), [true, false, false, false])
 })
 
 test("a step waits until the one before it is through, also when that one failed", async () => {
