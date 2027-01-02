@@ -45,6 +45,7 @@ if (fails(verb) && !late) end({ error: `The ${verb} went wrong.` }, 1)
 if (verb === "send") copy(here, there)
 if (verb === "fetch") copy(there, here)
 if (fails(verb) && late) end({ error: `The ${verb} went wrong at its end.` }, 1)
+if (verb === "drop" && gone) end({ done: true }, 0)
 // The container goes with everything in it.
 if (verb === "drop") for (const path of [...[session, `${session}.records`].map(name => join(there.shop, "moved", name)), ...readdirSync(join(there.claude, "projects")).flatMap(project => [session, `${session}.jsonl`].map(name => join(there.claude, "projects", project, name)))])
     rmSync(path, { recursive: true, force: true })
