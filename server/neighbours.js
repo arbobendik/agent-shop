@@ -2,10 +2,12 @@
 import { open, readdir, readlink, realpath } from "node:fs/promises"
 import { basename, dirname, join, resolve } from "node:path"
 import { CLAUDE_HOME } from "./config.js"
+import { ownerOf } from "./containers.js"
 import { openSwaps, openTakers } from "./jobs.js"
+import { MOVED } from "./moved.js"
 import { ancestorsOf, claudeProcesses } from "./processes.js"
 import { readHolders, unreadHolders } from "./registry.js"
-import { everything, unreadTeams } from "./sessions.js"
+import { everything, lockOf, sessionOfId, unreadTeams } from "./sessions.js"
 
 const PROJECTS = join(CLAUDE_HOME, "projects")
 const TRANSCRIPT = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$/
@@ -48,8 +50,10 @@ async function foldersOfAll() {
         unread.push(`${folder} can't be listed: ${code}.`)
         return []
     })
-    for (const project of await list(PROJECTS)) for (const name of await list(join(PROJECTS, project)))
-        if (TRANSCRIPT.test(name)) files.push({ id: name.match(TRANSCRIPT)[1], file: join(PROJECTS, project, name) })
+    // Those of sessions that were moved to another machine lie aside.
+    const places = [PROJECTS, ...(await list(MOVED)).filter(name => name.endsWith(".records")).map(name => join(MOVED, name))]
+    for (const place of places) for (const project of await list(place)) for (const name of await list(join(place, project)))
+        if (TRANSCRIPT.test(name)) files.push({ id: name.match(TRANSCRIPT)[1], file: join(place, project, name) })
     const work = async () => {
         for (let next = files.pop(); next; next = files.pop()) {
             const { id, file } = next, found = await readFolders(file).catch(({ code }) => void unread.push(`${file} can't be read: ${code}.`))
@@ -128,7 +132,7 @@ export async function neighbours(id, folder, pid, successor = null, { gone = [],
     const usesOne = await useOf(folder, unread)
     if (!usesOne) return { reason: null, ended: [], before: [] }
 
-    const running = [], ended = [], after = []
+    const running = [], ended = [], after = [], moved = []
     for (const holder of holders) if (!own.includes(holder.id) && await usesOne([holder.folder, ...folders.get(holder.id) ?? []])) (later.includes(holder.id) ? after : running).push(holder.name ?? holder.id)
     // Also one that doesn't stand in the registry yet, or has moved since.
     const mine = [pid, ...pid ? await ancestorsOf(pid) : [], ...holders.filter(holder => own.includes(holder.id)).map(holder => holder.pid)]
@@ -140,17 +144,19 @@ export async function neighbours(id, folder, pid, successor = null, { gone = [],
     }
     const { sessions } = everything()
     for (const [other, paths] of folders) if (!own.includes(other) && !holders.some(holder => holder.id === other) && await usesOne(paths)) {
-        const { name = other, title = null, team = null } = sessions.find(({ id }) => id === other) ?? {}
-        later.includes(other) ? after.push(name) : ended.push({ id: other, name, title, team })
+        const { name = other, title = null, team = null } = sessions.find(({ id }) => id === other) ?? {}, lock = sessionOfId(other)?.lost ? null : lockOf(other)
+        // One whose container is gone could be brought back, too, but that is his choice, as with one that has ended.
+        if (lock) moved.push(`${ownerOf(other)?.sessions.get(other)?.name ?? name} was moved to ${lock.machine ?? "another machine"} and needs it when it comes home.`)
+        else later.includes(other) ? after.push(name) : ended.push({ id: other, name, title, team })
     }
     // In one of several that he selected somebody goes on in the place of each, which the list says already.
     const swaps = (await swapsIn(id, usesOne, folders)).filter(({ session, newSession, successor }) => ![session, newSession, successor].some(one => later.includes(one)))
     const member = ended.find(({ team }) => team)
     unread.push(...(await unreadHolders()).map(pid => `The registry entry of process ${pid} can't be read.`), ...unreadTeams().map(name => `The team list ${name} can't be read.`))
-    const reason = swaps.length ? reasonOf(swaps[0]) : running.length ? `${running[0]} is running in this folder.` : member ? `${member.name} of the team ${member.team} belongs to this folder.`
+    const reason = swaps.length ? reasonOf(swaps[0]) : running.length ? `${running[0]} is running in this folder.` : moved.length ? moved[0] : member ? `${member.name} of the team ${member.team} belongs to this folder.`
         : unread.length ? `Whether another session needs it isn't certain: ${unread[0]}`
         : after.length ? `${after[0]} is selected, too, and ${isSwap ? "somebody goes on working there in its place" : "needs it until it is deleted itself"}.` : null
     const used = []
     for (const other of before) if (await usesOne(folders.get(other) ?? [])) used.push({ id: other, name: sessions.find(({ id }) => id === other)?.name ?? other })
-    return { reason, isLater: !swaps.length && !running.length && !member && !unread.length && after.length > 0, before: used, ended: reason ? [] : ended.map(({ id, name, title }) => ({ id, name, title })).sort((a, b) => a.id < b.id ? -1 : 1) }
+    return { reason, isLater: !swaps.length && !running.length && !moved.length && !member && !unread.length && after.length > 0, before: used, ended: reason ? [] : ended.map(({ id, name, title }) => ({ id, name, title })).sort((a, b) => a.id < b.id ? -1 : 1) }
 }
