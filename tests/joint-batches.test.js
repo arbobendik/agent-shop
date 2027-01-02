@@ -11,7 +11,7 @@ async function madeThere(number) {
 }
 const ask = (path, body) => here.ask("POST", `/api/batches${path}`, body)
 const lists = async (...numbers) => (await ask("/list", { kind: "wipe", ids: numbers.map(ID) })).sessions
-const start = all => ask("", { kind: "wipe", sessions: all.map(({ id, digest }) => ({ id, digest })) })
+const start = all => ask("", { kind: "wipe", sessions: all.map(({ id, digest, sharedAgentFolder }) => ({ id, digest, sharedAgentFolder })) })
 const lines = async service => (await service.seen()).batches
 const over = async () => {
     await until(async () => (await lines(here))[0]?.isOver, "the line says that it is over")
@@ -35,10 +35,10 @@ test("sessions here and there have one list, one click and one line, and closing
 test("what one machine refuses is said at its sessions, and doesn't keep the others; if all refuse, nothing has begun", async () => {
     await made(4)
     await madeThere(5)
-    const [away, own] = await lists(4, 5), { error } = await start([{ ...away, digest: "x" }])
+    const [away, own] = await lists(4, 5), { error } = await start([{ ...away, sharedAgentFolder: "x" }])
     assert.match(error, /^harbour: Each session needs the digest/)
     assert.deepEqual(await lines(here), [])
-    const { batch } = await start([{ ...away, digest: "x" }, own])
+    const { batch } = await start([{ ...away, sharedAgentFolder: "x" }, own])
     assert.match((await over()).text, /^1 deleted, 1 not: w5, because: harbour: Each session needs the digest/)
     await here.ask("DELETE", `/api/batches/${batch}`)
 })

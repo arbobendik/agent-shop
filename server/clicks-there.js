@@ -6,12 +6,13 @@ import { join } from "node:path"
 import { SHOP_HOME } from "./config.js"
 import { containerAt, needed, onLook, ownerOf } from "./containers.js"
 import { replaceManager, setParent } from "./hierarchy.js"
+import { dropWith, tellEnd } from "./drops.js"
 import { deleteHere } from "./here-too.js"
 import { handLockOn } from "./moved.js"
 import { wordsOf } from "./news.js"
 import { managerAs, notify } from "./notices.js"
 import { attempt } from "./queue.js"
-import { managerOf, tell } from "./sessions.js"
+import { managerOf } from "./sessions.js"
 import { parse } from "./tail.js"
 import { alsoStays, notice } from "./wipe.js"
 
@@ -38,7 +39,7 @@ const save = () => (last = last.then(async () => {
 }))
 
 // Before the request goes on. Answers a function that takes what was answered to it, or null when it was refused.
-// here: what of each lies here and goes, too, see here-too.js.
+// here: what of each lies here and goes, too, and whether its container does, see here-too.js.
 export async function noteClick(container, path, body, at = Date.now(), here = new Map()) {
     const [, id, kind] = path.match(ONE) ?? [], isSeveral = path === SEVERAL && KINDS.includes(body?.kind)
     const made = (id ? [id] : isSeveral ? body.sessions.map(({ id }) => id) : []).flatMap(session => {
@@ -81,11 +82,6 @@ async function askEnd(one) {
     if (!one.job || ended?.id !== one.job) return
     Object.assign(one, { ended: String(ended.state), newSession: one.newSession ?? (typeof ended.newSession === "string" ? ended.newSession : null) })
 }
-// On the page, as the end of a job.
-function tellEnd({ click, kind, session, name }, text) {
-    console.error(text)
-    tell({ type: "job", job: { id: `${click} ${session}`, kind, batch: null, session, name, step: "done", text, since: Date.now(), needs: null, error: null } })
-}
 const tellUnknown = one => {
     const { kind, name, machine } = one
     tellEnd(one, `Nobody can say what became of the ${kind} of ${name} on ${machine}: its end wasn't heard. ${kind === "wipe" ? "" : "If there is a new session, choose its manager yourself. "}Nobody was told.`)
@@ -101,6 +97,7 @@ async function place(one) {
         if (kind === "swap") await attempt(`The lock of ${session}`, () => handLockOn(session, newSession))
         const trouble = await deleteHere(one).then(alsoStays, ({ message }) => ` ${message}`)
         if (trouble) tellEnd(one, `${name} is gone on ${machine}, but not all that lay here of it.${trouble}`)
+        if (one.here?.isLast) await dropWith(one)
     }
 }
 // One in the same container was told by its own agent-shop, if that knows it as the manager.

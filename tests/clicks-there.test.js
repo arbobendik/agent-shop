@@ -182,7 +182,7 @@ test("what lies here stands in the list of a deletion there, and goes only when 
     // The digest from there knows nothing of this computer. That of the page does, and the other side gets its own one back.
     lists = null
     const before = got.length
-    for (const digest of ["theirs", undefined]) await assert.rejects(click(30, digest), /^Error: What lies here of s30 isn't what the list said that you have seen/)
+    for (const digest of ["theirs", undefined]) await assert.rejects(click(30, digest), /^Error: What goes with s30 isn't what the list said that you have seen/)
     put(`tmp/p/${ID(30)}/x`)
     await assert.rejects(click(30, first), /isn't what the list said/)
     rmSync(at(`tmp/p/${ID(30)}`), { recursive: true })
