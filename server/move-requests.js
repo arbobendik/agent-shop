@@ -7,13 +7,14 @@ import { askSide, Away, loadOf } from "./move-sides.js"
 import "./move.js"
 import { answerInTime } from "./outcomes.js"
 import { Refusal, sendJson } from "./requests.js"
-import { sessionOfId } from "./sessions.js"
+import { lockOf, sessionOfId } from "./sessions.js"
 
 // What a job needs to know of it; to: the name of the other machine, or null for here.
 export function sourceFor(id, to) {
     const owner = ownerOf(id), here = owner ? null : sessionOfId(id), session = here ?? owner?.sessions.get(id)
     if (!session) throw new Refusal(404, "This session isn't known.")
     if (to === null && !owner) throw new Refusal(409, "This session is here already.")
+    if (here && lockOf(id)?.state === "away") throw new Refusal(409, lockOf(id).text)
     if (to !== null && owner) throw new Refusal(409, `This session is on ${owner.machine.name}. Move it here first.`)
     const machine = to ?? owner.machine.name
     if (!statesOfMachines().some(({ name, isThere }) => name === machine && isThere)) throw new Refusal(502, `${machine} can't be reached now.`)

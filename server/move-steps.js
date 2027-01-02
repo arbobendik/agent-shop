@@ -144,7 +144,7 @@ async function arrive(id, { goesOn = false, from = null, ended = [], since = 0 }
 // One step of a session after the other: one that was asked for when the connection broke off can still be at work here when the move asks
 // for the next one, and would undo it.
 const turns = new Map() // session: when its last step is over
-const inOrder = step => (id, body) => {
+export const inOrder = step => (id, body) => {
     const answer = (turns.get(id) ?? Promise.resolve()).then(() => step(id, body)), over = answer.then(() => {}, () => {})
     turns.set(id, over)
     over.then(() => turns.get(id) === over && turns.delete(id))

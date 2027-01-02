@@ -25,7 +25,7 @@ const folders = new Map() // project folder: its watcher
 
 const ifThere = promise => promise.then(value => value, error => ["ENOENT", "ENOTDIR"].includes(error.code) ? null : Promise.reject(error))
 
-async function readTranscript(id, file) {
+export async function readTranscript(id, file) {
     const entry = record(id), wasKnown = known(id)
     if (entry.transcript?.file !== file) entry.transcript = newTranscript(file, await notedOf(id))
     const unreadable = Math.max(0, entry.transcript.unreadable)
