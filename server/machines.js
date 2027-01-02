@@ -86,3 +86,18 @@ class Machine {
         if (!this.isThere) tell(this)
     }
 }
+
+// By `machines` of the settings, which count at once. One whose program stays the same isn't disturbed.
+export function setMachines(wanted, times = TIMES) {
+    const before = new Map(machines)
+    machines.clear()
+    for (const [name, its] of Object.entries(wanted ?? {})) {
+        const old = before.get(name), isSame = old && JSON.stringify(its?.connect) === JSON.stringify(old.command)
+        machines.set(name, isSame ? old : new Machine(name, its?.connect, times))
+        if (isSame) before.delete(name)
+    }
+    for (const machine of before.values()) {
+        machine.end()
+        tell(machine)
+    }
+}

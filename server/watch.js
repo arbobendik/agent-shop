@@ -5,6 +5,7 @@ import { basename, join } from "node:path"
 import { backgroundOf, BACKGROUNDS } from "./backgrounds.js"
 import { CLAUDE_HOME, MESSENGER_FOLDER, SHOP_HOME } from "./config.js"
 import { readHierarchy } from "./hierarchy.js"
+import { setMachines } from "./machines.js"
 import { noticeMessage } from "./messages.js"
 import { attempt, inTurn, soon } from "./queue.js"
 import { REGISTRY, readHolders, tellNewHolders, watchForDeath } from "./registry.js"
@@ -96,7 +97,9 @@ const readOwn = name => {
 
 async function readSettings() {
     const text = await ifThere(readFile(join(SHOP_HOME, "settings.json"), "utf8"))
-    applySettings(text === null ? {} : await parse(text))
+    const settings = text === null ? {} : await parse(text)
+    applySettings(settings)
+    setMachines(settings.machines)
 }
 
 let teamsFolder = null, teamsWatcher = null
