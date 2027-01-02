@@ -12,7 +12,7 @@ put("bin/systemctl", `#!/bin/sh\ncat ${at("pid")}\n`)
 for (const name of ["systemd-run", "systemctl"]) chmodSync(at("bin", name), 0o755)
 for (const [name, text] of [["hierarchy.json", "{}"], ["locks/gate"]]) put(`home/${name}`, text)
 const { finishJob, jobOf, newJob } = await import("../server/jobs.js"), { STEPS } = await import("../server/move-steps.js"), { notedOf } = await import("../server/noted.js"), { ownOf } = await import("../panel/own.js"), { movedAs, owedWords, oweWords, setMoved } = await import("../server/moved.js")
-const { childrenOf, startedWith } = await import("../server/processes.js"), { endSession } = await import("../server/gate.js"), { newTranscript, readOn } = await import("../server/transcript.js"), { applySettings, record, setHierarchy, transcriptOf } = await import("../server/sessions.js"), { noticeMessage } = await import("../server/messages.js")
+const { argumentsOf, childrenOf, startedWith } = await import("../server/processes.js"), { endSession } = await import("../server/gate.js"), { newTranscript, readOn } = await import("../server/transcript.js"), { applySettings, record, setHierarchy, transcriptOf } = await import("../server/sessions.js"), { noticeMessage } = await import("../server/messages.js")
 applySettings({ buttons: true, environment: ENVIRONMENT })
 setHierarchy({ parents: new Map(), managers: new Map(), teamOf: new Map(), unread: [] })
 const children = []
@@ -128,7 +128,10 @@ test("it doesn't leave while another job has it", async () => {
 async function withOther(number) {
     put("other", "#!/bin/bash\nexec -a claude sh -c 'sleep 313 & wait' other\n")
     chmodSync(at("other"), 0o755)
-    const { pid } = await living(number, "idle", `trap 'kill -9 -- -$$' TERM; sh -c '${at("other")} & wait' starter &`), childOf = async (above, word) => (await until(async () => (await childrenOf(above)).filter(pid => readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").includes(word))))[0]
+    const { pid } = await living(number, "idle", `trap 'kill -9 -- -$$' TERM; sh -c '${at("other")} & wait' starter &`), childOf = async (above, word) => (await until(async () => {
+        const all = await childrenOf(above), words = await Promise.all(all.map(argumentsOf))
+        return all.filter((_, place) => words[place].includes(word))
+    }))[0]
     const other = await childOf(pid, "other")
     return { pid, starter: await childOf(pid, "starter"), other, its: await childOf(other, "313") }
 }
