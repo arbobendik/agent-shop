@@ -8,6 +8,7 @@ import { at, ENVIRONMENT, ID, put, root, session, there } from "./world.js"
 
 put("home/hierarchy.json", "{}")
 const { claim, startSession } = await import("../server/gate.js"), { deliver } = await import("../server/messages.js"), { newJob } = await import("../server/jobs.js")
+const { wipe } = await import("../server/wipe.js"), { wipeList } = await import("../server/wipe-list.js")
 const { bringBack, clearMoved, movedAs, movedDoubt, putAside, setMoved } = await import("../server/moved.js")
 const { newTranscript, readOn } = await import("../server/transcript.js"), { applySettings, record } = await import("../server/sessions.js")
 applySettings({ buttons: true, chat: true, environment: ENVIRONMENT })
@@ -30,6 +31,14 @@ test("nobody starts, wakes or messages a locked session, and no job begins with 
     for (const kind of ["wipe", "copy", "swap"]) await assert.rejects(newJob(kind, { session: ID(1), name: "one" }), refused)
     const program = spawnSync(process.execPath, [join(import.meta.dirname, "../panel/start"), "/bin/false", `--resume=${ID(1)}`], { encoding: "utf8", env: { ...process.env, AGENT_SHOP_HOME: join(root, "home") } })
     assert.deepEqual([program.status, program.stderr], [1, `agent-shop: session ${ID(1)} isn't started: ${refused.message}\n`])
+})
+
+test("a deletion that was open already ends and deletes nothing of it", async () => {
+    await known(5)
+    const { name, folder, process, projects, delete: found } = await wipeList(ID(5)), agreed = found.map(({ path }) => path)
+    await setMoved(ID(5), "leaving", { machine: "harbour" })
+    await assert.rejects(wipe({ id: ID(5), name, folder, process, projects, agreed }), { message: /^Nothing is ended or deleted: This session is being moved to harbour\.$/ })
+    assert.ok(there(transcript(5)))
 })
 
 test("the file alone locks, whatever is in it, and without it the session is free again", async () => {
