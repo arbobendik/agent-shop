@@ -1,8 +1,8 @@
 // Stands in for the program that connects to another machine: HTTP/2 over standard input and output, and behind it test services of this
 // one as the containers. node connect.js FILE; FILE, read again whenever it changes: {"containers": {"a1": {"port": 4760, "starters": {}}}}.
 // "wrong" beside the containers: entries that are added to the list as they are. It writes its process number to FILE.pid. A container's
-// frames are at its port + 1, as everywhere. "paths": [FROM, TO] beside a port: on two real machines the configuration has the same path,
-// so in the lists of records there FROM is given as TO.
+// frames are at its port + 1, as everywhere. "given": [[FROM, TO]] beside a port: in the lists of records there FROM is given as TO,
+// because on two real machines the configuration has the same path.
 import { readFileSync, watch, writeFileSync } from "node:fs"
 import { request } from "node:http"
 import { createServer } from "node:http2"
@@ -33,9 +33,9 @@ server.on("stream", (stream, headers) => {
     if (!container) return refuse(404, `There is no container ${name}.`)
     const port = container.port + (headers["x-port"] === FRAMES ? 1 : 0)
     const inside = request({ host: "127.0.0.1", port, method: headers[":method"], path: headers[":path"], headers: { ...rest(headers), host: `127.0.0.1:${port}` } }, answer => {
-        const isList = container.paths && headers[":path"].endsWith("/leave"), { "content-length": length, ...others } = rest(answer.headers)
+        const isList = container.given && headers[":path"].endsWith("/leave"), { "content-length": length, ...others } = rest(answer.headers)
         stream.respond({ ...others, ...!isList && length && { "content-length": length }, ":status": answer.statusCode })
-        if (isList) return void text(answer).then(list => stream.end(list.replaceAll(...container.paths)))
+        if (isList) return void text(answer).then(list => stream.end(container.given.reduce((list, pair) => list.replaceAll(...pair), list)))
         answer.pipe(stream)
         answer.on("close", () => answer.complete || stream.close())
     })
