@@ -4,8 +4,7 @@ import { readFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import { extname, join } from "node:path"
 import { sendBackground } from "./backgrounds.js"
-import { sendLists } from "./batch-lists.js"
-import { callOffBatch, closeBatch, hasBatch, readBatches, resumeBatches, startBatch, wasStarted } from "./batches.js"
+import { isBatch, readBatches, resumeBatches, wasStarted } from "./batches.js"
 import { readClicks } from "./clicks-there.js"
 import { frameOwner, ownerOf, setHere } from "./containers.js"
 import { sendConversation } from "./conversation.js"
@@ -13,6 +12,8 @@ import { FRAMES_PORT, PORT } from "./config.js"
 import "./copy.js"
 import { sendFixedText, tellFixedText } from "./fixed-texts.js"
 import { answerJob, startCopy, startSwap } from "./job-requests.js"
+import { callOffBatch, closeBatch, sendLists, startBatch } from "./joint-batches.js"
+import { isJoint, readJoint } from "./joint-parts.js"
 import { callOff, hasJob, resumeJobs, sendEnded } from "./jobs.js"
 import { resumeKept, takeBack } from "./kept.js"
 import { bringItBack, sendOldCopy } from "./lost.js"
@@ -75,8 +76,8 @@ const API = [
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/back$/, bringItBack, { needs: "buttons", isOurs: true }],
     ["GET", /^\/api\/sessions\/([0-9a-f-]{36})\/leave$/, sendLeaveList],
     ["POST", /^\/api\/sessions\/([0-9a-f-]{36})\/(leave|away|stay|arrive)$/, takeStep, { needs: "buttons" }],
-    ["POST", /^\/api\/batches\/list$/, sendLists, { ids: ({ ids }) => [ids].flat() }],
-    ["POST", /^\/api\/batches$/, startBatch, { needs: "buttons", ids: ({ sessions }) => [sessions].flat().map(session => session?.id) }],
+    ["POST", /^\/api\/batches\/list$/, sendLists],
+    ["POST", /^\/api\/batches$/, startBatch, { needs: "buttons" }],
     ["POST", /^\/api\/batches\/move$/, startMoves, { needs: "buttons" }],
     ["POST", /^\/api\/batches\/([0-9a-f-]{36})\/cancel$/, callOffBatch, { needs: "buttons" }],
     ["DELETE", /^\/api\/batches\/([0-9a-f-]{36})$/, closeBatch],
@@ -131,7 +132,7 @@ function serve(port) {
     })).listen(port, "127.0.0.1")
 }
 
-setHere(id => [known, hasPanel, hasJob, hasBatch, hasOutcome, isShown].some(has => has(id)))
+setHere(id => [known, hasPanel, hasJob, isBatch, isJoint, hasOutcome, isShown].some(has => has(id)))
 startPanels()
 await start(() => endIfDoubtful(environment))
 onChange(({ type }) => type === "sessions" && endIfDoubtful(environment))
@@ -139,6 +140,7 @@ await renewPanels()
 await readNotices()
 await readClicks()
 await readBatches()
+await readJoint()
 await resumeJobs(wasStarted)
 await resumeBatches()
 await resumeKept()

@@ -2,7 +2,7 @@
 import { sourceOf } from "./copy.js"
 import { isAbove } from "./hierarchy.js"
 import { jobOf } from "./jobs.js"
-import { Refusal, sendJson } from "./requests.js"
+import { Refusal } from "./requests.js"
 import { managerOf, sessionOfId } from "./sessions.js"
 import { listDoubt, wipeList } from "./wipe-list.js"
 import { rememberList } from "./woken.js"
@@ -46,9 +46,9 @@ async function whyNot(kind, id) {
 }
 
 // The list of each, in the order in which they will go and as it will be when its turn comes; or {id, name, error}.
-export async function sendLists(request, response, match, { kind, ids }) {
+export async function listsOf(kind, ids) {
     if (kind === "copy") throw new Refusal(400, "A copy deletes nothing, so there is no list.")
-    const all = await Promise.all(checkedIds(kind, ids).map(async id => {
+    const all = await Promise.all(ids.map(async id => {
         const session = sessionOfId(id)
         return { id, name: session?.name ?? id.slice(0, 8), folder: session?.folder, error: await whyNot(kind, id) }
     }))
@@ -57,5 +57,5 @@ export async function sendLists(request, response, match, { kind, ids }) {
         const list = await wipeList(id, null, amongOf(kind, selected, index)).then(list => list, ({ message }) => ({ error: message }))
         lists.push(list?.digest ? { ...rememberList(list), state: sessionOfId(id)?.state ?? "ended" } : { id, name, error: list?.error ?? "This session isn't known." })
     }
-    sendJson(response, 200, { sessions: [...lists, ...all.filter(({ error }) => error).map(({ id, name, error }) => ({ id, name, error }))] })
+    return [...lists, ...all.filter(({ error }) => error).map(({ id, name, error }) => ({ id, name, error }))]
 }

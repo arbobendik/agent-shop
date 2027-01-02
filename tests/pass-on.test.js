@@ -197,16 +197,16 @@ test("a file that is closed and opened again within one slow answer is told of a
     assert.ok(told.filter(({ type }) => type === "entry").length <= 101)
 })
 
-test("its manager is set here, several at once must be of one place, and the switches of this service count", async () => {
+test("its manager is set here, the lists of several come from wherever they are, and the switches of this service count", async () => {
     const before = asked.length
     assert.equal((await ask("POST", `/api/sessions/${ID(1)}/parent`, { manager: ID(9) })).status, 200)
     assert.match(readFileSync(at("home/hierarchy.json"), "utf8"), new RegExp(`"${ID(1)}": "${ID(9)}"`))
-    assert.match((await ask("POST", "/api/batches/list", { kind: "wipe", ids: [ID(1), ID(9)] })).error, /aren't all on the same machine/)
+    const { sessions } = await ask("POST", "/api/batches/list", { kind: "wipe", ids: [ID(9), ID(1)] })
+    assert.deepEqual(sessions.map(({ id, machine, error }) => [id, machine, error]), [[ID(1), "harbour", "It gave no list."], [ID(9), undefined, undefined]])
     assert.equal((await ask("POST", "/api/panels", { folder: at("work"), near: ID(99) })).status, 404)
     settings({ chat: false })
     await until(async () => (await ask("POST", `/api/sessions/${ID(1)}/say`, { text: "x" })).status === 403)
-    assert.equal(asked.slice(before).filter(({ what }) => !what.endsWith("/say")).length, 0)
-    assert.equal((await ask("POST", "/api/batches/list", { kind: "wipe", ids: [ID(1)] })).from, "there")
+    assert.equal(asked.slice(before).filter(({ what }) => !/say$|list$/.test(what)).length, 0)
 })
 
 test("while it is away a request is refused with a sentence, and one that was under way may have been done", async () => {

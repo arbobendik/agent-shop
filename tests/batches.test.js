@@ -8,7 +8,7 @@ import { at, ID, living, put, session, there } from "./world.js"
 put("home/hierarchy.json", "{}")
 put("home/locks/gate")
 const { newTranscript, readOn } = await import("../server/transcript.js"), { allowed, applySettings, everything, onChange, record, sessionOfId, setHierarchy } = await import("../server/sessions.js")
-const { closeBatch, callOffBatch, readBatches, resumeBatches, startBatch, wasStarted } = await import("../server/batches.js"), { sendLists } = await import("../server/batch-lists.js"), { answerJob } = await import("../server/job-requests.js")
+const { readBatches, resumeBatches, wasStarted } = await import("../server/batches.js"), { callOffBatch, closeBatch, sendLists, startBatch } = await import("../server/joint-batches.js"), { answerJob } = await import("../server/job-requests.js")
 const { callOff, jobOf, resumeJobs } = await import("../server/jobs.js"), { noticeMessage, wakeInChat } = await import("../server/messages.js")
 
 // Everybody who is told something wakes "in its chat": what was sent to whom.

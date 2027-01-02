@@ -8,7 +8,7 @@ import { at, ID, put, session, there } from "./world.js"
 put("home/hierarchy.json", "{}")
 put("home/locks/gate")
 const { newTranscript, readOn } = await import("../server/transcript.js"), { applySettings, everything, record, sessionOfId, setHierarchy } = await import("../server/sessions.js")
-const { startBatch } = await import("../server/batches.js"), { sendLists } = await import("../server/batch-lists.js"), { answerJob, startCopy, startSwap } = await import("../server/job-requests.js")
+const { sendLists, startBatch } = await import("../server/joint-batches.js"), { answerJob, startCopy, startSwap } = await import("../server/job-requests.js")
 const { finishJob, jobKind, jobOf, lastJobOf, newJob, saveJob } = await import("../server/jobs.js"), { startWipe, wipe } = await import("../server/wipe.js"), { wipeList } = await import("../server/wipe-list.js"), { swapReason, takerOf, whileTaken } = await import("../server/neighbours.js")
 // Here they stand open and do nothing.
 for (const kind of ["copy", "swap"]) jobKind(kind, () => new Promise(() => {}))

@@ -3,14 +3,14 @@
 import { randomUUID } from "node:crypto"
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import { amongOf, checkedIds, DONE } from "./batch-lists.js"
+import { amongOf, DONE } from "./batch-lists.js"
 import { SHOP_HOME } from "./config.js"
 import { callOffJob, isGoing, jobOf, lastJobOf, newJobs, onJobEnd, saveJob } from "./jobs.js"
 import { isAtWork } from "./line.js"
 import { notify } from "./notices.js"
 import { takerOf } from "./neighbours.js"
 import { attempt } from "./queue.js"
-import { Refusal, sendJson } from "./requests.js"
+import { Refusal } from "./requests.js"
 import { allowed, known, onChange, sessionOfId, setBatch } from "./sessions.js"
 import { parse } from "./tail.js"
 import { notice } from "./wipe.js"
@@ -44,7 +44,12 @@ function describe(batch, member) {
     const { id, name, state, text } = member, job = state ? null : jobIn(batch, member)
     return { id, name, state: state ?? (job?.needs ? "asks" : job && isAtWork(job) ? "works" : "waits"), text: state ? text : job?.text ?? "" }
 }
-const show = batch => batch.isClosed || setBatch({ id: batch.id, kind: batch.kind, to: batch.to, at: batch.at, isOver: batch.text !== null, text: batch.text, members: batch.members.map(member => describe(batch, member)) })
+const shownAs = batch => ({ id: batch.id, kind: batch.kind, to: batch.to, at: batch.at, isOver: batch.text !== null, text: batch.text, told: batch.text === null ? [] : toldOf(batch), members: batch.members.map(member => describe(batch, member)) })
+// One that is only a part of his click is put together with the others, see joint-batches.js.
+let tellPart = () => {}
+export const onPart = listener => tellPart = listener
+export const shownPart = id => shownAs(batches.get(id))
+const show = batch => batch.isClosed || (batch.isPart ? tellPart : setBatch)(shownAs(batch))
 onChange(({ type, job }) => type === "job" && batches.has(job.batch) && show(batches.get(job.batch)))
 
 // Several jobs with one click: all begin, or none. ones: {session, name and what its job needs}, in the order in which they go; more: what
@@ -61,22 +66,21 @@ export async function beginBatch(kind, ones, more = {}, prepare = async () => {}
 }
 
 // Whether each one's list is still the one he saw is asked when its turn comes.
-export async function startBatch(request, response, match, { kind, sessions }) {
-    const ids = checkedIds(kind, Array.isArray(sessions) ? sessions.map(session => session?.id) : null)
+export async function startHere(kind, sessions, more = {}) {
+    const ids = sessions.map(({ id }) => id)
     if (kind !== "copy" && !sessions.every(({ digest, sharedAgentFolder }) => typeof digest === "string" && DIGEST.test(digest) && ["undefined", "boolean"].includes(typeof sharedAgentFolder))) throw new Refusal(400, "Each session needs the digest of the list that he saw.")
     const successors = ids.map(() => randomUUID())
     const unknown = ids.find(id => !sessionOfId(id))
     if (unknown) throw new Refusal(404, `Nothing was started: the session ${unknown} isn't known any more.`)
-    const batch = await beginBatch(kind, sessions.map(({ id: session, digest, sharedAgentFolder }, place) => ({
+    return beginBatch(kind, sessions.map(({ id: session, digest, sharedAgentFolder }, place) => ({
         among: amongOf(kind, ids, place, successors), successor: successors[place], session, name: sessionOfId(session).name, folder: sessionOfId(session).folder, digest, seenList: shownList(session, digest), sharedAgentFolder, takesAgent: sharedAgentFolder === true,
-    })), {}, async (jobs, at) => {
+    })), more, async (jobs, at) => {
         // That one stops at its box when its turn comes, also when the deletion is over by then; the others go on.
         if (kind !== "wipe") for (const job of jobs) {
             const taker = await takerOf(job, at)
             if (taker) await saveJob(job, { taker })
         }
     })
-    sendJson(response, 200, { batch })
 }
 
 // Closed, it stays until nobody is owed a notice any more.
@@ -91,30 +95,30 @@ const batchOf = id => {
     return batches.get(id)
 }
 // Whatever hasn't begun, and whatever can be called off at its box.
-export async function callOffBatch(request, response, [, id]) {
+export async function callOff(id) {
     const batch = batchOf(id)
     await Promise.all(batch.members.filter(({ state }) => !state).map(member => jobIn(batch, member)).filter(Boolean).map(job => callOffJob(job).catch(error => {
         if (!(error instanceof Refusal)) throw error
     })))
-    sendJson(response, 200, {})
 }
-export async function closeBatch(request, response, [, id]) {
+export async function close(id) {
     const batch = batchOf(id)
     if (batch.text === null) throw new Refusal(409, "This isn't over yet.")
     batch.isClosed = true
     setBatch({ id, isGone: true })
     await forgetOrKeep(batch)
-    sendJson(response, 200, {})
 }
 
 // Two of the same name are told apart as in the page's popups.
 const nameIn = (members, { id, name }) => members.some(other => other.id !== id && other.name === name) ? `${name} (${id.slice(0, 8)})` : name
-function outcome({ kind, members, told }) {
+export function outcome({ kind, members, told }) {
     const by = state => members.filter(member => member.state === state), failed = by("failed"), off = by("off").length
     return [`${by("done").length} ${DONE[kind]}${off ? `, ${off} called off` : ""}${failed.length ? `, ${failed.length} not: ${failed.map(member => `${nameIn(members, member)}, because: ${member.text}`).join(" ")}` : "."}`, ...told].filter(Boolean).join(" ")
 }
 
 const owing = ({ owed }) => [...new Map(owed.map(({ manager }) => [manager.id, manager.name]))].map(([id, name]) => isGoing(id) ? `${name} is told if it isn't deleted itself.` : `${name} is told when "buttons" is switched on again.`)
+
+const toldOf = batch => [...batch.told.filter(Boolean), ...owing(batch)]
 
 // Tells each manager once of all its deleted people, when nothing goes on any more but what waits for an answer of his. One that was
 // deleted itself hears nothing, and one that still may be waits. What a restart cut off isn't sent again.
@@ -140,7 +144,7 @@ async function goOn(batch) {
         }
         batch.told[place] = `${name} ${await notify(manager, notice(people))}.`
     }
-    if (batch.members.every(({ state }) => state)) batch.text = [outcome(batch), ...owing(batch)].join(" ")
+    if (batch.members.every(({ state }) => state)) batch.text = outcome({ ...batch, told: toldOf(batch) })
     await keep(batch)
     show(batch)
     const hasNews = telling.get(batch)
@@ -189,7 +193,7 @@ export async function readBatches() {
     })
 }
 // A job of a click that never came through isn't one.
-export const hasBatch = id => batches.has(id)
+export const isBatch = id => batches.has(id)
 export const wasStarted = ({ batch, step }) => !batch || step !== "queued" || batches.has(batch)
 
 // Afterwards: what ended in the moment in which the service did is caught up on.
