@@ -149,10 +149,10 @@ export async function neighbours(id, folder, pid, successor = null, { gone = [],
     }
     const { sessions } = everything()
     for (const [other, paths] of folders) if (!own.includes(other) && !holders.some(holder => holder.id === other) && await usesOne(paths)) {
-        const { name = other, title = null, team = null } = sessions.find(({ id }) => id === other) ?? {}, lock = isGone(other) ? null : lockOf(other)
+        const { name = other, title = null, team = null } = sessions.find(({ id }) => id === other) ?? ownerOf(other)?.sessions.get(other) ?? {}, lock = isGone(other) ? null : lockOf(other)
         // One whose container is gone could be brought back, too, but that is his choice, as with one that has ended.
         if (later.includes(other)) after.push(name)
-        else if (lock) moved.push(`${ownerOf(other)?.sessions.get(other)?.name ?? name} was moved to ${lock.machine ?? "another machine"} and needs it when it comes home.`)
+        else if (lock) moved.push(`${name} was moved to ${lock.machine ?? "another machine"} and needs it when it comes home.`)
         else ended.push({ id: other, name, title, team })
     }
     // In one of several that he selected somebody goes on in the place of each, which the list says already.
