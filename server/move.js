@@ -8,7 +8,7 @@ import { goneAfter } from "./containers.js"
 import { finishJob, jobKind, mayGoOn, saveJob, stopIfCalledOff, stoppers } from "./jobs.js"
 import { ask } from "./job-steps.js"
 import { aside, inTurn, mayBegin } from "./line.js"
-import { askSide, Away, canAsk, Gone, loadOf, sessionAt } from "./move-sides.js"
+import { askSide, Away, canAsk, Gone, loadOf, mustBeSame, sessionAt } from "./move-sides.js"
 import { clearMoved, movedAs, putLeftAside, setMoved } from "./moved.js"
 import { onChange, sessionOfId } from "./sessions.js"
 import { CalledOff, held } from "./waiting.js"
@@ -109,6 +109,12 @@ async function handOver(job) {
     }).then(done => ({ done }), error => ({ error }))
     stoppers.delete(job.id)
     if (error) throw error
+    // A container from an earlier try can have an old one.
+    if (job.to !== null) {
+        job.container = done.container ?? job.container
+        mustBeSame(job.machine, await reached(job, "target", "list"))
+        stopIfCalledOff(job)
+    }
     const notice = job.to === null ? await changedFiles(done.notice) : null
     // The point of no return. He can have called it off in this moment, and then it was too late.
     await at(job, "arriving", `Arrives on ${place(job)}`, { handedOver: true, calledOff: false, container: done.container ?? job.container, carrier: null, notice })
