@@ -2,11 +2,12 @@
 // A container isn't trusted: where its files may come to is decided by what is known here.
 import { join } from "node:path"
 import { BACKGROUNDS } from "./backgrounds.js"
-import { CLAUDE_HOME } from "./config.js"
+import { CLAUDE_HOME, COMMIT } from "./config.js"
 import { containerAt } from "./containers.js"
 import { STEPS } from "./move-steps.js"
 import { knownFolder } from "./moved.js"
 import { projectOf } from "./noted.js"
+import { Refusal } from "./requests.js"
 import { sessionOfId } from "./sessions.js"
 import { isOwnPlace, TEMPORARY } from "./wipe-list.js"
 
@@ -42,10 +43,17 @@ async function askThere({ session, machine, container: name }, step, body) {
     if (status !== 200) throw new Error(`${machine}: ${String(answer.error ?? status).replace(/\p{Cc}/gu, " ").slice(0, 500)}`)
     return answer
 }
+// Two versions can differ in what they say and do in a move. An old one names no commit at all.
+export const mustBeSame = (machine, { commit }) => {
+    if (commit !== COMMIT) throw new Refusal(409, `agent-shop on ${machine} is another version than here, so no session can be moved.`)
+}
 // side: "source" or "target"; step: see move-steps.js.
 export async function askSide(job, side, step, body = {}) {
     if (isHere(job, side)) return STEPS[step](job.session, body)
+    // Before it ends the session, and not only after that.
+    if (side === "source" && step === "leave") mustBeSame(job.machine, await askThere(job, "list"))
     const answer = await askThere(job, step, body)
+    if (side === "source" && step === "list") mustBeSame(job.machine, answer)
     if (side === "source" && ["list", "leave"].includes(step) && !isList(answer)) throw new Error(`${job.machine} gave a list that can't be read.`)
     return answer
 }

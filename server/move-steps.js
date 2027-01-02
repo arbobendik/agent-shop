@@ -2,6 +2,7 @@
 // asked for again after an interruption and then ends in the same state. The move itself is a job of the service that the owner uses,
 // which asks here directly or, for the other side, by a request.
 import { setTimeout as wait } from "node:timers/promises"
+import { COMMIT } from "./config.js"
 import { endSession } from "./gate.js"
 import { jobOf } from "./jobs.js"
 import { deliver } from "./messages.js"
@@ -36,16 +37,16 @@ async function below(id, pid, folder) {
     }
 }
 
-// {moved: its lock or null} and, if the session is here, {id, name, folder, state, lastActivity, trouble, process, jobs: what ends with it,
+// {commit: of this agent-shop, or null, moved: its lock or null} and, if the session is here, {id, name, folder, state, lastActivity, trouble, process, jobs: what ends with it,
 // {pid, command}, others: see below, paths: its own records, keep: what stays}. The same code lists the records for a deletion.
 async function list(id) {
     const moved = await movedAs(id), found = await wipeList(id), session = sessionOfId(id)
     if (!moved && !(found && session)) throw new Refusal(404, "This session isn't known.")
-    if (!found || !session) return { moved }
+    if (!found || !session) return { commit: COMMIT, moved }
     const { name, folder, process, keep } = found, { state, lastActivity, trouble } = session
     const paths = found.delete.filter(({ path, kind }) => kind === "own" && ![REGISTRY, MOVED].some(place => path.startsWith(`${place}/`))).map(({ path, kind, bytes }) => ({ path, kind, bytes }))
     const { jobs, others } = process ? await below(id, process.pid, folder) : { jobs: [], others: [] }
-    return { moved, id, name, folder, state, lastActivity, trouble, process, jobs: jobs.map(({ pid, command }) => ({ pid, command })), others, paths, keep: keep.map(({ path, reason }) => ({ path, reason })) }
+    return { commit: COMMIT, moved, id, name, folder, state, lastActivity, trouble, process, jobs: jobs.map(({ pid, command }) => ({ pid, command })), others, paths, keep: keep.map(({ path, reason }) => ({ path, reason })) }
 }
 
 // They would go on writing in the folder while it is copied. Each signal is for what is no other session's in that moment: one of them can
