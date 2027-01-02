@@ -6,9 +6,11 @@ import { SHOP_HOME } from "./config.js"
 import { endSession } from "./gate.js"
 import { setParent } from "./hierarchy.js"
 import { eraseHistory, HISTORY } from "./history.js"
+import { proveGoneAfter } from "./gone.js"
 import { ask, calledOff } from "./job-steps.js"
 import { finishJob, isGoing, jobKind, mayGoOn, newJob, saveJob, stopIfCalledOff, Stopped } from "./jobs.js"
 import { inTurn, mayBegin } from "./line.js"
+import { isOldCopy, lockFileOf, movedAs, placesOf } from "./moved.js"
 import { notify } from "./notices.js"
 import { swapReason, whileTaken } from "./neighbours.js"
 import { folderDoubt } from "./own-folder.js"
@@ -27,6 +29,7 @@ const PAUSE = 500
 const SHOWN = 3
 const UNITS = ["bytes", "kB", "MB", "GB", "TB"]
 const SAVE_EVERY = 200
+const NO_PROCESS = { begin() {}, take() {} } // of one that is locked: the lock keeps everybody out until all is gone
 const WRITTEN_AGAIN = "Something was written there again."
 
 const sizeOf = bytes => {
@@ -60,10 +63,13 @@ export async function wipe({ id, name, folder, process, projects, agreed, former
     let savedAt = Date.now()
     let refused = new Map() // path: why it couldn't go in the last round
     const surprises = new Set() // the same of every round: no list had said it, so he sees it before the conversation goes
-    const lock = join(SHOP_HOME, "locks", id), isAgent = path => path === join(folder ?? "", ".agent"), isTranscript = path => basename(path) === `${id}.jsonl`
+    // What goes last, and only when all before it is gone: as long as its transcript is there, the session is seen and he can click again.
+    // The lock of a lost one comes even after that.
+    const placeIn = path => path === lockFileOf(id) ? 2 : isTranscript(path) ? 1 : 0
+    const lock = join(SHOP_HOME, "locks", id), isAgent = path => path === join(folder ?? "", ".agent"), isTranscript = path => basename(path) === `${id}.jsonl` || isOldCopy(path, id)
     const now = async () => {
         const { found, keep } = await belongings({ id, folder, pid: process?.pid, projects, former, successor })
-        const left = found.filter(({ path }) => agreed.includes(path)), stays = keep.filter(({ path }) => agreed.includes(path) && !isAgent(path) || surprises.has(path))
+        const left = found.filter(({ path }) => agreed.includes(path)), stays = keep.filter(({ path }) => agreed.includes(path) && !isAgent(path) || surprises.has(path) || isOldCopy(path, id))
         return { left, stays, more: keep.filter(entry => !stays.includes(entry) && !kept.includes(entry.path)) }
     }
     const remove = async entry => {
@@ -92,15 +98,20 @@ export async function wipe({ id, name, folder, process, projects, agreed, former
     }
     const work = async () => {
         mayGoOn()
-        await endSession(id, process)
+        const isAway = (await movedAs(id))?.state === "away"
+        // Its container may have come back since he saw the list.
+        if (isAway) await proveGoneAfter(id)
+        await endSession(id, process, isAway ? NO_PROCESS : null)
         for (let round = 0; round < ROUNDS; round++) {
-            const { left } = await now()
-            if (round && left.length) await wait(PAUSE * round)
+            const before = await now()
+            if (round && before.left.length) await wait(PAUSE * round)
             refused = new Map()
-            for (const entry of left.filter(({ path }) => !isTranscript(path))) await remove(entry)
-            // As long as its transcript is there, the session is seen and he can click again.
-            const rest = await now()
-            if ([...rest.left, ...rest.stays].every(({ path }) => isTranscript(path))) for (const entry of rest.left) await remove(entry)
+            for (const place of [0, 1, 2]) {
+                if (place === 2 && !agreed.includes(lockFileOf(id))) break
+                const { left, stays } = place ? await now() : before
+                if (place && [...left, ...stays].some(({ path }) => placeIn(path) < place)) break
+                for (const entry of left.filter(({ path }) => placeIn(path) === place)) await remove(entry)
+            }
         }
     }
     const doubt = await folderDoubt(id, folder, projects)
@@ -108,14 +119,16 @@ export async function wipe({ id, name, folder, process, projects, agreed, former
     // The transcript goes last: without one all was done before a restart, and nothing more is touched.
     const failure = doubt ? null : await work().then(() => null, error => error)
     await rm(lock, { force: true })
+    // Cut off between the transcript and the lock of a lost one.
+    if (doubt) for (const path of placesOf(id)) if (agreed.includes(path)) await sweep(path, { act: mayGoOn })
     if (failure && !(failure instanceof Stopped)) throw failure
     const { left, stays, more } = await now(), rest = left.length + stays.length
     if (failure) throw new Stopped(`Stopped halfway, because "buttons" was switched off. Deleted so far: ${amount(gone)}. Nothing goes on by itself.`)
     // Without a transcript the session can't be clicked again, so what somebody wrote anew is no failure but told.
     if (![...left, ...stays].some(({ path }) => isTranscript(path))) return [...more, ...stays, ...left.map(({ path }) => ({ path, reason: doubt?.reason ?? WRITTEN_AGAIN }))]
     // The conversation goes last, so what holds it up is named, not itself.
-    const others = { left: left.filter(({ path }) => !isTranscript(path)), stays: stays.filter(({ path }) => !isTranscript(path)) }, isLast = !others.left.length && !others.stays.length
-    if (rest) throw new Error(`Not finished. Deleted: ${amount(gone)}. Still there: ${await reasons(isLast ? { left, stays } : others)}${isLast ? "" : " The conversation goes last, so it is still there, too."}`)
+    const first = Math.min(...[...left, ...stays].map(({ path }) => placeIn(path))), holding = entries => entries.filter(({ path }) => placeIn(path) === first)
+    if (rest) throw new Error(`Not finished. Deleted: ${amount(gone)}. Still there: ${await reasons({ left: holding(left), stays: holding(stays) })}${first ? "" : " The conversation goes last, so it is still there, too."}`)
     return more
 }
 
