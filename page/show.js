@@ -39,6 +39,9 @@ export const isOld = ({ at, before }) => before || Date.now() - at > OLD_PICTURE
 // Of a machine that is away: nothing here says how it is now.
 const THEN = { busy: "Was working", idle: "Was idle", waiting: "Needed an answer", ended: "Had ended" };
 
+// Its container on another machine is gone before it came home.
+export const lostWords = ({ lost, lastActivity }) => `Its container on ${lost.machine} is gone. Here lies its conversation from ${momentOf(lastActivity)}.`;
+
 // What a box shows below its card: when it will be done, a line, and behind both the newest picture. All of it lies in the box's
 // field, below the button that opens the chat.
 export function createShow() {
@@ -61,10 +64,10 @@ export function createShow() {
     const { show, title, background, away } = session;
     const eta = away ? { small: `last heard ${momentOf(away.since)}` } : etaWords(session);
     const isOwn = show.own === "status";
-    const last = show.problem ?? show.text ?? (background ? "" : title ?? "");
+    const last = (session.lost ? lostWords(session) : show.problem) ?? show.text ?? (background ? "" : title ?? "");
     const line = away ? [THEN[session.state], last].filter(Boolean).join(": ") : last;
     // The session's own drawing speaks for itself, unless it also says when it will be done or what it does.
-    const speaks = !background || Boolean(away) || isOwn || Boolean(show.problem);
+    const speaks = !background || Boolean(away) || isOwn || Boolean(show.problem) || Boolean(session.lost);
     large.textContent = eta.large ?? "";
     // Over a drawing of its own stands no word that says nothing: the card has it.
     small.textContent = background && !eta.large && !away ? "" : eta.small;
