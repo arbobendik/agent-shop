@@ -2,8 +2,9 @@
 // them through streams.js: what listens to sessions.js acts on this machine, and must never take one of theirs for one of its own.
 import { setTimeout as wait } from "node:timers/promises"
 import { linesOf } from "./lines-of.js"
-import { onMachine } from "./machines.js"
+import { onMachine, statesOfMachines } from "./machines.js"
 import { SECRET_HEADER } from "./requests.js"
+import { known, onChange } from "./sessions.js"
 import { parse } from "./tail.js"
 
 const PAUSE = 1000
@@ -18,6 +19,18 @@ const isSession = session => typeof session?.id === "string" && SESSION.test(ses
     && [session.lastActivity, session.stateSince].every(Number.isFinite) && [session.facts, session.show].every(part => part && typeof part === "object")
 
 const containers = new Map() // machine: its containers by name
+const owners = new Map() // session: the container it belongs to. Whoever named it first keeps it.
+const shown = new Map() // session: {session, text}, as the pages have it
+const listeners = new Set()
+const tell = message => listeners.forEach(listener => listener(message))
+let states = "[]"
+
+export const sessionsThere = () => [...shown.values()].map(({ session }) => session)
+// Called with what the pages are to hear.
+export function onThere(listener) {
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+}
 
 class Container {
     sessions = new Map() // as last heard, also while the machine is away
@@ -38,6 +51,9 @@ class Container {
             said = reason
             await wait(pause, null, { ref: false })
         }
+    }
+    starters() {
+        return this.machine.containers.get(this.name)?.starters ?? {}
     }
     end() {
         this.isOver = true
@@ -64,7 +80,24 @@ class Container {
         else if (type === "gone") this.sessions.delete(id)
         else return
         if (this.sessions.size > MOST_SESSIONS) throw new Error("it names too many sessions")
+        update()
     }
+}
+
+// One that is known here is the one here, whatever a container says: in the middle of a move both sides have it. And one that the list of
+// the machine names with a starter belongs to that container, whoever else claims it.
+function update() {
+    const all = [...containers.values()].flatMap(its => [...its.values()]), listed = new Map(all.flatMap(container => Object.keys(container.starters()).map(id => [id, container])))
+    for (const [id, owner] of owners) if (owner.isOver || !owner.sessions.has(id) || (listed.get(id) ?? owner) !== owner) owners.delete(id)
+    for (const container of all) for (const id of container.sessions.keys()) if (!owners.has(id) && (listed.get(id) ?? container) === container) owners.set(id, container)
+    for (const id of new Set([...shown.keys(), ...owners.keys()])) show(id)
+}
+function show(id) {
+    const owner = known(id) ? null : owners.get(id), session = owner && { ...owner.sessions.get(id), machine: owner.machine.name }, text = JSON.stringify(session)
+    if (!owner) return shown.delete(id) && !known(id) && tell({ type: "gone", id })
+    if (text === shown.get(id)?.text) return
+    shown.set(id, { session, text })
+    tell({ type: "session", session })
 }
 
 onMachine(machine => {
@@ -76,4 +109,10 @@ onMachine(machine => {
     for (const name of wanted.keys()) if (!its.has(name)) its.set(name, new Container(machine, name))
     machine.isKept ? containers.set(machine, its) : containers.delete(machine)
     if (machine.isThere) for (const container of its.values()) container.wake?.()
+    const now = JSON.stringify(statesOfMachines())
+    if (now !== states) tell({ type: "machines", machines: statesOfMachines() })
+    states = now
+    update()
 })
+// After the pages have heard it: one that went here can be there.
+onChange(({ type }) => ["session", "gone"].includes(type) && queueMicrotask(update))

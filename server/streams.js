@@ -1,6 +1,8 @@
 // The open pages: each has one stream, and says which conversations it shows.
 import { isAbsolute } from "node:path"
+import { onThere, sessionsThere } from "./containers.js"
 import { entriesOf } from "./conversation.js"
+import { statesOfMachines } from "./machines.js"
 import { Refusal, sendJson } from "./requests.js"
 import { everything, onChange } from "./sessions.js"
 import { ShownFile } from "./shown-files.js"
@@ -17,21 +19,23 @@ onChange(({ type, panel }) => {
     else if (panel) said.set(panel, (said.get(panel) ?? 0) + 1)
 })
 
+// Every line that lists all sessions names the stream, too, and those on other machines.
+const whole = (message, stream) => message.type === "sessions" ? { ...message, stream, machines: statesOfMachines(), sessions: [...message.sessions, ...sessionsThere()] } : message
+
 export function streamEvents(request, response) {
     response.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" })
     const number = ++newest
     const send = message => {
         // A page that stopped reading must not fill the memory; it connects again.
         if (response.writableLength > LARGEST_BACKLOG) return response.destroy()
-        // Every line that lists all sessions names the stream, too.
-        response.write(JSON.stringify(message.type === "sessions" ? { ...message, stream: number } : message) + "\n")
+        response.write(JSON.stringify(whole(message, number)) + "\n")
     }
     streams.set(number, { send, views: new Set(), files: new Map() })
     send(everything())
     send({ type: "said", panels: Object.fromEntries(said) })
-    const stop = onChange(send)
+    const stops = [onChange(send), onThere(send)]
     response.on("close", () => {
-        stop()
+        stops.forEach(stop => stop())
         streams.get(number).files.forEach(file => file.close())
         streams.delete(number)
     })

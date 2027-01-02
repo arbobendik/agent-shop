@@ -57,7 +57,7 @@ function describe(id) {
     const { transcript, subagents, holder, background, job, kept } = records.get(id)
     const folder = transcript?.folder ?? holder?.folder ?? null
     return {
-        id, name: holder?.name || (folder ? basename(folder) : id.slice(0, 8)), title: transcript?.title ?? transcript?.prompt ?? null, folder,
+        id, name: holder?.name || (folder ? basename(folder) : id.slice(0, 8)), title: transcript?.title ?? transcript?.prompt ?? null, folder, machine: null,
         kind: holder?.kind ?? null, state: holder?.state ?? "ended", stateSince: holder?.stateSince ?? transcript.lastActivity,
         lastActivity: transcript?.lastActivity ?? holder.startedAt, model: transcript?.model ?? null, effort: transcript?.effort ?? null,
         asks: transcript?.mode !== "bypassPermissions",
