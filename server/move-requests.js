@@ -1,4 +1,6 @@
 // The button that moves a session to another machine or back: the list for the popup, and the click.
+import { checkedIds } from "./batch-lists.js"
+import { beginBatch } from "./batches.js"
 import { carry } from "./carry.js"
 import { ownerOf } from "./containers.js"
 import { lastJobOf, newJob } from "./jobs.js"
@@ -42,8 +44,19 @@ export const moveJob = (id, to, { seen = [], goesOn = false }) => {
     if (kind === "move" && handedOver) return { ...before, step: "arriving", handedOver }
     return { ...sourceFor(id, to), seen, goesOn: goesOn === true, step: "queued", batchAt: Date.now() }
 }
-export async function startMove(request, response, [, id], { to = null, ...more }) {
+const mustBeTarget = to => {
     if (to !== null && typeof to !== "string") throw new Refusal(400, "The target must be the name of a machine, or null for here.")
+}
+export async function startMove(request, response, [, id], { to = null, ...more }) {
+    mustBeTarget(to)
     const job = await newJob("move", moveJob(id, to, more))
     sendJson(response, 200, { job: job.id })
+}
+
+// Several with one click, {to, sessions: [{id, seen, goesOn}]}: one after the other, in this order. Each can be on any machine.
+export async function startMoves(request, response, match, { to = null, sessions }) {
+    mustBeTarget(to)
+    checkedIds("move", Array.isArray(sessions) ? sessions.map(session => session?.id) : null, ["move"])
+    const ones = await Promise.all(sessions.map(async ({ id, ...more }) => Promise.resolve().then(() => moveJob(id, to, more)).catch(({ status, message }) => Promise.reject(new Refusal(status ?? 500, `Nothing was started: ${id} can't be moved. ${message}`)))))
+    sendJson(response, 200, { batch: await beginBatch("move", ones, { to }) })
 }
