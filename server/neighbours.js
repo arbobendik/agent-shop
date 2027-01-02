@@ -2,12 +2,12 @@
 import { open, readdir, readlink, realpath } from "node:fs/promises"
 import { basename, dirname, join, resolve } from "node:path"
 import { CLAUDE_HOME } from "./config.js"
-import { ownerOf } from "./containers.js"
+import { isGone, ownerOf } from "./containers.js"
 import { openSwaps, openTakers } from "./jobs.js"
-import { MOVED } from "./moved.js"
+import { MOVED, movedAs } from "./moved.js"
 import { ancestorsOf, claudeProcesses } from "./processes.js"
 import { readHolders, unreadHolders } from "./registry.js"
-import { everything, lockOf, sessionOfId, unreadTeams } from "./sessions.js"
+import { everything, lockedIds, lockOf, unreadTeams } from "./sessions.js"
 
 const PROJECTS = join(CLAUDE_HOME, "projects")
 const TRANSCRIPT = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$/
@@ -61,6 +61,11 @@ async function foldersOfAll() {
         }
     }
     await Promise.all(Array.from({ length: AT_ONCE }, work))
+    // The folder into which it comes home, also of one that began there.
+    for (const id of lockedIds()) {
+        const { folder } = await movedAs(id) ?? {}
+        if (folder) folders.set(id, (folders.get(id) ?? new Set()).add(folder))
+    }
     return { folders, unread }
 }
 
@@ -144,10 +149,11 @@ export async function neighbours(id, folder, pid, successor = null, { gone = [],
     }
     const { sessions } = everything()
     for (const [other, paths] of folders) if (!own.includes(other) && !holders.some(holder => holder.id === other) && await usesOne(paths)) {
-        const { name = other, title = null, team = null } = sessions.find(({ id }) => id === other) ?? {}, lock = sessionOfId(other)?.lost ? null : lockOf(other)
+        const { name = other, title = null, team = null } = sessions.find(({ id }) => id === other) ?? {}, lock = isGone(other) ? null : lockOf(other)
         // One whose container is gone could be brought back, too, but that is his choice, as with one that has ended.
-        if (lock) moved.push(`${ownerOf(other)?.sessions.get(other)?.name ?? name} was moved to ${lock.machine ?? "another machine"} and needs it when it comes home.`)
-        else later.includes(other) ? after.push(name) : ended.push({ id: other, name, title, team })
+        if (later.includes(other)) after.push(name)
+        else if (lock) moved.push(`${ownerOf(other)?.sessions.get(other)?.name ?? name} was moved to ${lock.machine ?? "another machine"} and needs it when it comes home.`)
+        else ended.push({ id: other, name, title, team })
     }
     // In one of several that he selected somebody goes on in the place of each, which the list says already.
     const swaps = (await swapsIn(id, usesOne, folders)).filter(({ session, newSession, successor }) => ![session, newSession, successor].some(one => later.includes(one)))
