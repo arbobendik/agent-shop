@@ -10,23 +10,24 @@ import { at, ID, put, putWhole, session } from "./world.js"
 put("home/hierarchy.json", "{}")
 const { readHierarchy, setParent } = await import("../server/hierarchy.js")
 const { setMachines } = await import("../server/machines.js")
-const { readClicks } = await import("../server/clicks-there.js")
+const { noteClick, readClicks } = await import("../server/clicks-there.js")
 const { noticeMessage, wakeInChat } = await import("../server/messages.js")
 const { ownerOf } = await import("../server/containers.js")
 const { askThere } = await import("../server/pass-on.js")
-const { applySettings, managerOf, publish, record, setHierarchy } = await import("../server/sessions.js")
+const { applySettings, managerOf, onChange, publish, record, setHierarchy } = await import("../server/sessions.js")
 const { newTranscript, readOn } = await import("../server/transcript.js")
 const until = async (test, ms = 8000) => {
     for (const end = Date.now() + ms; !test() && Date.now() < end;) await wait(10)
     assert.ok(test(), String(test))
 }
 const streams = new Set(), is = (number, more) => ({ id: ID(number), name: `s${number}`, state: "idle", title: null, folder: "/w", lastActivity: 1, stateSince: 1, facts: {}, show: {}, manager: null, ...more })
-let all = [1, 2, 3, 4, 5].map(number => is(number)), refuses = false
+let all = [1, 2, 3, 4, 5].map(number => is(number)), refuses = false, ended = null
 const tellAll = () => streams.forEach(stream => stream.write(`${JSON.stringify({ type: "sessions", sessions: all, stream: 1 })}\n`))
 const shop = createServer(async (request, response) => {
     if (request.url === "/") return response.end(`<meta name="agent-shop-secret" content="${"c".repeat(43)}">\n`)
     if (request.url === "/api/events") return streams.add(response) && tellAll()
-    response.writeHead(refuses ? 409 : 200).end(JSON.stringify(refuses ? { error: "The list has changed." } : {}))
+    if (request.url.endsWith("/ended")) return response.end(JSON.stringify({ ended }))
+    response.writeHead(refuses ? 409 : 200).end(JSON.stringify(refuses ? { error: "The list has changed." } : { job: ID(77) }))
 }).listen(0, "127.0.0.1")
 await new Promise(resolve => shop.once("listening", resolve))
 putWhole("net", JSON.stringify({ containers: { a1: { port: shop.address().port } } }))
@@ -104,4 +105,34 @@ test("nobody is told of what no click here started, or by another agent-shop's o
     show(is(3))
     await until(() => !clicks().length || clicks().every(({ session }) => session === ID(3)))
     assert.equal(told.length, 2)
+})
+
+test("a copy whose end wasn't heard is asked for there, and what nobody can say is said to him", async () => {
+    const number = told.length, said = []
+    const stop = onChange(({ type, job }) => type === "job" && job.step === "done" && said.push(job.text))
+    await below([3, 9])
+    await click(`/api/sessions/${ID(3)}/copy`, {})
+    ended = { id: ID(78), kind: "copy", state: "done", newSession: ID(5) }
+    show(is(3), is(5), is(7))
+    await wait(700)
+    assert.equal(told.length, number, "that was an earlier one")
+    ended = { id: ID(77), kind: "copy", state: "done", newSession: ID(7) }
+    await until(() => told.length === number + 1)
+    assert.deepEqual([told.at(-1)[1].includes(ID(7)), await parentOf(7)], [true, ID(9)])
+    ended = null
+    await noteClick(ownerOf(ID(3)), `/api/sessions/${ID(3)}/swap`, {}, Date.now() - 61_000)
+    tellAll()
+    show(is(3), is(7), is(8))
+    await until(() => said.length)
+    assert.match(said[0], /^Nobody can say what became of the swap of s3 on harbour: its end wasn't heard\. If there is a new session, choose its manager yourself\. Nobody was told\.$/)
+    stop()
+})
+
+test("a session that is left out among very many isn't taken for a deleted one", async () => {
+    const number = told.length
+    await click(`/api/sessions/${ID(3)}/wipe`, {})
+    show(is(3, { ...job(3, "wipe"), lastActivity: 0, state: "ended" }), ...Array.from({ length: 260 }, (_, index) => is(300 + index, { lastActivity: 9 })))
+    await until(() => ownerOf(ID(300)) && clicks().some(({ isSeen }) => isSeen))
+    await wait(700)
+    assert.deepEqual([told.length, clicks().length], [number, 1])
 })
