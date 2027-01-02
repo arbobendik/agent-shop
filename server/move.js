@@ -95,7 +95,7 @@ async function handOver(job) {
         if (state !== "arriving") await setMoved(job.session, "arriving", { machine: job.machine, container: job.container, folder: folder ?? left.folder, sent: load.sent })
     }
     await endCarry(job.carrier)
-    await at(job, "carrying", "Its files are being carried", { ended: left.moved.ended, lastActivity: left.lastActivity, folder: left.folder })
+    await at(job, "carrying", job.to === null ? "Its files are being carried" : `Its container on ${job.to} is made ready`, { ended: left.moved.ended, lastActivity: left.lastActivity, folder: left.folder })
     stopIfCalledOff(job)
     if (job.to === null) await mustBeFree(load.folder, job.session)
     let saidAt = 0
@@ -108,9 +108,10 @@ async function handOver(job) {
         async onLine({ text, bytes, of, container }) {
             // What is there from then on has to go again if this fails.
             if (typeof container === "string" && container !== job.container) await saveJob(job, { container })
-            if (Date.now() - saidAt < SAID_EVERY || job.calledOff) return
+            const said = typeof text === "string" ? text.slice(0, 200) : job.text
+            if (Date.now() - saidAt < SAID_EVERY && said === job.text || job.calledOff) return
             saidAt = Date.now()
-            await saveJob(job, { text: typeof text === "string" ? text.slice(0, 200) : job.text, ...Number(of) > 0 ? { bytes: Number(bytes) || 0, of: Number(of) } : { bytes: undefined, of: undefined } })
+            await saveJob(job, { text: said, ...Number(of) > 0 ? { bytes: Number(bytes) || 0, of: Number(of) } : { bytes: undefined, of: undefined } })
         },
     }).then(done => ({ done }), error => ({ error }))
     stoppers.delete(job.id)

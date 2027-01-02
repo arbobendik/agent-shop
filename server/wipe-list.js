@@ -14,7 +14,7 @@ import { asideFrom, placesOf } from "./moved.js"
 import { neighbours } from "./neighbours.js"
 import { managerAs } from "./notices.js"
 import { folderDoubt } from "./own-folder.js"
-import { argumentsOf, childrenOf, startOf } from "./processes.js"
+import { argumentsOf, childrenOf, startedWith, startOf } from "./processes.js"
 import { REGISTRY, readHolders } from "./registry.js"
 import { Refusal, sendJson } from "./requests.js"
 import { everything, transcriptOf } from "./sessions.js"
@@ -154,9 +154,10 @@ export async function wipeList(id, successor = null, among = {}) {
     keep.push(...unread)
     for (const project of projects) if ((await list(join(PROJECTS, project), keep)).includes("memory"))
         keep.push({ path: join(PROJECTS, project, "memory"), reason: "It belongs to the folder, not to one session." })
-    if (transcriptOf(id)?.fromEditor) keep.push({ path: EDITOR_STATE, reason: "VSCodium's own state may still name the session." })
+    if (transcriptOf(id)?.fromEditor && await lstat(EDITOR_STATE).then(() => true, ({ code }) => code !== "ENOENT")) keep.push({ path: EDITOR_STATE, reason: "VSCodium's own state may still name the session." })
     if (session.team) keep.push({ path: `Team list ${session.team}`, reason: "It belongs to the team; its line stays." })
-    const jobs = holder ? await Promise.all((await childrenOf(holder.pid)).map(async pid => ({ pid, command: (await argumentsOf(pid)).join(" ").slice(0, 200) }))) : []
+    const helpers = holder ? await startedWith(holder.pid) : []
+    const jobs = holder ? await Promise.all((await childrenOf(holder.pid)).filter(pid => !helpers.includes(pid)).map(async pid => ({ pid, command: (await argumentsOf(pid)).join(" ").slice(0, 200) }))) : []
     const manager = session.manager && managerAs(session.manager), people = sessions.filter(({ manager }) => manager === id)
     const answer = {
         id, name: session.name, folder: session.folder, process: holder && { pid: holder.pid, startedAt: holder.startedAt, start: holder.start }, jobs,

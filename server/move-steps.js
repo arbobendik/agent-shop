@@ -9,7 +9,7 @@ import { deliver } from "./messages.js"
 import { clearMoved, dropAside, forgetOwed, MOVED, movedAs, oweWords, owedWords, projectsWith, putAside, setMoved } from "./moved.js"
 import { noteArrival, noteLeaving, projectOf } from "./noted.js"
 import { othersThan } from "./others.js"
-import { argumentsOf, childrenOf, signal, startOf } from "./processes.js"
+import { argumentsOf, childrenOf, signal, startedWith, startOf } from "./processes.js"
 import { inOrder } from "./queue.js"
 import { quoted } from "./quoted.js"
 import { readHolders, REGISTRY } from "./registry.js"
@@ -26,14 +26,15 @@ const MOST_NAMED = 20
 const AT_WORK = ["busy", "waiting"]
 
 const isWithin = (one, other) => one === other || one.startsWith(`${other}/`)
-// What runs below the process of a session: {jobs: its own, {pid, start, command}, others: the other living sessions there,
+// What runs below the process of a session: {jobs: its own, {pid, start, command}, helpers: what was started with it, in the same form, others: the other living sessions there,
 // {id, name, sharesFolder: whether it works in the same folder}}. These are never ended with it.
 async function below(id, pid, folder) {
-    const children = await childrenOf(pid), { others, isApart } = await othersThan(id, pid)
-    const jobs = await Promise.all(children.filter(pid => !isApart(pid)).map(async pid => ({ pid, start: await startOf(pid), command: (await argumentsOf(pid)).join(" ").trim().slice(0, 200) })))
+    const children = await childrenOf(pid), { others, isApart } = await othersThan(id, pid), helpers = await startedWith(pid)
+    const all = await Promise.all(children.filter(pid => !isApart(pid)).map(async pid => ({ pid, start: await startOf(pid), command: (await argumentsOf(pid)).join(" ").trim().slice(0, 200) })))
+    // What ended while it was looked at is none any more.
+    const { jobs = [], helpers: those = [] } = Object.groupBy(all.filter(({ start, command }) => start && command), ({ pid }) => helpers.includes(pid) ? "helpers" : "jobs")
     return {
-        // What ended while it was looked at is none any more.
-        jobs: jobs.filter(({ start, command }) => start && command),
+        jobs, helpers: those,
         others: others.filter(({ pid }) => children.includes(pid)).map(other => ({ id: other.id, name: other.name, sharesFolder: Boolean(other.folder) && (isWithin(other.folder, folder) || isWithin(folder, other.folder)) })),
     }
 }
@@ -73,14 +74,14 @@ async function leave(id, { machine = null, container = null, seen = [] }) {
     if (moved?.state === "leaving") return { moved, ...found }
     // Only one of them would count when it comes back.
     if ((await projectsWith(id)).length > 1) throw new Refusal(409, "This session has two transcripts, so it can't be moved.")
-    const holder = (await readHolders()).findLast(holder => holder.id === id) ?? null, { jobs } = holder ? await below(id, holder.pid, found.folder) : { jobs: [] }
+    const holder = (await readHolders()).findLast(holder => holder.id === id) ?? null, { jobs, helpers } = holder ? await below(id, holder.pid, found.folder) : { jobs: [], helpers: [] }
     if (!moved) {
         const unseen = jobs.map(({ command }) => command).filter(command => !seen.includes(command))
         if (AT_WORK.includes(holder?.state)) return { ...found, isBusy: "it" }
         if (unseen.length) return { ...found, unseen }
     }
     // Written down before the first of them is ended: afterwards nobody could say any more which ones were its own.
-    const toEnd = moved?.toEnd ?? jobs.map(({ pid, start }) => ({ pid, start })), what = { machine, container, folder: found.folder, ended: jobs.map(({ command }) => command), ...moved, toEnd }
+    const toEnd = moved?.toEnd ?? [...jobs, ...helpers].map(({ pid, start }) => ({ pid, start })), what = { machine, container, folder: found.folder, ended: jobs.map(({ command }) => command), ...moved, toEnd }
     await endSession(id, holder, { begin: async () => {
         if (!moved) await noteLeaving(id, await ownOf(id), transcriptOf(id))
         await setMoved(id, "ending", what)

@@ -56,10 +56,11 @@ test("before the other side has it, a failure or his calling off leaves it here,
 
 test("it waits for the end of the turn, and asks about a process that he hasn't seen before it ends one", async () => {
     await made(4)
-    const child = spawn("sh", ["-c", "sleep 312 & wait", "x"], { argv0: "claude", cwd: at("w4"), stdio: "ignore", detached: true })
+    const child = spawn("sh", ["-c", "sleep 0.2; sleep 312 & touch started; wait", "x"], { argv0: "claude", cwd: at("w4"), stdio: "ignore", detached: true })
     after(() => child.exitCode === null && child.signalCode === null && process.kill(-child.pid, "SIGKILL"))
     await new Promise(resolve => child.once("spawn", resolve))
     await startLineOf(child.pid, "x")
+    await until(() => existsSync(at("w4/started")))
     const start = readFileSync(`/proc/${child.pid}/stat`, "utf8").split(") ").at(-1).split(" ")[19]
     const is = status => put(`claude/sessions/${child.pid}.json`, JSON.stringify({ pid: child.pid, procStart: start, sessionId: ID(4), cwd: at("w4"), startedAt: 1, name: "w4", status }))
     is("busy")

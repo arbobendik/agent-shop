@@ -101,6 +101,14 @@ export async function programsIn(folder) {
 // pid: its parent, of every process.
 export const parentsOfAll = async () => new Map(await Promise.all((await readdir("/proc")).filter(name => /^\d+$/.test(name)).map(async name => [Number(name), await parentOf(name)])))
 
+// What was started together with a process, such as a filter that a wrapper puts before Claude Code: a child from its first tenth of a second.
+// Claude Code takes longer than that to load, so this is never the work of a session.
+const LOADS_FOR = 10 // in hundredths of a second, as the kernel counts
+export async function startedWith(pid) {
+    const children = [...await parentsOfAll()].filter(([, above]) => above === pid).map(([child]) => child), [start, ...starts] = await Promise.all([pid, ...children].map(startOf))
+    return children.filter((_, index) => starts[index] !== null && starts[index] - start < LOADS_FOR)
+}
+
 // All processes below one, the nearest first.
 export async function childrenOf(pid) {
     const parents = [...await parentsOfAll()], found = [pid]
