@@ -87,7 +87,7 @@ async function handOver(job) {
         const { state = null, folder = null } = await movedAs(job.session) ?? {}
         if (job.hereWas === undefined) await saveJob(job, { hereWas: state })
         // Looked at anew after a restart: that one can have come between the two.
-        if (state !== "arriving") await setMoved(job.session, "arriving", { machine: job.machine, container: job.container, folder: folder ?? left.folder })
+        if (state !== "arriving") await setMoved(job.session, "arriving", { machine: job.machine, container: job.container, folder: folder ?? left.folder, sent: load.sent })
     }
     await endCarry(job.carrier)
     await at(job, "carrying", "Its files are being carried", { ended: left.moved.ended, lastActivity: left.lastActivity, folder: left.folder })

@@ -75,9 +75,9 @@ Each session there lives in a container with an agent-shop of its own, of the sa
 
 It is called with `check`, `send`, `fetch` or `drop` and the id of the session, and gets one JSON object on its standard input:
 
-    {"v": 1, "session": "SESSION-ID", "to": "there" or "here", "container": "a1" or null, "folder": "/path", "paths": [{"path": "/path", "kind": "own"}]}
+    {"v": 1, "session": "SESSION-ID", "to": "there" or "here", "container": "a1" or null, "folder": "/path", "paths": [{"path": "/path", "kind": "own"}], "sent": "SESSION-ID"}
 
-`paths` are the session's own records, as the agent-shop of the side that it leaves lists them. The folder goes with everything in it.
+`paths` are the session's own records, as the agent-shop of the side that it leaves lists them. The folder goes with everything in it. `sent` stands only on the way home and names the session with which the folder went out. That is another one when this one began there, as a copy or in the place of that one.
 
 It answers with one JSON object per line, such as `{"step": "copy", "text": "A sentence", "bytes": 1, "of": 2}`. The last line is `{"done": true}` with more as below, or `{"error": "A sentence."}`. Its status is 0 only together with `done`. SIGTERM calls it off. Each command can be repeated after any interruption and then ends in the same state. It never starts, ends or unlocks a session. Only one of them runs at a time, except for `check`.
 

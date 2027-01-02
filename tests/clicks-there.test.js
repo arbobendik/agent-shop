@@ -12,7 +12,7 @@ const { readHierarchy, setParent } = await import("../server/hierarchy.js")
 const { setMachines } = await import("../server/machines.js")
 const { noteClick, readClicks } = await import("../server/clicks-there.js")
 const { noticeMessage, wakeInChat } = await import("../server/messages.js")
-const { ownerOf } = await import("../server/containers.js"), { knownFolder, movedAs, setMoved } = await import("../server/moved.js")
+const { ownerOf } = await import("../server/containers.js"), { movedAs, sentWith, setMoved } = await import("../server/moved.js")
 const { askThere } = await import("../server/pass-on.js")
 const { applySettings, managerOf, onChange, publish, record, setHierarchy } = await import("../server/sessions.js")
 const { newTranscript, readOn } = await import("../server/transcript.js")
@@ -94,7 +94,7 @@ test("a swapped session has its place and its people, and a click that was refus
     assert.deepEqual([await parentOf(6), await parentOf(5), await parentOf(4)], [ID(9), ID(6), undefined])
     // The new one may come home into the folder that was moved there.
     await until(() => !there(`home/moved/${ID(4)}`))
-    assert.deepEqual([(await movedAs(ID(6))).state, await knownFolder("harbour", "a1", "/w"), await knownFolder("harbour", "a2", "/w")], ["away", true, false])
+    assert.deepEqual([(await movedAs(ID(6))).state, await sentWith(ID(6), "harbour", "a1", "/w"), await sentWith(ID(6), "harbour", "a2", "/w")], ["away", ID(4), null])
     refuses = true
     await click(`/api/sessions/${ID(5)}/wipe`, {})
     assert.ok(!clicks().some(({ session }) => session === ID(5)))

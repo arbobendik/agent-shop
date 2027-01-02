@@ -1,7 +1,7 @@
 // A session that moves to another machine, or has moved, is locked: as long as AGENT_SHOP_HOME/moved/ID exists, nobody starts, wakes or
 // messages it on this side. Other programs need to ask no more than whether the file is there, so one that can't be read locks, too.
-// In it: {v, state: "ending", "leaving", "away" or "arriving", machine, container, folder, since, ended: the commands of the processes that
-// ended with it, toEnd: those still to be ended, {pid, start}}.
+// In it: {v, state: "ending", "leaving", "away" or "arriving", machine, container, folder, sent: the session with which that folder went out, if
+// it is another one, since, ended: the commands of the processes that ended with it, toEnd: those still to be ended, {pid, start}}.
 import { lstat, mkdir, readdir, rename, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { CLAUDE_HOME, SHOP_HOME } from "./config.js"
@@ -37,17 +37,20 @@ export async function readMoved() {
 }
 
 // Written beside and renamed: a crash leaves the old state or the new one.
-export async function setMoved(id, state, { machine = null, container = null, folder = null, ended = [], toEnd = [] } = {}) {
+export async function setMoved(id, state, { machine = null, container = null, folder = null, sent = null, ended = [], toEnd = [] } = {}) {
+    const before = await movedAs(id)
     await mkdir(MOVED, { recursive: true, mode: 0o700 })
-    await writeFile(`${fileOf(id)}.new`, JSON.stringify({ v: 1, state, machine, container, folder, ended, toEnd, since: Date.now() }), { mode: 0o600 })
+    await writeFile(`${fileOf(id)}.new`, JSON.stringify({ v: 1, state, machine, container, folder, sent: sent ?? before?.sent, ended, toEnd, since: Date.now() }), { mode: 0o600 })
     await rename(`${fileOf(id)}.new`, fileOf(id))
 }
 export const clearMoved = id => rm(fileOf(id), { force: true })
 
-// Whether this folder went from here into that container with some session: only such a one may be written to from there.
-export async function knownFolder(machine, container, folder) {
-    const all = await Promise.all((await namesIn(MOVED)).filter(name => SESSION_ID.test(name)).map(movedAs))
-    return typeof folder === "string" && all.some(moved => moved?.machine === machine && moved.container === container && moved.folder === folder)
+// The session with which this folder went from here into that container, or null: only such a folder may be written to from there. Another
+// one for a copy that was made there, or for whoever took the place of it there.
+export async function sentWith(id, machine, container, folder) {
+    const ids = [id, ...(await namesIn(MOVED)).filter(name => SESSION_ID.test(name) && name !== id)], all = await Promise.all(ids.map(movedAs))
+    const place = all.findIndex(moved => typeof folder === "string" && moved?.machine === machine && moved.container === container && moved.folder === folder)
+    return place < 0 ? null : all[place].sent ?? ids[place]
 }
 
 const namesIn = folder => readdir(folder).then(names => names, error => error.code === "ENOENT" ? [] : Promise.reject(error))
@@ -95,8 +98,8 @@ export async function copiesHere(id) {
 }
 // The session that has taken its place there may come home into its folder, as it could itself.
 export async function handLockOn(id, newId) {
-    const { state, machine, container, folder } = await movedAs(id) ?? {}
-    if (state === "away" && SESSION_ID.test(newId) && !await movedAs(newId)) await setMoved(newId, state, { machine, container, folder })
+    const { state, machine, container, folder, sent = id } = await movedAs(id) ?? {}
+    if (state === "away" && SESSION_ID.test(newId) && !await movedAs(newId)) await setMoved(newId, state, { machine, container, folder, sent })
 }
 // It was deleted there, at his word. The lock goes last, so an interruption is made good by the next try.
 export async function forgetMoved(id) {

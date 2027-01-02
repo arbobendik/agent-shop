@@ -118,6 +118,22 @@ test("when the way home breaks off after all files are here, it goes on there, a
     assert.deepEqual([text(6).includes("later"), existsSync(at(`home/moved/${ID(6)}.left`))], [true, false])
 })
 
+test("one that began there comes home into the folder of the one that was moved, and the program hears whose folder it was", async () => {
+    await made(40)
+    await move(40, "harbour")
+    await until(async () => (await session(40))?.machine === "harbour" && !await settled(40))
+    const file = `claude/projects/${at("w40").replace(/[^a-zA-Z0-9]/g, "-")}/${ID(41)}.jsonl`, sent = () => readFileSync(at("carry.log"), "utf8").trim().split("\n").map(line => JSON.parse(line)).filter(({ verb, session }) => verb === "fetch" && session === ID(41)).map(({ sent }) => sent)
+    put(`far/${file}`, text(40, "far").replaceAll(ID(40), ID(41)))
+    await until(async () => (await session(41))?.machine === "harbour")
+    carrying({ fail: "fetch" })
+    await move(41, null)
+    await until(async () => (await session(41)).job?.step === "failed")
+    carrying()
+    const { job } = await move(41, null)
+    await until(async () => (await session(41))?.machine === null && !(await session(41)).job || (await session(41))?.job?.id === job && (await session(41)).job.step === "failed")
+    assert.deepEqual([(await session(41)).machine, lock(41), lock(40), existsSync(at(file)), sent()], [null, null, "away", true, [ID(40), ID(40)]])
+})
+
 test("however the program that carries ends, the session goes on at one side and can be moved again", async () => {
     await made(7)
     const ended = async (to, how) => {
