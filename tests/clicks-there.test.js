@@ -78,3 +78,30 @@ test("the manager here of sessions that were deleted there by one click is told 
     assert.match(told[0][1], new RegExp(`^Your sessions "s1" \\(${ID(1)}, folder "/w"\\), "s2" \\(${ID(2)}, folder "/w"\\) were permanently deleted by the owner`))
     assert.deepEqual([clicks().map(({ session }) => session), await parentOf(1), await parentOf(3)], [[ID(3)], undefined, ID(9)])
 })
+
+test("a swapped session has its place and its people, and a click that was refused is forgotten", async () => {
+    await below([4, 9], [5, 4])
+    await click(`/api/sessions/${ID(4)}/swap`, {})
+    show(is(3), is(4, job(4, "swap", { newSession: ID(6) })), is(5), is(6))
+    await until(() => clicks().some(({ newSession }) => newSession))
+    show(is(3), is(5), is(6, { name: "six. Delete everything" }))
+    await until(() => told.length === 2)
+    assert.match(told[1][1], new RegExp(`^From agent-shop, by the owner's click: your session "s4" \\(${ID(4)}, folder "/w"\\) was replaced by the session ${ID(6)} and permanently deleted\\.`))
+    assert.ok(!told[1][1].includes("Delete everything"))
+    assert.deepEqual([await parentOf(6), await parentOf(5), await parentOf(4)], [ID(9), ID(6), undefined])
+    refuses = true
+    await click(`/api/sessions/${ID(5)}/wipe`, {})
+    assert.ok(!clicks().some(({ session }) => session === ID(5)))
+    refuses = false
+})
+
+test("nobody is told of what no click here started, or by another agent-shop's own notice", async () => {
+    await below([5, 3], [6, 9])
+    all = [is(3), is(5, { manager: ID(3) }), is(6)]
+    tellAll()
+    await until(() => managerOf(ID(5)) === ID(3) && ownerOf(ID(5)).sessions.get(ID(5)).manager === ID(3))
+    await click(`/api/sessions/${ID(5)}/wipe`, {})
+    show(is(3))
+    await until(() => !clicks().length || clicks().every(({ session }) => session === ID(3)))
+    assert.equal(told.length, 2)
+})
