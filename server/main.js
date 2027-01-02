@@ -47,7 +47,7 @@ const PAGE_HEADERS = {
 const readIfThere = file => readFile(file).then(content => content, error => ["ENOENT", "EISDIR", "ENOTDIR"].includes(error.code) ? null : Promise.reject(error))
 
 // [method, path, answer(request, response, match, body), {largest: bytes of the body, needs: the switch that allows it,
-// ids(body): the sessions it is about where the path names none, isOurs: whatever is about a session of another machine, too}].
+// ids(body): the sessions it is about where the path names none, isOurs: what is about a session of another machine is done here, too, isOnlyHere: it isn't done for one at all}].
 // Everything else is refused.
 const API = [
     ["GET", /^\/api\/events$/, streamEvents],
@@ -70,7 +70,7 @@ const API = [
     ["POST", /^\/api\/jobs\/([0-9a-f-]{36})\/(approve|confirm|list|missing|resend)$/, answerJob, { needs: "buttons" }],
     ["GET", /^\/api\/outcomes\/([0-9a-f-]{36})$/, sendOutcome],
     ["GET", /^\/api\/files\/([0-9a-f-]{36})\/text$/, sendShownText],
-    ["POST", /^\/api\/files\/([0-9a-f-]{36})\/open$/, openShownFile, { needs: "chat" }],
+    ["POST", /^\/api\/files\/([0-9a-f-]{36})\/open$/, openShownFile, { needs: "chat", isOnlyHere: true }],
     ...PANEL_API,
 ]
 const FRAMES = [
@@ -97,10 +97,11 @@ async function answer(request, response, port) {
     const refusal = isApi ? apiRefusal(request, PORT, SECRET) : null
     if (refusal) throw new Refusal(403, refusal)
     const path = request.url.split("?")[0]
-    const [, form, handle, { largest = LARGEST_BODY, needs = null, ids = null, isOurs = false } = {}] = (isApi ? API : FRAMES).find(([method, form]) => method === request.method && form.test(path)) ?? []
+    const [, form, handle, { largest = LARGEST_BODY, needs = null, ids = null, isOurs = false, isOnlyHere = false } = {}] = (isApi ? API : FRAMES).find(([method, form]) => method === request.method && form.test(path)) ?? []
     if (!handle) throw new Refusal(404, "There is nothing here.")
     if (needs && !allowed[needs]) throw new Refusal(403, `Read-only for now: "${needs}" isn't switched on in the service's settings.`)
     const match = path.match(form), owner = isApi && !isOurs ? ownerOf(match[1]) : null
+    if (owner && isOnlyHere) throw new Refusal(403, "No program is opened for a file on another machine.")
     if (owner) return passOn(request, response, owner)
     const body = request.method === "POST" ? await readBody(request, largest) : null, owners = ids ? [...new Set(ids(body).map(ownerOf))] : []
     if (owners.length > 1) throw new Refusal(400, "These sessions aren't all on the same machine.")

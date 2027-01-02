@@ -6,6 +6,7 @@ import { statesOfMachines } from "./machines.js"
 import { Refusal, sendJson } from "./requests.js"
 import { everything, onChange } from "./sessions.js"
 import { ShownFile } from "./shown-files.js"
+import { endThere, isThere, showThere } from "./views-there.js"
 
 const LARGEST_BACKLOG = 16 << 20
 const MOST_FILES = 60
@@ -43,6 +44,7 @@ export function streamEvents(request, response) {
         stops.forEach(stop => stop())
         streams.get(number).files.forEach(file => file.close())
         streams.delete(number)
+        endThere(number)
     })
 }
 
@@ -56,7 +58,7 @@ export function setViews(request, response, [, number], { sessions, files = [] }
     if (!stream) throw new Refusal(404, "This stream has ended.")
     if (!Array.isArray(sessions)) throw new Refusal(400, "The sessions must be a list of ids.")
     if (!Array.isArray(files) || !files.every(path => typeof path === "string")) throw new Refusal(400, "The files must be a list of paths.")
-    const wanted = [...new Set(files)], good = wanted.filter(path => !objection(path)).slice(0, MOST_FILES)
+    const all = [...new Set(files)], wanted = all.filter(path => !isThere(path)), good = wanted.filter(path => !objection(path)).slice(0, MOST_FILES)
     stream.views = new Set(sessions)
     for (const [path, file] of stream.files) if (!good.includes(path)) {
         file.close()
@@ -64,6 +66,7 @@ export function setViews(request, response, [, number], { sessions, files = [] }
     }
     for (const path of good) if (!stream.files.has(path)) stream.files.set(path, new ShownFile(path, stream.send))
     for (const path of wanted) if (!good.includes(path)) stream.send({ type: "file", path, error: objection(path) ?? `Only ${MOST_FILES} files can be open at once. Close another one.` })
+    showThere(Number(number), stream.send, sessions, all)
     sendJson(response, 200, {})
 }
 
