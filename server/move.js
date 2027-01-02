@@ -4,6 +4,7 @@
 import { setTimeout as wait } from "node:timers/promises"
 import { carry, endCarry } from "./carry.js"
 import { changedFiles, takeFiles, whatBecame } from "./changed-files.js"
+import { goneAfter } from "./containers.js"
 import { finishJob, jobKind, mayGoOn, saveJob, stopIfCalledOff, stoppers } from "./jobs.js"
 import { ask } from "./job-steps.js"
 import { aside, inTurn, mayBegin } from "./line.js"
@@ -18,7 +19,9 @@ const ASKED_AGAIN = 1000
 const LOOK_EVERY = 500
 const SPEAKS_WITHIN = 15 * 60_000
 const STOPPED_FOR = 5000
-const GONE_AFTER = 20_000
+// What `surely` ends with when he lets the copy here go on instead.
+export const BACK = "back"
+class Back extends Error {}
 
 const at = (job, step, text, more) => saveJob(job, { step, text, words: text, needs: null, ...more })
 const place = job => job.to ?? "this computer"
@@ -35,7 +38,7 @@ async function reached(job, side, step, body) {
         if (!error) return answer
         if (!(error instanceof Away)) throw error
         goneSince = error instanceof Gone ? goneSince ?? Date.now() : null
-        if (goneSince && Date.now() - goneSince > GONE_AFTER) throw error
+        if (goneSince && Date.now() - goneSince > goneAfter(job.machine)) throw error
         await saveJob(job, { text: goneSince ? `Looks for its container on ${job.machine}` : `Waits until ${job.machine} can be reached again` })
         await pauseFor(job, goneSince ? PAUSES.first : pause)
     }
@@ -101,7 +104,7 @@ async function handOver(job) {
             if (typeof container === "string" && container !== job.container) await saveJob(job, { container })
             if (Date.now() - saidAt < SAID_EVERY || job.calledOff) return
             saidAt = Date.now()
-            await saveJob(job, { text: typeof text === "string" ? text.slice(0, 200) : job.text, bytes: Number(bytes) || 0, of: Number(of) || 0 })
+            await saveJob(job, { text: typeof text === "string" ? text.slice(0, 200) : job.text, ...Number(of) > 0 ? { bytes: Number(bytes) || 0, of: Number(of) } : { bytes: undefined, of: undefined } })
         },
     }).then(done => ({ done }), error => ({ error }))
     stoppers.delete(job.id)
@@ -124,6 +127,7 @@ async function goBack(job) {
     const isSent = job.to !== null && job.container, load = { session: job.session, to: "there", container: job.container, folder: job.folder, paths: [] }
     const rest = isSent ? await carry(job.machine, "drop", load).then(() => "", ({ message }) => ` What was there already stays: ${message}`) : ""
     const stays = isGone ? `What was here when ${job.name} left lies in moved/${job.session}.records.` : `${job.name} stays ${job.to === null ? `on ${job.machine}` : "here"}.${rest}`
+    if (job.isBack) return finishJob(job, `${job.name} is here as it was when it left.${rest}`)
     if (job.isOff) return finishJob(job, `Called off. ${stays}`, "off")
     throw new Error(`${job.why} ${stays}`)
 }
@@ -133,8 +137,10 @@ async function surely(job, work) {
     for (;;) {
         const { answer, error } = await work().then(answer => ({ answer }), error => ({ error }))
         if (!error) return answer
-        await ask(job, "again", { text: error.message })
-        await saveJob(job, { text: job.words })
+        // Nobody else can go on with it then, but only he decides that, see lost.js.
+        const said = await ask(job, "again", { text: error.message, canGoBack: job.to !== null && error instanceof Gone })
+        await saveJob(job, { text: job.words, canGoBack: undefined })
+        if (said === BACK) throw new Back("")
     }
 }
 
@@ -170,6 +176,9 @@ async function askAboutChanged(job) {
 
 async function goOnThere(job) {
     await askAboutChanged(job)
+    // Before this it had none, or wasn't known yet.
+    const moved = job.to === null ? null : await movedAs(job.session)
+    if (moved?.state === "leaving" && moved.container !== job.container) await setMoved(job.session, "leaving", { ...moved, container: job.container })
     if (job.step === "arriving") {
         const { ended, goesOn, lastActivity } = job, body = { ended, goesOn, from: job.to === null ? job.machine : null, since: lastActivity }
         const { toldAt } = await surely(job, () => reached(job, "target", "arrive", body))
@@ -197,5 +206,11 @@ jobKind("move", async job => {
         // Without this in the record the source stays locked: after a restart nobody would know that it runs again.
         if (failure) await saveJob(job, { step: "returning", handedOver: false, needs: null, text: "Goes back", why: failure.message, isOff: failure instanceof CalledOff || job.calledOff === true, calledOff: false })
     }
-    await (job.step === "returning" ? goBack(job) : goOnThere(job))
+    if (job.step !== "returning") {
+        const isBack = await goOnThere(job).then(() => false, error => error instanceof Back || Promise.reject(error))
+        if (!isBack) return
+        // As above: this stands in the record before the lock goes.
+        await saveJob(job, { step: "returning", handedOver: false, text: "Goes back", isBack: true })
+    }
+    await goBack(job)
 })
