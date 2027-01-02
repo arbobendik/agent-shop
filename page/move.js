@@ -8,7 +8,8 @@ const IN_TURN = ["busy", "waiting"];
 
 export const codeList = (lines) => element("ul", { class: "paths squircle" }, ...lines.map((line) => element("li", {}, element("code", {}, line))));
 
-function describe({ name, machine, to, folder, state, jobs, others, bytes, free, seconds, keep, stays }) {
+// How one list is read: its parts for a popup, and whether it is to go on with its work there.
+export function describe({ name, machine, to, folder, state, jobs, others, bytes, free, seconds, keep, stays }) {
   const there = to === null ? "here" : `on ${to}`;
   const sizes = [bytes && `${sizeOf(bytes)} in all`, free && `${sizeOf(free)} are free ${there}`, seconds && `about ${spanOf(seconds * 1000)} on the way`].filter(Boolean).join(", ");
   const isInTurn = IN_TURN.includes(state);
@@ -28,7 +29,7 @@ function describe({ name, machine, to, folder, state, jobs, others, bytes, free,
 }
 
 // Moves a session with its folder to the machine `to`, or to this computer with null. He sees first what that means.
-async function move(session, to) {
+export async function move(session, to) {
   const path = `/api/sessions/${session.id}/move`;
   let list = null;
   let shown = null;
@@ -43,10 +44,10 @@ async function move(session, to) {
   else dialog.ready();
 }
 
-// What the menu of its box offers: {label: what it does}.
+// Where it can go now: [{to, words}], to: the name of a machine, or null for here.
 export function movesOf(session, machines) {
-  if (session.away || session.lost || (session.job && session.job.step !== "failed")) return {};
+  if (session.away || session.lost || (session.job && session.job.step !== "failed")) return [];
   const ready = machines.filter(({ isThere, canCarry }) => isThere && canCarry);
-  if (session.machine) return ready.some(({ name }) => name === session.machine) ? { "Move home": () => move(session, null) } : {};
-  return Object.fromEntries(ready.map(({ name }) => [`Move to ${name}`, () => move(session, name)]));
+  if (session.machine) return ready.some(({ name }) => name === session.machine) ? [{ to: null, words: "Move home" }] : [];
+  return ready.map(({ name }) => ({ to: name, words: `Move to ${name}` }));
 }

@@ -9,7 +9,7 @@ import { element, icon, look, STATES, TROUBLE } from "/box.js";
 import { fit, focusBox, markFound, markSelected, onMenu, onOpen, settleAction, showBox, showSession, showSessions, switchActions, switchDrawing, zoomStep } from "/graph.js";
 import { allMachines, locate, setMachines, showMachines } from "/machines.js";
 import { chooseManager, openMenu } from "/menu.js";
-import { movesOf } from "/move.js";
+import { move, movesOf } from "/move.js";
 import { addEntry, compareHeard, missedIn, noteHeard, openAwaited, openNew, openSession, PANEL_EVENTS, reconnect, settleMessage, showOpen } from "/open.js";
 import { allSelected, keepSelected, onSelected, select } from "/selection.js";
 import { hasNewSecret, listen } from "/stream.js";
@@ -213,7 +213,7 @@ onMenu((id, x, y) => {
     "Open the chat": () => openChat(id),
     ...(session.show.picture && { "Open its picture": () => openPicture(id) }),
     ...(chat && session.folder && !session.away && { [`New conversation in its folder${session.machine ? ` on ${session.machine}` : ""}`]: () => openNew(session).then((error) => error && showNews(error)) }),
-    ...(buttons && { "Choose its manager": () => chooseManager(session, shownSessions().filter((other) => other !== session)), ...movesOf(session, allMachines()) }),
+    ...(buttons && { "Choose its manager": () => chooseManager(session, shownSessions().filter((other) => other !== session)), ...Object.fromEntries(movesOf(session, allMachines()).map(({ to, words }) => [words, () => move(session, to)])) }),
   }, x, y);
 });
 const switchSelecting = (on) => {
