@@ -1,3 +1,4 @@
+import { momentOf } from "/machines.js";
 import { createShow, isOld } from "/show.js";
 
 const FRAMES_PORT = Number(location.port) + 1;
@@ -41,7 +42,8 @@ export function ago(time) {
 
 // What the rim shows: a question to answer first, also one of a copy or swap, then a stop in the middle of a turn, then the plain state. How a
 // session without a manager ended long ago is no alarm; its card still has the sign.
-export function look({ state, trouble, manager, job }) {
+export function look({ state, trouble, manager, job, away }) {
+  if (away) return "away";
   if (job?.needs) return "waiting";
   const alarming = trouble?.kind === "stopped" && state !== "waiting" && (state !== "ended" || manager !== null);
   return alarming ? "stopped" : state;
@@ -71,27 +73,30 @@ const count = (name, value, label, since, last) => fact(name, value, label, valu
 const symbol = (className, name, word, title) =>
   element("span", { class: `symbol ${className}`, title }, icon(name), element("span", { class: "word" }, word));
 
-export function symbols({ state, trouble }) {
+export function symbols({ state, trouble, away }) {
+  if (away) return [symbol("away", "machine", "Away", "Its machine can't be reached")];
   const shown = [symbol(state, state, STATES[state], STATES[state])];
   const why = trouble && `${TROUBLE[trouble.kind]}: ${trouble.text} (${ago(trouble.at)})`;
   if (trouble) shown.push(symbol("stopped", "stopped", TROUBLE[trouble.kind], why));
   return shown;
 }
 
-export function factItems({ state, lastActivity, facts, background, show }) {
+// Of a machine that is away no age is known, only when it was.
+export function factItems({ state, lastActivity, facts, background, show, away }) {
+  const age = away ? (time) => momentOf(time, { short: true }) : ago;
   const shownAt = Math.max(background?.at ?? 0, show.picture?.at ?? 0);
   const old = background ? state === "busy" && Date.now() - background.at > STALE_MS : show.picture && isOld(show.picture);
   return [
     count("errors", facts.errors, "errors", facts.since, facts.lastError),
     count("tests", facts.failedTests, "failed tests", facts.since, facts.lastFailedTest),
-    fact("background", shownAt ? ago(shownAt) : "–", shownAt ? "since the last picture" : "no picture yet", old ? "old" : ""),
-    fact("activity", ago(lastActivity), "since the last activity", ""),
+    fact("background", shownAt ? age(shownAt) : "–", shownAt ? (away ? "the last picture" : "since the last picture") : "no picture yet", old && !away ? "old" : ""),
+    fact("activity", age(lastActivity), away ? "the last activity" : "since the last activity", ""),
   ];
 }
 
 const card = (session, managerName) => [
   element("h3", {}, ...symbols(session), element("span", { class: "name", title: session.name }, ...nameParts(session.name, managerName)),
-    ...(session.background && session.show.eta === null && session.state !== "ended" ? [" ", element("span", { class: "no-eta" }, "no ETA")] : [])),
+    ...(session.background && session.show.eta === null && session.state !== "ended" && !session.away ? [" ", element("span", { class: "no-eta" }, "no ETA")] : [])),
   element("p", { class: "title" }, session.title ?? "No title"),
   element("ul", { class: "facts" }, ...factItems(session)),
 ];
@@ -121,15 +126,16 @@ function showBackground(box, { id, background, frames }) {
 }
 
 export function updateBox(box, session, managerName) {
-  const { name, title, state, trouble, facts, machine } = session;
+  const { name, title, state, trouble, facts, machine, away } = session;
   box.plate.hidden = !machine;
-  box.plate.textContent = machine ?? "";
-  const shown = box.show.update(session);
-  const words = [`Open ${name}`, machine && `on ${machine}`, STATES[state], trouble && `${TROUBLE[trouble.kind]}: ${trouble.text}`, shown, title, `${facts.errors} errors`, `${facts.failedTests} failed tests`];
+  box.plate.textContent = away ? `${machine}, away` : machine ?? "";
+  // Nothing can be fetched from there; what is drawn already stays.
+  if (!away && (session.background?.at ?? null) !== box.backgroundAt) showBackground(box, session);
+  const shown = box.show.update(session, box.frames.childElementCount > 0);
+  const words = [`Open ${name}`, machine && `on ${machine}`, away ? "" : STATES[state], trouble && `${TROUBLE[trouble.kind]}: ${trouble.text}`, shown, title, `${facts.errors} errors`, `${facts.failedTests} failed tests`];
   box.node.dataset.look = look(session);
   box.open.setAttribute("aria-label", words.filter(Boolean).join(", "));
   box.open.title = title && !shown.includes(title) ? `${shown}\n${title}` : shown;
   box.node.classList.toggle("has-picture", Boolean(session.show.picture) && !session.background);
   box.front.replaceChildren(...card(session, managerName));
-  if ((session.background?.at ?? null) !== box.backgroundAt) showBackground(box, session);
 }
