@@ -2,6 +2,8 @@
 import { pipeline } from "node:stream/promises"
 import { noteClick } from "./clicks-there.js"
 import { PORT } from "./config.js"
+import { ownerOf } from "./containers.js"
+import { copiesHere } from "./moved.js"
 import { answerWithStatus } from "./outcomes.js"
 import { COMMON_HEADERS, Refusal } from "./requests.js"
 
@@ -10,9 +12,12 @@ const JSON_TYPE = { "content-type": "application/json" }
 const FRAME_HEADERS = ["content-type", "content-length"]
 // What an answer can name that later requests are about.
 const NAMED = ["job", "batch", "panel", "underway"]
+// The lists of what a deletion takes, of one session and of several.
+const LIST = /^\/api\/(?:sessions\/[0-9a-f-]{36}\/wipe|batches\/list)$/
 
 // body: that of the request, if it has been read already. Otherwise it goes on as it comes: a large one wouldn't fit into the memory twice.
 export async function passOn(request, response, container, body = request) {
+    if (request.method === "GET" && LIST.test(request.url)) return answerWithStatus(response, () => askThere(container, "GET", request.url))
     if (request.method !== "GET") {
         const isRead = body === request ? new Promise(resolve => request.once("end", resolve).once("close", resolve)) : undefined
         return answerWithStatus(response, async () => answerFor(container, await askThere(container, request.method, request.url, body)), isRead)
@@ -32,7 +37,13 @@ export async function askThere(container, method, path, body) {
     if (error ? !error.maybe : status >= 400) await settle(null)
     else if (!error) await settle(answer)
     if (error) throw error
-    return { status, answer }
+    return { status, answer: status === 200 && LIST.test(path) ? await withCopies(container, answer) : answer }
+}
+
+// What lies here of a session that was moved there goes with it, see clicks-there.js, so he sees it before.
+async function withCopies(container, answer) {
+    const whole = async one => Array.isArray(one?.delete) && ownerOf(one.id) === container ? { ...one, delete: [...one.delete, ...await copiesHere(one.id)] } : one
+    return Array.isArray(answer.sessions) ? { ...answer, sessions: await Promise.all(answer.sessions.map(whole)) } : whole(answer)
 }
 
 function answerFor(container, { status, answer }) {

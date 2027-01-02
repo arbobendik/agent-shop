@@ -6,6 +6,7 @@ import { lstat, mkdir, readdir, rename, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { CLAUDE_HOME, SHOP_HOME } from "./config.js"
 import { readIfThere } from "./processes.js"
+import { sweep } from "./sweep.js"
 import { parse } from "./tail.js"
 
 export const MOVED = join(SHOP_HOME, "moved")
@@ -84,6 +85,20 @@ const transcriptIn = async (folder, id) => {
 // Where the conversation lies as it was when it left: aside, or in its place again after an interruption of bringBack; otherwise null.
 export const oldCopyOf = async id => await transcriptIn(asideOf(id), id) ?? transcriptIn(PROJECTS, id)
 export const leftCopyOf = id => transcriptIn(leftOf(id), id)
+
+// What still lies here of a session that is on another machine for good or for now: {path, kind, bytes}, as in the list of a deletion.
+const copiesOf = id => [asideOf(id), leftOf(id), ...["own", "owed"].map(kind => join(MOVED, `${id}.${kind}`))]
+export async function copiesHere(id) {
+    if ((await movedAs(id))?.state !== "away") return []
+    const found = await Promise.all(copiesOf(id).map(async path => ({ path, kind: "own", bytes: (await sweep(path))?.bytes })))
+    return found.filter(({ bytes }) => bytes !== undefined)
+}
+// It was deleted there, at his word. The lock goes last, so an interruption is made good by the next try.
+export async function forgetMoved(id) {
+    if ((await movedAs(id))?.state !== "away") return
+    for (const path of copiesOf(id)) await rm(path, { recursive: true, force: true })
+    await clearMoved(id)
+}
 
 // The message that lets it go on where it arrived, {text, from, lastActivity}: owed until it stands in its conversation.
 const owedOf = id => join(MOVED, `${id}.owed`)
