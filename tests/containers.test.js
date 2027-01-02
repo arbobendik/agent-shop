@@ -12,7 +12,8 @@ const { setMachines } = await import("../server/machines.js")
 const { changeParent } = await import("../server/parents.js")
 const { readHierarchy } = await import("../server/hierarchy.js")
 const { ownerOf } = await import("../server/containers.js")
-const { managerOf, publish, record, sessionOfId, setHierarchy } = await import("../server/sessions.js")
+const { managerOf, publish, record, sessionOfId, setHierarchy, setLocks } = await import("../server/sessions.js")
+const { clearMoved, readMoved, setMoved } = await import("../server/moved.js"), { readStarters } = await import("../server/starters.js")
 const { streamEvents } = await import("../server/streams.js")
 const PROGRAM = [process.execPath, join(import.meta.dirname, "connect.js"), at("harbour")], TIMES = { answer: 30_000, between: 15_000, pause: 300, longest: 300, end: 300 }
 const until = async (test, ms = 5000) => {
@@ -129,6 +130,45 @@ test("who is above whom reaches over machines, by hand, by a team and by whoever
     await Promise.all([managerIs(21, null), managerIs(1, 20)])
     a2.say({ type: "session", session: is(4) })
     await managerIs(21, 4)
+})
+
+test("one that moves is the one here until it is away, then the one of its container, in the same place", async () => {
+    for (const number of [30, 31, 32]) {
+        record(ID(number)).transcript = { lastActivity: 1, folder: "/old", errors: [], failedTests: [], calls: new Map() }
+        publish(ID(number))
+    }
+    put("home/starters.json", JSON.stringify({ [ID(30)]: ID(31), [ID(32)]: ID(30) }))
+    await readStarters()
+    const lock = async (...state) => {
+        await (state.length ? setMoved(ID(30), ...state) : clearMoved(ID(30)))
+        setLocks(await readMoved())
+    }, places = () => [30, 32].map(number => managerOf(ID(number)))
+    await lock("leaving", { machine: "harbour", container: "a2" })
+    a1.say({ type: "session", session: is(30, { name: "false" }) })
+    a1.say({ type: "session", session: is(33) })
+    await until(() => open.of(33))
+    assert.deepEqual([open.of(30).session.machine, open.of(30).session.show.problem, places()], [null, "This session is being moved to harbour.", [ID(31), ID(30)]])
+    const before = open.told.length
+    await lock("away", { machine: "harbour", container: "a2" })
+    a2.say({ type: "session", session: is(30, { name: "there" }) })
+    await until(() => open.of(30).session?.name === "there")
+    assert.deepEqual([open.of(30).session.machine, sessionOfId(ID(30)), places()], ["harbour", null, [ID(31), ID(30)]])
+    assert.ok(!open.told.slice(before).some(({ type, session, id }) => type === "gone" && id === ID(30) || session?.name === "false"))
+    // It comes home, or its container is removed.
+    await lock()
+    await until(() => open.of(30).session.machine === null)
+    await lock("away", { machine: "harbour", container: "a2" })
+    await until(() => open.of(30).session.name === "there")
+    a2.say({ type: "gone", id: ID(30) })
+    a1.say({ type: "gone", id: ID(30) })
+    await until(() => open.of(30).session?.show.problem === "This session was moved to harbour.")
+    await lock()
+    a1.say({ type: "gone", id: ID(33) })
+    for (const number of [30, 31, 32]) {
+        record(ID(number)).transcript = null
+        publish(ID(number))
+    }
+    await until(() => open.of(33).type === "gone")
 })
 
 test("one that takes a request and never answers is given up", async () => {
